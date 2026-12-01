@@ -204,7 +204,7 @@
 | **设计决策 (Design)** | `DES-xxx` | 架构设计、数据结构、接口协议、时序决策 | `03-modification-plan.md` |
 | **任务拆解 (Task)** | `TASK-xxx`（或沿用 `T1/T2/...`） | WBS 原子任务，每项可独立提交/回滚，标注依赖 | `03.5-tasks.md` |
 | **代码实现 (Code / Change)** | `CHG-xxx` 或 `类名:行号` | 具体的源码类、方法、配置文件改动 | 源码 + `09-changelog.md` |
-| **测试用例 (Test Case)** | `TC-xxx` | 单元测试、集成测试、回归测试用例 | `04-test-scripts.md` / `*Test.java` |
+| **测试用例 (Test Case)** | `TC-xxx` | 单元测试、集成测试、回归测试用例 | `04-test-scripts.md` / 测试文件 |
 | **缺陷 (Bug)** | `BUG-xxx` / `BUG-<时间戳>`（§2.5 阶段 6） | Bug 修复**必编**：人工连续递增；事故重入用时间戳（§2.17.2） | `docs/bugfix-log.md`（仓库级索引）+ `docs/bugs/<BUG-xxx>/`（缺陷文档组六件套；v3.6.0 建组、v3.7.0 扩六件）+ `09-changelog.md`（完整记录） |
 | **业务场景 (Scenario)** | `SC-xxx` | 业务场景清单枚举编号（测试 Agent 业务专家视角五维枚举，映射覆盖 TC，§2.5 阶段 4） | `04-test-scripts.md`「业务场景清单」节 |
 | **用户任务 (User Journey / Job)** | `UJ-xxx` | 用户任务编号（v3.67.0：角色/目标/入口/前置数据/完成判定/步数上限/失败恢复；每条 REQ 必须挂靠某 UJ） | `01-spec.md`「用户任务」节 |

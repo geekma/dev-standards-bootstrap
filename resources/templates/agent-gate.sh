@@ -6,33 +6,18 @@ case "${AGENT_GUARD_FORCE_OS:-${OSTYPE:-$(uname -s 2>/dev/null || echo unknown)}
   msys*|mingw*|cygwin*|MINGW*|MSYS*|CYGWIN*) export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ;;
 esac
 
-if [[ "${BASH_SOURCE[0]}" == */* ]]; then
-  _AG_SELF_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
-else
-  _AG_SELF_DIR="$PWD"
-fi
+[[ "${BASH_SOURCE[0]}" == */* ]] && _AG_SELF_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)" || _AG_SELF_DIR="$PWD"
 _AG_SELF_BIN="${BASH_SOURCE[0]}"
 for _ag_jlib in "$_AG_SELF_DIR/lib-json.sh" "$_AG_SELF_DIR/../resources/templates/lib-json.sh"; do
-  if [[ -f "$_ag_jlib" ]]; then
-    # shellcheck source=/dev/null
-    . "$_ag_jlib"
-    break
-  fi
+  [[ -f "$_ag_jlib" ]] && { . "$_ag_jlib"; break; }
 done
-if ! command -v has_real_python3 >/dev/null 2>&1; then
-  has_real_python3() { command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; }
-fi
-if ! command -v json_escape >/dev/null 2>&1; then
-  json_escape() { printf '%s' "$1" | tr '\t' ' ' | tr '\n' ' ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
-fi
+command -v has_real_python3 >/dev/null 2>&1 || has_real_python3() { command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; }
+command -v json_escape >/dev/null 2>&1 || json_escape() { printf '%s' "$1" | tr '\t' ' ' | tr '\n' ' ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 
 friction_cid() { # current change id, "-" when unknown
   local c=""
   [[ -n "${AGENT_GUARD_CHANGE:-}" ]] && { printf '%s' "$AGENT_GUARD_CHANGE"; return 0; }
-  if [[ -n "${active_file:-}" && -f "$active_file" ]]; then
-    IFS= read -r c < "$active_file" || true
-    c="${c//[[:space:]]/}"
-  fi
+  [[ -n "${active_file:-}" && -f "$active_file" ]] && { IFS= read -r c < "$active_file" || true; c="${c//[[:space:]]/}"; }
   printf '%s' "${c:--}"
 }
 friction_sanitize() { # <text> -> one TSV-safe cell (no tabs/newlines, <=160 chars)
@@ -136,7 +121,7 @@ cd "$repo_root"
 
 _AG_YML_DOCS="" _AG_YML_SCRIPTS="" _AG_YML_TESTS="" _AG_YML_GITHOOKS=""
 _AG_YML_CHANGE_ROOT="" _AG_YML_BUGS_ROOT="" _AG_YML_EXT=""
-_AG_YML_ENF_MODE="" _AG_YML_RATCHET_SINCE="" _AG_YML_LOADED=0
+_AG_YML_ENF_MODE="" _AG_YML_RATCHET_SINCE="" _AG_YML_PROFILE="" _AG_YML_LOADED=0
 
 _ag_clean_yml_val() {
   local s="$1"
@@ -168,10 +153,7 @@ _load_gov_yml() {
       ''|'#'*|' '*|$'\t'*) ;;
       *) sec="" ;;
     esac
-    case "$line" in
-      *:*) ;;
-      *) continue ;;
-    esac
+    [[ "$line" == *:* ]] || continue
     k="${line%%:*}"
     k="${k// /}"; k="${k//$'\t'/}"
     v="${line#*:}"
@@ -186,12 +168,14 @@ _load_gov_yml() {
       case "$k" in
         mode) [[ -z "$_AG_YML_ENF_MODE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_ENF_MODE="$_AG_YML_CLEAN"; } ;;
         ratchet_since) [[ -z "$_AG_YML_RATCHET_SINCE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_RATCHET_SINCE="$_AG_YML_CLEAN"; } ;;
+        profile) [[ -z "$_AG_YML_PROFILE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_PROFILE="$_AG_YML_CLEAN"; } ;;
       esac
     fi
     case "$k" in
       change_root) [[ -z "$_AG_YML_CHANGE_ROOT" ]] && { _ag_clean_yml_val "$v"; _AG_YML_CHANGE_ROOT="$_AG_YML_CLEAN"; } ;;
       bugs_root) [[ -z "$_AG_YML_BUGS_ROOT" ]] && { _ag_clean_yml_val "$v"; _AG_YML_BUGS_ROOT="$_AG_YML_CLEAN"; } ;;
       code_extensions) [[ -z "$_AG_YML_EXT" ]] && { _ag_clean_yml_val "$v"; _AG_YML_EXT="$_AG_YML_CLEAN"; } ;;
+      governance_profile) [[ -z "$sec" && -z "$_AG_YML_PROFILE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_PROFILE="$_AG_YML_CLEAN"; } ;;
     esac
   done < "$yf"
 }
@@ -252,6 +236,16 @@ _re_escape_var "$change_root"; change_root_re="$_RE_ESC_VAL"
 
 enforcement_mode() {
   local m="${AGENT_GUARD_ENFORCEMENT_MODE:-${_AG_YML_ENF_MODE:-}}"
+  if [[ -z "$m" ]]; then
+    [[ "$_AG_YML_LOADED" -eq 1 ]] || _load_gov_yml
+    m="${_AG_YML_ENF_MODE:-}"
+    if [[ -z "$m" && -n "${_AG_YML_PROFILE:-}" ]]; then
+      case "$_AG_YML_PROFILE" in
+        solo-fast) m="advisory" ;; startup) m="ratchet" ;; enterprise-audit) m="strict" ;;
+        *) echo "agent-gate: WARN invalid profile '$_AG_YML_PROFILE' — falling back to strict" >&2; m="strict" ;;
+      esac
+    fi
+  fi
   case "${m:-strict}" in
     strict|ratchet|advisory) printf '%s' "${m:-strict}" ;;
     *) echo "agent-gate: WARN invalid enforcement.mode '$m' — falling back to strict" >&2; printf 'strict' ;;
@@ -375,13 +369,14 @@ validate_freeze_window() {
 }
 
 runtime_status() {
-  local jmode=0 adapter="" out rt="unknown" fam="unknown" layers="" enforce="handshake" hand="missing" mid mwin ac_st="" emode="strict" cov="unknown" c
+  local jmode=0 adapter="" out rt="unknown" fam="unknown" layers="" enforce="handshake" hand="missing" mid mwin ac_st="" emode="strict" prof="default" cov="unknown" c
   if [[ "${1:-}" == "--json" ]]; then
     jmode=1
     emode=$(enforcement_mode 2>/dev/null || echo strict)
   else
     emode=$(enforcement_mode || echo strict)
   fi
+  prof="${_AG_YML_PROFILE:-default}"
   for c in "$repo_root/scripts/install-hook-adapter" "$repo_root/scripts/install-hook-adapter.sh"; do
     [[ -x "$c" ]] && adapter="$c" && break
   done
@@ -403,12 +398,12 @@ runtime_status() {
   cov=$(load_gate_cold && _cold_coverage_level "$rt" "$fam") || cov="unknown"
   if [[ "$jmode" -eq 1 ]]; then
     ac_st=$(active_change_quiet)
-    printf '{"runtime":"%s","family":"%s","enforcement":"%s","enforcement_mode":"%s","layers":"%s","handshake":"%s","model":"%s","window":"%s","active_change":"%s","coverage_level":"%s"}\n' \
-      "$(json_escape "$rt")" "$(json_escape "$fam")" "$(json_escape "$enforce")" "$(json_escape "$emode")" "$(json_escape "${layers:-none}")" \
+    printf '{"runtime":"%s","family":"%s","enforcement":"%s","enforcement_mode":"%s","profile":"%s","layers":"%s","handshake":"%s","model":"%s","window":"%s","active_change":"%s","coverage_level":"%s"}\n' \
+      "$(json_escape "$rt")" "$(json_escape "$fam")" "$(json_escape "$enforce")" "$(json_escape "$emode")" "$(json_escape "$prof")" "$(json_escape "${layers:-none}")" \
       "$(json_escape "$hand")" "$(json_escape "${mid:-unknown}")" "$(json_escape "${mwin:-unknown}")" "$(json_escape "${ac_st:-}")" "$(json_escape "${cov:-unknown}")"
     return 0
   fi
-  echo "status: runtime=$rt family=$fam coverage_level=$cov enforcement=$enforce enforcement_mode=$emode layers=${layers:-none}"
+  echo "status: runtime=$rt family=$fam coverage_level=$cov enforcement=$enforce enforcement_mode=$emode profile=$prof layers=${layers:-none}"
   echo "status: handshake=$hand model=${mid:-unknown} window=${mwin:-unknown}"
 }
 

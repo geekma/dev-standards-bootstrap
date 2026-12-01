@@ -91,6 +91,20 @@ for f in "$TESTS_DIR/lib/test-harness.sh" \
          "$TESTS_DIR/suites/suite-07-adapt.sh" "$TESTS_DIR/suites/suite-08-infra.sh"; do
   act_rm "$f"
 done
+# Remove managed dynamic client entry bridges BEFORE deleting .agent-state (Tier2 marker-verified)
+if [[ -f ".agent-state/entry-bridges.list" ]]; then
+  while IFS= read -r _eb; do
+    _eb="${_eb%$'\r'}"
+    [[ -z "$_eb" || "$_eb" == /* || "$_eb" == *".."* ]] && continue
+    [[ -e "$_eb" ]] || continue
+    if grep -qE "dev-standards-bootstrap:entry-bridge" "$_eb" 2>/dev/null; then
+      act_rm "$_eb"
+    else
+      note "keep          $_eb (marker 'entry-bridge' not found — modified or user-authored; remove manually if certain)"
+      KEPT=$((KEPT+1))
+    fi
+  done < ".agent-state/entry-bridges.list"
+fi
 act_rm ".agent-state"
 act_rm ".dev-standards-manifest"   # v3.51.0 install baseline ledger (runtime artifact)
 act_rm ".git/agent-governance"

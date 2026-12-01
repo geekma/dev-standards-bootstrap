@@ -1,0 +1,19 @@
+name: complexity-budget
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: complexity-budget-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  complexity-budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check complexity budget ratchet
+        run: bash scripts/dev/complexity-budget.sh

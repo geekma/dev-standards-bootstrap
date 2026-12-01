@@ -53,6 +53,11 @@ Flags:
   --skills-root <path>     override the parent root for named --as-skill clients (tests / CI)
   --force                  pass --force through to bootstrap (override conflicts / dirty tree);
                            for --as-skill: retarget an existing symlink or replace an EMPTY dir
+  --dry-run                preview install / upgrade / --as-skill changes with zero writes
+  --recommend              read-only scenario analysis + profile recommendation (solo-fast|startup|enterprise-audit)
+  --profile <name|auto>    preset governance profile (solo-fast|startup|enterprise-audit|auto; default: auto on fresh install; preserves existing on upgrade)
+  --entry-file <relpath>   generate/sync a thin entry bridge to AGENTS.md for clients that read a dedicated rule file (repeatable)
+  --json                   pass --json through (for --recommend)
   --verify-sha256          verify skill checkout files against SHA256SUMS before installing (fail-closed)
   --layer <name>           pass a layer flag through (core/claude/ci/guard/pipeline; repeatable)
   --docs-dir <p> / --scripts-dir <p> / --tests-dir <p> / --githooks-dir <p>
@@ -78,9 +83,12 @@ as_skill=""
 as_skill_given=false
 skills_root_given=false
 force=false
+dry_run=false
+recommend=false
 verify_sha256=false
 mode="auto"          # auto | install | upgrade | check
 layers_given=false
+profile_given=false
 passthrough=()
 pending=""; opt_docs=""
 for arg in "$@"; do
@@ -97,6 +105,8 @@ for arg in "$@"; do
       skills-root)   skills_root_given=true; opt_skills_root="$arg" ;;
       as-skill)      as_skill_given=true; as_skill="$arg" ;;
       layer)         layers_given=true; passthrough+=("--$arg") ;;
+      profile)       profile_given=true; passthrough+=("--profile=$arg") ;;
+      entry-file)    passthrough+=("--entry-file=$arg") ;;
     esac
     pending=""
     continue
@@ -107,6 +117,13 @@ for arg in "$@"; do
     --upgrade)   mode="upgrade" ;;
     --check)     mode="check" ;;
     --force)     force=true; passthrough+=("--force") ;;
+    --dry-run)   dry_run=true; passthrough+=("--dry-run") ;;
+    --recommend) recommend=true ;;
+    --json)      passthrough+=("--json") ;;
+    --profile)   pending="profile" ;;
+    --profile=*) profile_given=true; passthrough+=("$arg") ;;
+    --entry-file)   pending="entry-file" ;;
+    --entry-file=*) passthrough+=("$arg") ;;
     --verify-sha256) verify_sha256=true ;;
     --skill-dir) pending="skill-dir" ;;
     --skill-dir=*) opt_skill_dir="${arg#*=}" ;;
@@ -154,8 +171,13 @@ if [[ "$as_skill_given" == true ]]; then
   esac
 fi
 
-[[ -d "$target" ]] || { echo "install: target is not a directory: $target" >&2; exit 2; }
-target=$(cd "$target" && pwd)
+if [[ -d "$target" ]]; then
+  target=$(cd "$target" && pwd)
+elif [[ "$dry_run" == true && ! -e "$target" ]]; then
+  :
+else
+  echo "install: target is not a directory: $target" >&2; exit 2
+fi
 skill_dir="${opt_skill_dir:-$DEFAULT_SKILL_DIR}"
 
 # --- 1) ensure the skill checkout -------------------------------------------
@@ -166,34 +188,34 @@ if [[ -n "$opt_from" ]]; then
   skill_dir=$(cd "$opt_from" && pwd)
   echo "install: using local checkout (offline): $skill_dir"
 elif [[ -d "$skill_dir/.git" ]]; then
-  if [[ -n "$(git -C "$skill_dir" status --porcelain 2>/dev/null)" ]]; then
-    echo "install: skill checkout has local changes: $skill_dir" >&2
-    echo "install:   commit or stash them first — this tool never overwrites your checkout" >&2
-    exit 2
-  fi
-  if [[ -n "$opt_ref" ]]; then
-    # --ref must not fail silently on an existing checkout: the clone path exits 2
-    # on a bad ref, so this path must be just as loud. Resolve first, then switch.
-    if ! git -C "$skill_dir" rev-parse --verify --quiet "$opt_ref^{commit}" >/dev/null 2>&1 \
-       && ! GIT_TERMINAL_PROMPT=0 git -C "$skill_dir" fetch --quiet origin "$opt_ref" 2>/dev/null; then
-      echo "install: --ref '$opt_ref' not found in $skill_dir (and fetch failed)" >&2
-      exit 2
-    fi
-    if ! git -C "$skill_dir" rev-parse --verify --quiet "$opt_ref^{commit}" >/dev/null 2>&1; then
-      echo "install: --ref '$opt_ref' not found in $skill_dir" >&2
-      exit 2
-    fi
-    # v3.93.0 (CHG-130, REQ-1308): checkout failure must be loud — `|| true`
-    # continued the install on the WRONG revision after the ref had resolved.
-    if ! git -C "$skill_dir" checkout --quiet "$opt_ref" 2>/dev/null; then
-      echo "install: cannot switch $skill_dir to '$opt_ref' — checkout failed (untracked files in the way?)" >&2
-      exit 2
-    fi
-  fi
-  if GIT_TERMINAL_PROMPT=0 git -C "$skill_dir" pull --ff-only --quiet 2>/dev/null; then
-    echo "install: skill checkout up to date: $skill_dir"
+  if [[ "$dry_run" == true ]]; then
+    echo "install: [dry-run] would update existing checkout: $skill_dir (zero writes)"
   else
-    echo "install: NOTE  pull failed (offline?) — continuing with the local copy (possibly stale)" >&2
+    if [[ -n "$(git -C "$skill_dir" status --porcelain 2>/dev/null)" ]]; then
+      echo "install: skill checkout has local changes: $skill_dir" >&2
+      echo "install:   commit or stash them first — this tool never overwrites your checkout" >&2
+      exit 2
+    fi
+    if [[ -n "$opt_ref" ]]; then
+      if ! git -C "$skill_dir" rev-parse --verify --quiet "$opt_ref^{commit}" >/dev/null 2>&1 \
+         && ! GIT_TERMINAL_PROMPT=0 git -C "$skill_dir" fetch --quiet origin "$opt_ref" 2>/dev/null; then
+        echo "install: --ref '$opt_ref' not found in $skill_dir (and fetch failed)" >&2
+        exit 2
+      fi
+      if ! git -C "$skill_dir" rev-parse --verify --quiet "$opt_ref^{commit}" >/dev/null 2>&1; then
+        echo "install: --ref '$opt_ref' not found in $skill_dir" >&2
+        exit 2
+      fi
+      if ! git -C "$skill_dir" checkout --quiet "$opt_ref" 2>/dev/null; then
+        echo "install: cannot switch $skill_dir to '$opt_ref' — checkout failed (untracked files in the way?)" >&2
+        exit 2
+      fi
+    fi
+    if GIT_TERMINAL_PROMPT=0 git -C "$skill_dir" pull --ff-only --quiet 2>/dev/null; then
+      echo "install: skill checkout up to date: $skill_dir"
+    else
+      echo "install: NOTE  pull failed (offline?) — continuing with the local copy (possibly stale)" >&2
+    fi
   fi
 else
   if [[ -e "$skill_dir" ]]; then
@@ -201,6 +223,15 @@ else
     exit 2
   fi
   repo="${opt_repo:-$DEFAULT_REPO}"
+  if [[ "$dry_run" == true ]]; then
+    echo "install: [dry-run] would clone $repo -> $skill_dir (zero writes)"
+    if [[ -n "$as_skill" ]]; then
+      echo "install: [dry-run] would register skill (--as-skill=$as_skill)"
+    else
+      echo "install: [dry-run] mode=${mode}  target=$target (would delegate to bootstrap --dry-run)"
+    fi
+    exit 0
+  fi
   mkdir -p "$(dirname "$skill_dir")"
   clone_args=(--quiet)
   if [[ -n "$opt_ref" ]]; then
@@ -265,6 +296,10 @@ if [[ -n "$as_skill" ]]; then
       MINGW*|MSYS*|CYGWIN*) win_copy=true ;;
     esac
     if [[ "$win_copy" == true ]]; then
+      if [[ "$dry_run" == true ]]; then
+        echo "install: [dry-run] Windows/MSYS detected — would copy skill payload $skill_dir -> $dest"
+        return 0
+      fi
       if [[ -L "$dest" ]]; then
         if [[ "$force" != true ]]; then
           echo "install: $dest is a symlink to '$(readlink "$dest")' — pass --force to replace with copy" >&2
@@ -293,6 +328,10 @@ if [[ -n "$as_skill" ]]; then
         return 2
       fi
       echo "install: Windows/MSYS detected — symlink skipped; copied skill payload to $dest (re-run with --force after updating checkout)"
+      return 0
+    fi
+    if [[ "$dry_run" == true ]]; then
+      echo "install: [dry-run] would link $dest -> $skill_dir (zero writes)"
       return 0
     fi
     if [[ -L "$dest" ]]; then
@@ -347,6 +386,14 @@ if [[ -n "$as_skill" ]]; then
 fi
 
 # --- 2) delegate to bootstrap (the single authority for install/upgrade) -----
+if [[ "$recommend" == true ]]; then
+  [[ -d "$target" ]] || { echo "install: target is not a directory: $target" >&2; exit 2; }
+  exec bash "$skill_dir/scripts/bootstrap.sh" --recommend-profile ${passthrough[@]+"${passthrough[@]}"} "$target"
+fi
+if [[ "$dry_run" == true && ! -d "$target" ]]; then
+  echo "install: [dry-run] mode=${mode}  target=$target  skill=v${carried:-unknown} (target does not exist yet — zero writes)"
+  exit 0
+fi
 if [[ "$mode" == "auto" ]]; then
   # Detect an already-governed target. The docs root may be customized, so read
   # it from the target's own config when present (same precedence the gate uses:
@@ -371,6 +418,9 @@ fi
 case "$mode" in
   install)
     echo "install: mode=install  target=$target  skill=v${carried:-unknown}"
+    if [[ "$profile_given" != true && "$layers_given" != true ]]; then
+      passthrough+=("--profile=auto")
+    fi
     if [[ "$layers_given" == true ]]; then
       exec bash "$skill_dir/scripts/bootstrap.sh" ${passthrough[@]+"${passthrough[@]}"} "$target"
     fi

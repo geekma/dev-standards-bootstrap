@@ -1329,7 +1329,7 @@ run_audit_rules <<'EOF'
 EOF
 report "A25 scaffolder template exists" 1 "$([[ -s "$ROOT/resources/templates/new-change.sh" ]] && echo 1 || echo 0)"
 report "A25 scaffolder shipped by bootstrap guard" 1 "$(a17_at_least_1 "$(grep -c 'resources/templates/new-change.sh' "$ROOT/scripts/bootstrap.sh" || true)")"
-report "A25 entry templates exist (8 core + conditional 03.6 + shape 4, CHG-045)" 13 "$(ls "$ROOT/resources/templates/entry/"* 2>/dev/null | wc -l | tr -d ' ')"
+report "A25 entry templates exist (8 core + conditional 03.6 + shape 4, CHG-045)" 14 "$(ls "$ROOT/resources/templates/entry/"* 2>/dev/null | wc -l | tr -d ' ')"
 a25_shape=0
 for sf in 01.5-rtvm-matrix.md 05-test-results.md 07-review-report.md 09-changelog.md; do
   [[ -s "$ROOT/resources/templates/entry/$sf" ]] && grep -q "$sf" "$ROOT/scripts/bootstrap.sh" && a25_shape=$(( a25_shape + 1 ))
@@ -1642,8 +1642,8 @@ at_least "A50 README en positions as AI agent skill (CHG-108)" 1 "$ROOT/README.m
 at_least "A50 README zh positions as Agent 技能 (CHG-108)" 1 "$ROOT/README.zh-CN.md" '是一个 \*\*Agent 技能\*\*'
 at_least "A50 README en documents --self-update (CHG-108)" 1 "$ROOT/README.md" '--self-update'
 at_least "A50 README zh documents --self-update (CHG-108)" 1 "$ROOT/README.zh-CN.md" '--self-update'
-at_least "A50 README en has a dedicated uninstall section (CHG-108)" 1 "$ROOT/README.md" '^## Uninstalling'
-at_least "A50 README zh has a dedicated uninstall section (CHG-108)" 1 "$ROOT/README.zh-CN.md" '^## 卸载'
+at_least "A50 README en has a dedicated uninstall section (CHG-108)" 1 "$ROOT/README.md" '^### Uninstalling'
+at_least "A50 README zh has a dedicated uninstall section (CHG-108)" 1 "$ROOT/README.zh-CN.md" '^### 卸载'
 at_least "A50 README en documents the Tier1 outright-delete semantics (CHG-108)" 1 "$ROOT/README.md" 'Deleted \*\*outright, even if modified\*\*'
 at_least "A50 README zh documents the Tier1 outright-delete semantics (CHG-108)" 1 "$ROOT/README.zh-CN.md" '一律直接删除，含被改动者'
 at_least "A50 README en upgrade section discloses kept semantics (CHG-108)" 1 "$ROOT/README.md" 'which are kept untouched and reported'
@@ -2480,7 +2480,7 @@ report "A77 audit-standards-src defines single-pass awk run_audit_rules engine (
 _a78_root_set=$(git -C "$ROOT" ls-files scripts | awk -F/ '{print $2}' | LC_ALL=C sort -u | tr '\n' ' ')
 _a78_dev_set=$(git -C "$ROOT" ls-files scripts/dev | awk -F/ '{print $3}' | LC_ALL=C sort -u | tr '\n' ' ')
 report "A78 scripts/ root holds exactly the 12 expected entries (11 files plus dev/) (CHG-160)" "bootstrap.sh dev eval-cases eval-rescore evidence-round.sh friction-report.sh install.sh lib-suite-lock.sh lib-suite-tree-fingerprint.sh mcp-governance-server.sh release.sh shard-sum.sh " "$_a78_root_set"
-report "A78 scripts/dev holds exactly the 14 source-only scripts (CHG-160)" "batch-metrics.sh ci-summary.sh facts.sh lib-source-facts.sh mutation-check.sh pre-review-check.sh pre-round-check.sh replay-plan.sh selfcheck.sh setup-branch-protection.sh shard-plan.sh sync-local-wrappers.sh update-assertion-count.sh verify-all.sh " "$_a78_dev_set"
+report "A78 scripts/dev holds exactly the 15 source-only scripts (CHG-160/CHG-170)" "batch-metrics.sh ci-summary.sh complexity-budget.sh facts.sh lib-source-facts.sh mutation-check.sh pre-review-check.sh pre-round-check.sh replay-plan.sh selfcheck.sh setup-branch-protection.sh shard-plan.sh sync-local-wrappers.sh update-assertion-count.sh verify-all.sh " "$_a78_dev_set"
 _a78_src_ok=0
 # Any quoting of the source operand counts, and a source under scripts/dev/ (or any subdir) is never "in the root".
 for _a78_s in $(grep -E '^[[:space:]]*install_file[[:space:]]' "$ROOT/scripts/bootstrap.sh" | grep -oE '"?scripts/[A-Za-z0-9._/-]+' | tr -d '"'); do
@@ -2498,7 +2498,7 @@ for _a78_f in "$ROOT/scripts/dev/"*.sh; do
   _a78_r=$(bash -c "$_a78_l; printf '%s' \"\$ROOT\"" "$_a78_f" 2>/dev/null)
   [[ "$_a78_r" == "$ROOT" ]] && _a78_rt=$(( _a78_rt + 1 ))
 done
-report "A78 scripts/dev scripts compute ROOT two levels up, none one level (CHG-160)" "0/10/10" "${_a78_single}/${_a78_double}/${_a78_rt}"
+report "A78 scripts/dev scripts compute ROOT two levels up, none one level (CHG-160)" "0/11/11" "${_a78_single}/${_a78_double}/${_a78_rt}"
 _a78_old=$(grep -rIhE 'scripts/(batch-metrics|ci-summary|facts|lib-source-facts|mutation-check|pre-review-check|pre-round-check|replay-plan|selfcheck|setup-branch-protection|shard-plan|sync-local-wrappers|update-assertion-count|verify-all)([.]sh)?([^A-Za-z0-9_-]|$)' --exclude-dir=.git --exclude-dir=docs --exclude-dir=archive --exclude-dir=graphify-out --exclude-dir=.agent-state --exclude-dir=screenshots --exclude-dir=cover-image --exclude-dir=.opencode --exclude-dir=.workbuddy --exclude-dir=.workbuddy-ai --exclude=STANDARDS_CHANGELOG.md --exclude=audit-standards-src.sh "$ROOT" 2>/dev/null | grep -vF 'a78-legacy-ok' | wc -l | tr -d '[:space:]')
 report "A78 no non-history file still names a migrated script at its old scripts/ path (CHG-160)" 0 "$_a78_old"
 report "A78 changelog archive lives under archive/, not resources/ (CHG-160)" "1/0" "$([[ -f "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" ]] && echo 1 || echo 0)/$([[ -e "$ROOT/resources/STANDARDS_CHANGELOG_ARCHIVE.md" ]] && echo 1 || echo 0)"
@@ -2531,6 +2531,14 @@ report "A81 bootstrap divergence_guard and its refusal-text branch name the same
 _a81_top=$(grep -oE '^\| v[0-9]+\.[0-9]+\.[0-9]+' "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1)
 _a81_note=$(grep -m1 -oE '`v1\.0\.0`–`v[0-9]+\.[0-9]+\.[0-9]+`' "$ROOT/resources/STANDARDS_CHANGELOG.md" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | tail -1)
 report "A81b changelog archive-boundary note names the newest archived version (CHG-161)" 1 "$([[ -n "$_a81_top" && "$_a81_top" == "$_a81_note" ]] && echo 1 || echo 0)"
+# A82: core doc/receipt GATE-E codes have explicit branches in gate_hint() and auto-fixable E17 references agent-gate fix (CHG-170)
+_a82_hints=$(sed -n '/^gate_hint()/,/^}/p' "$ROOT/resources/templates/lib-gate-staged.sh")
+_a82_ok=0
+for _a82_c in E17 E46 E49 E51 E60 E86 E150 E153 E163 E164; do
+  grep -qE "GATE-${_a82_c}[)|]" <<< "$_a82_hints" && _a82_ok=$(( _a82_ok + 1 ))
+done
+grep -E 'GATE-E17[)|]' <<< "$_a82_hints" | grep -qF 'agent-gate fix' && _a82_ok=$(( _a82_ok + 1 ))
+report "A82 core GATE-E codes have explicit gate_hint() branches and E17 points to agent-gate fix (CHG-170)" 11 "$_a82_ok"
 }
 
 if [[ "${AGENT_GUARD_AUDIT_PARALLEL:-1}" == "1" ]] && audit_parallel; then :; else

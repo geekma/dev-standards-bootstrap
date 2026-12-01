@@ -1192,6 +1192,7 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
     [[ -e "$TGT/$f" ]] || { echo "T21 missing after install: $f" >&2; rc=1; }
   done
   report "T21 install lands the governance payload" 0 "$rc"
+  report "T21 bare install.sh auto-selects solo-fast on fresh tiny repo" 1 "$(grep -c '^governance_profile: solo-fast' "$TGT/.agent-governance.yml" || true)"
   # bootstrap --upgrade 拒绝脏树（fail-closed，git history 即备份）——升级路径用例先提交目标
   (cd "$TGT" && git add -A && git commit -qm artifacts)
 
@@ -1249,7 +1250,49 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" --as-skill "$SKR3" 2>&1); rc=$?
   report "T21 --as-skill accepts a custom destination path" 0 "$rc"
 
-  rm -rf "$FAKE_SRC" "$TGT" "$TGT2" "$SKR" "$SKR2"
+  # TC-1702a / TC-1705a (CHG-170): install.sh --dry-run zero-write & bootstrap --profile
+  out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" --dry-run "$SKR3/dry-missing" 2>&1); rc=$?
+  report "T21 CHG-170 install.sh --dry-run on missing target exits 0" 0 "$rc"
+  report "T21 CHG-170 install.sh --dry-run creates nothing on disk" 0 "$([[ -e "$SKR3/dry-missing" ]] && echo 1 || echo 0)"
+  out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" --dry-run --as-skill "$SKR3/dry-link" 2>&1); rc=$?
+  report "T21 CHG-170 install.sh --dry-run --as-skill creates no link" 0 "$([[ "$rc" -eq 0 && ! -e "$SKR3/dry-link" ]] && echo 0 || echo 1)"
+
+  TGT_P0=$(mktemp -d "${TMPDIR:-/tmp}/boot-prof.XXXXXX")
+  git -C "$TGT_P0" init -q
+  out=$(bash "$FAKE_SRC/scripts/bootstrap.sh" --guard --profile solo-fast "$TGT_P0" 2>&1); rc=$?
+  report "T21 CHG-170 bootstrap --profile solo-fast exits 0" 0 "$rc"
+  report "T21 CHG-170 bootstrap --profile writes governance_profile to .agent-governance.yml" 1 "$(grep -c '^governance_profile: solo-fast' "$TGT_P0/.agent-governance.yml" || true)"
+  out=$(bash "$FAKE_SRC/scripts/bootstrap.sh" --guard --profile unknown_prof "$TGT_P0" 2>&1); rc=$?
+  report "T21 CHG-170 bootstrap --profile unknown exits 2" 2 "$rc"
+
+  TGT_FRESH=$(mktemp -d "${TMPDIR:-/tmp}/boot-fresh.XXXXXX")
+  git -C "$TGT_FRESH" init -q
+  out=$(bash "$FAKE_SRC/scripts/bootstrap.sh" --recommend-profile --json "$TGT_FRESH" 2>&1); rc=$?
+  report "T21 CHG-170 recommend-profile on fresh repo exits 0" 0 "$rc"
+  check_output "T21 CHG-170 fresh repo recommends solo-fast" '"scenario":"fresh-repo","recommended_profile":"solo-fast"' "$out"
+  out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" --recommend --json "$TGT_FRESH" 2>&1); rc=$?
+  report "T21 CHG-170 install.sh --recommend exits 0 with zero writes" 0 "$(( rc + $([[ -e "$TGT_FRESH/.agent-governance.yml" ]] && echo 1 || echo 0) ))"
+
+  TGT_EXIST=$(mktemp -d "${TMPDIR:-/tmp}/boot-exist.XXXXXX")
+  git -C "$TGT_EXIST" init -q
+  mkdir -p "$TGT_EXIST/src"
+  _i=1; while [[ "$_i" -le 20 ]]; do printf 'x=%d\n' "$_i" > "$TGT_EXIST/src/m${_i}.py"; _i=$(( _i + 1 )); done
+  out=$(bash "$FAKE_SRC/scripts/bootstrap.sh" --recommend-profile --json "$TGT_EXIST" 2>&1); rc=$?
+  check_output "T21 CHG-170 existing repo recommends startup" '"scenario":"existing-project","recommended_profile":"startup"' "$out"
+  out=$(bash "$FAKE_SRC/scripts/bootstrap.sh" --guard --profile auto "$TGT_EXIST" 2>&1); rc=$?
+  report "T21 CHG-170 bootstrap --profile auto applies startup" 1 "$(grep -c '^governance_profile: startup' "$TGT_EXIST/.agent-governance.yml" || true)"
+
+  TGT_EB=$(mktemp -d "${TMPDIR:-/tmp}/boot-eb.XXXXXX")
+  git -C "$TGT_EB" init -q
+  printf '# custom user guide\n' > "$TGT_EB/CUSTOM.md"
+  out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" --layer core --entry-file GEMINI.md --entry-file CUSTOM.md "$TGT_EB" 2>&1); rc=$?
+  report "T21 CHG-170 install.sh --entry-file exits 0" 0 "$rc"
+  report "T21 CHG-170 creates managed GEMINI.md bridge pointing to AGENTS.md" 1 "$(grep -c 'dev-standards-bootstrap:entry-bridge' "$TGT_EB/GEMINI.md" || true)"
+  report "T21 CHG-170 GEMINI.md references AGENTS.md" 1 "$(grep -cF '@AGENTS.md' "$TGT_EB/GEMINI.md" || true)"
+  report "T21 CHG-170 records entry-bridges.list in .agent-state" 1 "$(grep -cxF 'GEMINI.md' "$TGT_EB/.agent-state/entry-bridges.list" || true)"
+  report "T21 CHG-170 preserves pre-existing user-authored entry file" 1 "$(grep -c 'custom user guide' "$TGT_EB/CUSTOM.md" || true)"
+
+  rm -rf "$FAKE_SRC" "$TGT" "$TGT2" "$SKR" "$SKR2" "$TGT_P0" "$TGT_FRESH" "$TGT_EXIST" "$TGT_EB"
 else
   echo "SKIP T21: install.sh 为 Skill 仓库安装器（不随 --guard 分发）——跳过一键安装用例"
 fi

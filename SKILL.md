@@ -22,18 +22,30 @@ description: 在任意代码仓库中一键初始化"全局软件开发与变更
 - 新建仓库、新项目第一次做工程化配置
 - 用户提到"这个仓库还没有门禁 / 追踪矩阵 / Agent 分工机制"
 
-## 执行步骤
+## 执行步骤（两步交互式安装与升级，全场景通用）
 
-1. **确认目标仓库根目录**（询问用户，或使用当前工作目录）。
+1. **自动探测与推荐（只读零写入）**：用户只需提供仓库链接/本地路径，或直接说"帮我接入/升级规范"。Agent 先确认目标仓库路径（默认当前工作目录），再执行只读探测命令（绝不先改磁盘）：
+   - 运行 `bash scripts/install.sh --from <Skill目录> --recommend <目标仓库>`（若本地尚无 Skill 副本，先按下方可验证路径克隆并 `--verify-sha256`）及 `--dry-run`。
+   - **自动识别 3 类仓场景 + 3 档 Profile 默认推荐**：
+     - **全新项目**（未接入且源码 ≤15 / 提交 ≤5）→ 默认推荐 **`solo-fast`**（`advisory` 模式，仅明文密钥 `GATE-E164` 与参数错强阻断，零摩擦试跑）；
+     - **存量项目新装**（未接入且已有业务代码）→ 默认推荐 **`startup`**（`ratchet` 模式：存量历史仅告警、新变更严格阻断，复杂/合规仓则推荐 **`enterprise-audit`**）；
+     - **老项目升级 Skill**（目标仓已有 `<docs>/DEVELOPMENT_STANDARDS.md`）→ 自动识别为 `--upgrade`（更新治理自有文件，原样保留用户 live 记录与既有 `profile` / `.agent-governance.yml`；先确认目标仓工作树干净，脏树拒绝升级）。
+   - 同时执行 `scripts/install-hook-adapter --detect` 实时探测当前正在运行的 Agent 运行时（不针对单一 Agent 写死）。
+   - 向用户输出一屏建议卡：**识别场景 + 推荐 Profile（三选一，标明默认推荐）+ 目标文件预览 + 检测到的运行时 Hook 方案**，等待用户一句确认（如"按推荐安装"或指定改用某档）。
 2. **检测已有文件，避免覆盖**：目标已存在 `AGENTS.md` 或 `<docs>/DEVELOPMENT_STANDARDS.md` 时，先展示版本 / diff 差异，再询问是合并、追加新增章节，还是保留原文件仅追加一行引用。
-3. **写入核心文件**——用安装器，不要手工逐条复制：
+3. **一键执行写入与运行时动态接线**——用安装器，不要手工逐条复制：
 
    ```bash
-   bash scripts/bootstrap.sh --all <目标仓库>
+   # 全新/存量新装与老项目升级同一条命令（默认自动分析仓场景并推荐/应用最佳 Profile，无需手传参数）
+   bash scripts/install.sh --from <Skill目录> --verify-sha256 <目标仓库>
+   # 如用户确认覆盖推荐档位，可显式追加 --profile solo-fast|startup|enterprise-audit
    ```
 
-   - **人类一句话路径**（v3.22.0）：不想先克隆本 Skill 时，可直接
-     `curl -fsSL https://raw.githubusercontent.com/geekma/dev-standards-bootstrap/main/scripts/install.sh | bash -s -- <目标仓库>`——一条命令完成克隆 + 全量安装，目标仓已接入时自动转为升级（支持 `--verify-sha256` 安装前校验根 `SHA256SUMS`，fail-closed；详见 README「Installation & Upgrades」）。Agent 走本 Skill 时仍按上面的 bootstrap 路径，两者落点与语义一致。要把 **Skill 本体**装进 AI 客户端（而非装进目标仓）：`scripts/install.sh --as-skill claude|opencode|all|<落点路径>`——以 symlink 注册进客户端技能目录（fail-closed；与安装/升级模式互斥），装完 `/reload-skills` 或重开会话生效；也可不跑命令，直接对 Agent 说"从 geekma/dev-standards-bootstrap 把本 Skill 装进你的技能目录"；或走通用 store `npx skills add geekma/dev-standards-bootstrap -g`、Claude Code 插件（`claude plugin marketplace add geekma/dev-standards-bootstrap` + `claude plugin install dev-standards-bootstrap@geekma-dev-standards`）——路由清单以 README 快速开始为唯一权威。
+   - 若当前运行中的 AI 客户端**不默认读取根目录 `AGENTS.md`**（例如使用独立入口/规则文件如 `GEMINI.md`、`.cursor/rules/dev-standards.mdc`、`.windsurfrules`、`.github/copilot-instructions.md` 等），安装或升级时传入 `--entry-file <相对路径>`（或由运行时环境变量自动识别），安装器会动态生成/同步带标记的薄指针文件（`@AGENTS.md`），后续 `--upgrade` 自动跟随更新、`uninstall-standards` 自动清理，且**绝不覆盖**用户自写内容。
+
+   - 安装后由当前运行的 Agent 实时执行 `scripts/install-hook-adapter --print-contract` 并对照自身运行时动态创建/更新薄接线，再跑 `scripts/install-hook-adapter --verify-wiring <path>` 自证（确无仓级 Hook 能力时自动保留 Git hooks + CI 兜底）。
+   - **可验证安装路径（推荐）**：先克隆或钉住 tag 后核验 `SHA256SUMS` 并用 `--dry-run` 预览，确认后再落盘：
+     `git clone https://github.com/geekma/dev-standards-bootstrap.git && bash dev-standards-bootstrap/scripts/install.sh --from ./dev-standards-bootstrap --verify-sha256 --dry-run <目标仓库>`（确认预览无误后去掉 `--dry-run` 执行安装；支持 `--profile solo-fast|startup|enterprise-audit|auto`；目标仓已接入时自动转为升级）。如确需在线拉取，可显式钉住 `--ref vX.Y.Z` 与 `--verify-sha256`（不推荐无校验直接 `curl | bash`）。要把 **Skill 本体**装进 AI 客户端（而非装进目标仓）：`scripts/install.sh --as-skill <客户端|all|落点路径>`——以 symlink 注册进客户端技能目录（fail-closed；与安装/升级模式互斥），装完重载或重开会话生效；也可不跑命令，直接对 Agent 说"从 geekma/dev-standards-bootstrap 把本 Skill 装进你的技能目录"；或走通用 store `npx skills add geekma/dev-standards-bootstrap -g`、Claude Code 插件（`claude plugin marketplace add geekma/dev-standards-bootstrap` + `claude plugin install dev-standards-bootstrap@geekma-dev-standards`）——路由清单以 README 快速开始为唯一权威。
    - `--all` 是"用户说初始化"的**一条完成路径**（默认全量自动注入）；`--dry-run` 可在 `--all`/`--upgrade` 下做无副作用预览（零落盘输出 `[dry-run]` 计划）。分层 flag（`--core` / `--claude` / `--ci` / `--guard` / `--pipeline`）**只在用户明确要求最小化安装或排障时**使用。
    - **各层的精确文件清单以 `bash scripts/bootstrap.sh --help` 为唯一权威源**，本文件不复制——同一份清单维护两处必然腐烂。
    - 安装器**幂等**、**失败即拒绝（fail-closed）**、目标已有不同内容时展示 diff 并要求 `--force` 才覆盖——这是"检测已有文件、绝不静默覆盖"红线的机器化兜底。`--all` 还会**自动接线**（`core.hooksPath` / 客户端适配器 / 验证命令探测），零手工。

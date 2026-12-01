@@ -484,38 +484,160 @@ next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
   fi
 }
 
-fix_cmd() { # [chg] — ITEM-28 mechanical auto-fix
-  local id="${1:-}" d fixed=0 req sp="" p
+fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-healer v2
+  local id="" dry_run=0 jmode=0 only="all" d fixed=0 req sp="" p lbl
+  local planned_json="" planned_text="" rl=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dry-run) dry_run=1 ;;
+      --json)    jmode=1 ;;
+      --only)
+        shift
+        [[ $# -gt 0 ]] || { echo "agent-gate: fix: --only requires a rule (rtvm|masters|provenance|deploy_miss|dispatch_labels|intent_anchors|all)" >&2; exit 2; }
+        only="$1" ;;
+      --only=*) only="${1#*=}" ;;
+      -*) echo "agent-gate: fix: unknown option '$1' (allowed: --dry-run --json --only <rule>)" >&2; exit 2 ;;
+      *) [[ -z "$id" ]] || { echo "agent-gate: fix: unexpected argument '$1'" >&2; exit 2; }; id="$1" ;;
+    esac
+    shift
+  done
+  case "$only" in
+    rtvm|masters|provenance|deploy_miss|dispatch_labels|intent_anchors|all) ;;
+    *) echo "agent-gate: fix: unknown --only rule '$only' (allowed: rtvm|masters|provenance|deploy_miss|dispatch_labels|intent_anchors|all)" >&2; exit 2 ;;
+  esac
   [[ -n "$id" ]] || id=$(active_change_quiet)
   [[ -n "$id" ]] || { echo "agent-gate: fix needs a change id or active change" >&2; exit 2; }
   d=$(change_dir "$id" 2>/dev/null || true)
   [[ -d "$d" ]] || { echo "agent-gate: fix unknown change dir for $id" >&2; exit 2; }
-  if [[ -s "$d/01-spec.md" && -f "$d/01.5-rtvm-matrix.md" ]]; then
-    for req in $(grep -oE 'REQ-[0-9]+' "$d/01-spec.md" 2>/dev/null | sort -u); do
-      if ! grep -qE "^\|[[:space:]]*\`?${req}\`?([[:space:]]|\|)" "$d/01.5-rtvm-matrix.md" 2>/dev/null; then
-        printf '| %s | 待补充 | TBD | TBD | TBD | %s | TBD | TBD | 待验证 |\n' "$req" "$id" >> "$d/01.5-rtvm-matrix.md"
-        fixed=$((fixed + 1))
+  _fix_plan() {
+    local r="$1" f="$2" act="$3" item
+    item=$(printf '{"rule":"%s","file":"%s","action":"%s"}' "$(json_escape "$r")" "$(json_escape "$f")" "$(json_escape "$act")")
+    planned_json="${planned_json:+${planned_json},}${item}"
+    planned_text="${planned_text}  plan [$r] $f: $act"$'\n'
+  }
+  if [[ "$only" == "all" || "$only" == "rtvm" ]]; then
+    if [[ -s "$d/01-spec.md" && -f "$d/01.5-rtvm-matrix.md" ]]; then
+      for req in $(grep -oE 'REQ-[0-9]+' "$d/01-spec.md" 2>/dev/null | sort -u); do
+        if ! grep -qE "^\|[[:space:]]*\`?${req}\`?([[:space:]]|\|)" "$d/01.5-rtvm-matrix.md" 2>/dev/null; then
+          _fix_plan "rtvm" "$d/01.5-rtvm-matrix.md" "append_req_${req}"
+          if [[ "$dry_run" -eq 0 ]]; then
+            printf '| %s | 待补充 | TBD | TBD | TBD | %s | TBD | TBD | 待验证 |\n' "$req" "$id" >> "$d/01.5-rtvm-matrix.md"
+            fixed=$((fixed + 1))
+          fi
+        fi
+      done
+    fi
+  fi
+  if [[ "$only" == "all" || "$only" == "masters" ]]; then
+    if [[ -f "$d/09-changelog.md" ]]; then
+      if ! grep -q '项目总册回填清单' "$d/09-changelog.md" 2>/dev/null; then
+        _fix_plan "masters" "$d/09-changelog.md" "append_masters_header"
+        if [[ "$dry_run" -eq 0 ]]; then
+          printf '\n#### 项目总册回填清单\n\n' >> "$d/09-changelog.md"
+          fixed=$((fixed + 1))
+        fi
+      fi
+      for p in P00 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12; do
+        if ! grep -qE "^[[:space:]]*-[[:space:]]*\[[xX ]\][[:space:]]*${p}" "$d/09-changelog.md" 2>/dev/null; then
+          _fix_plan "masters" "$d/09-changelog.md" "append_${p}"
+          if [[ "$dry_run" -eq 0 ]]; then
+            printf -- '- [ ] %s — 未命中（由 agent-gate fix 补齐骨架）\n' "$p" >> "$d/09-changelog.md"
+            fixed=$((fixed + 1))
+          fi
+        fi
+      done
+    fi
+  fi
+  if [[ "$only" == "all" || "$only" == "deploy_miss" ]]; then
+    if [[ -f "$d/06.5-deployment-config.md" ]]; then
+      if ! grep -q '未命中' "$d/06.5-deployment-config.md" 2>/dev/null; then
+        local _has_real=0
+        _has_real=$(awk '
+          /<!--/ { if ($0 !~ /-->/) in_c=1; next }
+          in_c { if ($0 ~ /-->/) in_c=0; next }
+          /^[[:space:]]*$/ { next }
+          /^[[:space:]]*(#|>|---)/ { next }
+          { c=1; exit }
+          END { print c+0 }
+        ' "$d/06.5-deployment-config.md" 2>/dev/null || echo 0)
+        if [[ "$_has_real" -eq 0 ]]; then
+          _fix_plan "deploy_miss" "$d/06.5-deployment-config.md" "append_deploy_miss"
+          if [[ "$dry_run" -eq 0 ]]; then
+            printf '\n未命中，不适用（由 agent-gate fix 补齐，请核对适用性）\n' >> "$d/06.5-deployment-config.md"
+            fixed=$((fixed + 1))
+          fi
+        fi
+      fi
+    fi
+  fi
+  if [[ "$only" == "all" || "$only" == "dispatch_labels" ]]; then
+    if [[ -f "$d/03.5-tasks.md" ]]; then
+      for lbl in 项目背景 变更上下文 证据包 专业与历史 独立与成本; do
+        if ! grep -qE "^[[:space:]]*-[[:space:]]*(\*\*)?${lbl}(\*\*)?(：|:)" "$d/03.5-tasks.md" 2>/dev/null; then
+          _fix_plan "dispatch_labels" "$d/03.5-tasks.md" "append_label_${lbl}"
+          if [[ "$dry_run" -eq 0 ]]; then
+            printf -- '- %s：<待 agent-gate dispatch 填充>\n' "$lbl" >> "$d/03.5-tasks.md"
+            fixed=$((fixed + 1))
+          fi
+        fi
+      done
+    fi
+  fi
+  if [[ "$only" == "all" || "$only" == "intent_anchors" ]]; then
+    if [[ -f "$d/00-intent.md" ]]; then
+      if ! grep -q '目录落位' "$d/00-intent.md" 2>/dev/null; then
+        _fix_plan "intent_anchors" "$d/00-intent.md" "append_directory_placement"
+        if [[ "$dry_run" -eq 0 ]]; then
+          printf '\n## 目录落位\n\n- **目录落位**：独立目录（待补充理由）\n' >> "$d/00-intent.md"
+          fixed=$((fixed + 1))
+        fi
+      fi
+      if [[ -f "$d/00-governance.json" ]]; then
+        rl=$(sed -n 's/.*"risk_level"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$d/00-governance.json" | head -1)
+        if [[ "$rl" == "L2" || "$rl" == "L3" ]] && ! grep -q '变更定位卡' "$d/00-intent.md" 2>/dev/null; then
+          _fix_plan "intent_anchors" "$d/00-intent.md" "append_location_card_skeleton"
+          if [[ "$dry_run" -eq 0 ]]; then
+            printf '\n## 变更定位卡（≤10行，G-1）\n\n<!-- FILL: 目标链 / 系统位置 / 核心不变量 / 非目标 / 回滚 -->\n' >> "$d/00-intent.md"
+            fixed=$((fixed + 1))
+          fi
+        fi
+      fi
+    fi
+  fi
+  if [[ "$only" == "all" || "$only" == "provenance" ]]; then
+    local _needs_prov=0 _md
+    for _md in "$d"/*.md; do
+      [[ -f "$_md" ]] || continue
+      if ! grep -q '<!-- provenance' "$_md" 2>/dev/null; then
+        _needs_prov=1
+        break
       fi
     done
-  fi
-  if [[ -f "$d/09-changelog.md" ]]; then
-    if ! grep -q '项目总册回填清单' "$d/09-changelog.md" 2>/dev/null; then
-      printf '\n#### 项目总册回填清单\n\n' >> "$d/09-changelog.md"
+    if [[ "$_needs_prov" -eq 1 ]]; then
+      for sp in "$repo_root/$scripts_dir/stamp-provenance.sh" "$repo_root/scripts/stamp-provenance.sh" "$repo_root/resources/templates/stamp-provenance.sh"; do
+        if [[ -f "$sp" ]]; then
+          _fix_plan "provenance" "$d" "stamp_provenance"
+          if [[ "$dry_run" -eq 0 ]]; then
+            bash "$sp" --all "$id" >/dev/null 2>&1 || true
+            fixed=$((fixed + 1))
+          fi
+          break
+        fi
+      done
     fi
-    for p in P00 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12; do
-      if ! grep -qE "^[[:space:]]*-[[:space:]]*\[[xX ]\][[:space:]]*${p}" "$d/09-changelog.md" 2>/dev/null; then
-        printf -- '- [ ] %s — 未命中（由 agent-gate fix 补齐骨架）\n' "$p" >> "$d/09-changelog.md"
-        fixed=$((fixed + 1))
-      fi
-    done
   fi
-  for sp in "$repo_root/$scripts_dir/stamp-provenance.sh" "$repo_root/scripts/stamp-provenance.sh" "$repo_root/resources/templates/stamp-provenance.sh"; do
-    if [[ -f "$sp" ]]; then
-      bash "$sp" --all "$id" >/dev/null 2>&1 || true
-      fixed=$((fixed + 1))
-      break
-    fi
-  done
+  if [[ "$jmode" -eq 1 ]]; then
+    local dry_bool="false"
+    [[ "$dry_run" -eq 1 ]] && dry_bool="true"
+    printf '{"change_id":"%s","dry_run":%s,"applied":%d,"planned":[%s]}\n' \
+      "$(json_escape "$id")" "$dry_bool" "$fixed" "$planned_json"
+    return 0
+  fi
+  if [[ "$dry_run" -eq 1 ]]; then
+    echo "agent-gate: fix dry-run ($id)"
+    [[ -z "$planned_text" ]] || printf '%s' "$planned_text"
+    return 0
+  fi
   echo "agent-gate: fix applied ($id updates=$fixed)"
 }
 

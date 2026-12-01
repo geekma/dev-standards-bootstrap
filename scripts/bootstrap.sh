@@ -92,7 +92,13 @@ Flags (layers; default --core when none given):
                用于判断派生资产是否需要跟上。不写任何文件。
   --print-profile-contract [TARGET]  只读探测目标仓后缀/Monorepo/测试目录并输出画像 JSON 契约（ITEM-15）。
   --verify-profile [TARGET]          只读校验 .agent-governance.yml 中 code_extensions 与 scopes 合法性（ITEM-15）。
+  --recommend-profile [TARGET]       只读评估目标仓场景（新项目/存量/升级）并推荐预设 profile（solo-fast|startup|enterprise-audit）。
+  --json                             与 --recommend-profile 联用时输出单行 JSON。
   --dry-run                          预览安装/升级变更（打印 [dry-run] 计划与统计，不改动目标仓磁盘）。
+  --profile <solo-fast|startup|enterprise-audit|auto>
+                                     预设治理强度（auto 自动按场景推荐；省略时保留既有配置）。
+  --entry-file <relpath>             为非原生读 AGENTS.md 的客户端生成/同步轻量入口桥接文件（可重复；
+                                     含 AGENT_GUARD_ENTRY_FILE 与运行时自动探测，升级自动跟随）。
   --rollback                         回退最近一次升级快照（支持 --rollback [<id>] <目标> 或 --snapshot <id>）
   --force      覆盖目标仓库中内容不同的既有文件（默认冲突时展示 diff 并拒绝）。
                **不越过派生保护**——--force 的语义是"覆盖内容不同的既有文件"，
@@ -138,6 +144,8 @@ self_update=false
 derived_report=false
 print_profile_contract=false
 verify_profile=false
+recommend_profile=false
+json_out=false
 layers=""
 layers_explicit=false
 target=""
@@ -145,16 +153,20 @@ opt_docs=""
 opt_scripts=""
 opt_tests=""
 opt_githooks=""
+opt_profile=""
+opt_entry_files=()
 pending=""
 for arg in "$@"; do
   # 取值型 flag：消费紧随其后的一个参数（保持 "$@" 原样，供 --upgrade 重入使用）
   if [[ -n "$pending" ]]; then
     case "$pending" in
-      docs)     opt_docs="$arg" ;;
-      scripts)  opt_scripts="$arg" ;;
-      tests)    opt_tests="$arg" ;;
-      githooks) opt_githooks="$arg" ;;
-      snapshot) opt_snapshot="$arg" ;;
+      docs)       opt_docs="$arg" ;;
+      scripts)    opt_scripts="$arg" ;;
+      tests)      opt_tests="$arg" ;;
+      githooks)   opt_githooks="$arg" ;;
+      snapshot)   opt_snapshot="$arg" ;;
+      profile)    opt_profile="$arg" ;;
+      entry-file) opt_entry_files+=("$arg") ;;
     esac
     pending=""
     continue
@@ -180,6 +192,8 @@ for arg in "$@"; do
     --derived-report) derived_report=true ;;
     --print-profile-contract) print_profile_contract=true ;;
     --verify-profile) verify_profile=true ;;
+    --recommend-profile) recommend_profile=true ;;
+    --json)           json_out=true ;;
     --force)    force=true ;;
     --docs-dir)     pending=docs ;;
     --scripts-dir)  pending=scripts ;;
@@ -189,6 +203,10 @@ for arg in "$@"; do
     --scripts-dir=*)  opt_scripts="${arg#*=}" ;;
     --tests-dir=*)    opt_tests="${arg#*=}" ;;
     --githooks-dir=*) opt_githooks="${arg#*=}" ;;
+    --profile)        pending=profile ;;
+    --profile=*)      opt_profile="${arg#*=}" ;;
+    --entry-file)     pending=entry-file ;;
+    --entry-file=*)   opt_entry_files+=("${arg#*=}") ;;
     -h|--help)  usage; exit 0 ;;
     -*)         echo "bootstrap: unknown flag '$arg'" >&2; usage >&2; exit 2 ;;
     *)          if [[ "$rollback_mode" == true && -n "$target" && -z "$opt_snapshot" ]]; then
@@ -200,6 +218,12 @@ done
 if [[ -n "$pending" ]]; then
   echo "bootstrap: --${pending} requires a path/value argument" >&2
   exit 2
+fi
+if [[ -n "$opt_profile" ]]; then
+  case "$opt_profile" in
+    solo-fast|startup|enterprise-audit|auto) ;;
+    *) echo "bootstrap: invalid --profile '$opt_profile' (allowed: solo-fast|startup|enterprise-audit|auto)" >&2; exit 2 ;;
+  esac
 fi
 if [[ "$upgrade" == true && "$layers_explicit" != true ]]; then
   layers="core claude ci guard pipeline"
@@ -441,6 +465,82 @@ if [[ "$rollback_mode" == true ]]; then
   done < "$_rb_dir/manifest.tsv"
   echo "bootstrap: rollback complete from .agent-state/upgrade-snapshots/$_rb_id (restored=$_rb_res removed=$_rb_rem)"
   exit 0
+fi
+
+# --- --recommend-profile / --profile auto (CHG-170) ---------------------------
+detect_recommended_profile() { # <target> -> sets REC_SCENARIO REC_PROFILE REC_REASON REC_CODE_FILES REC_COMMITS
+  local t="$1" existing_prof="" commits=0 code_files=0 wf_count=0
+  if [[ -f "$t/$DOCS_DIR/DEVELOPMENT_STANDARDS.md" ]]; then
+    REC_SCENARIO="upgrade"
+    if [[ -f "$t/.agent-governance.yml" ]]; then
+      existing_prof=$(sed -nE 's/^[[:space:]]*governance_profile:[[:space:]]*([^#]*).*$/\1/p' "$t/.agent-governance.yml" 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+    fi
+    REC_PROFILE="${existing_prof:-enterprise-audit}"
+    REC_REASON="already governed — run --upgrade (live files and existing profile preserved)"
+    REC_CODE_FILES=0
+    REC_COMMITS=0
+    return 0
+  fi
+  code_files=$(find "$t" -maxdepth 4 -type f \
+    -not -path '*/.git/*' -not -path '*/.agent-state/*' -not -path '*/node_modules/*' \
+    -not -path '*/target/*' -not -path '*/dist/*' -not -path '*/vendor/*' 2>/dev/null \
+    | grep -cE '\.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$' || true)
+  if [[ -d "$t/.git" ]] && command -v git >/dev/null 2>&1; then
+    commits=$(git -C "$t" rev-list --count HEAD 2>/dev/null || echo 0)
+  fi
+  if [[ -d "$t/.github/workflows" ]]; then
+    wf_count=$(find "$t/.github/workflows" -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | wc -l | tr -d '[:space:]')
+  fi
+  REC_CODE_FILES="${code_files:-0}"
+  REC_COMMITS="${commits:-0}"
+  if [[ ! -d "$t/.git" ]] || [[ "$REC_CODE_FILES" -le 15 && "$REC_COMMITS" -le 5 ]]; then
+    REC_SCENARIO="fresh-repo"
+    REC_PROFILE="solo-fast"
+    REC_REASON="new or small repo (code_files=$REC_CODE_FILES, commits=$REC_COMMITS) — advisory mode for low friction"
+  elif [[ "$REC_CODE_FILES" -ge 150 || -f "$t/.github/CODEOWNERS" || "${wf_count:-0}" -ge 3 ]]; then
+    REC_SCENARIO="existing-project"
+    REC_PROFILE="enterprise-audit"
+    REC_REASON="large or governed codebase (code_files=$REC_CODE_FILES, workflows=${wf_count:-0}) — strict audit gates"
+  else
+    REC_SCENARIO="existing-project"
+    REC_PROFILE="startup"
+    REC_REASON="existing codebase (code_files=$REC_CODE_FILES, commits=$REC_COMMITS) — ratchet keeps legacy advisory and enforces strict on new changes"
+  fi
+}
+
+if [[ "$recommend_profile" == true ]]; then
+  detect_recommended_profile "$target"
+  if [[ "$REC_SCENARIO" == "upgrade" ]]; then
+    _rec_cmd="bash scripts/bootstrap.sh --upgrade \"$target\""
+  else
+    _rec_cmd="bash scripts/bootstrap.sh --all --profile $REC_PROFILE \"$target\""
+  fi
+  if [[ "$json_out" == true ]]; then
+    _rj_tgt=$(json_escape "$target" 2>/dev/null || printf '%s' "$target")
+    _rj_rsn=$(json_escape "$REC_REASON" 2>/dev/null || printf '%s' "$REC_REASON")
+    _rj_cmd=$(json_escape "$_rec_cmd" 2>/dev/null || printf '%s' "$_rec_cmd")
+    printf '{"scenario":"%s","recommended_profile":"%s","reason":"%s","code_files":%s,"commits":%s,"suggested_command":"%s"}\n' \
+      "$REC_SCENARIO" "$REC_PROFILE" "$_rj_rsn" "$REC_CODE_FILES" "$REC_COMMITS" "$_rj_cmd"
+  else
+    echo "recommend: scenario=$REC_SCENARIO  recommended_profile=$REC_PROFILE"
+    echo "reason:    $REC_REASON"
+    echo "tiers:     solo-fast (advisory) | startup (ratchet) | enterprise-audit (strict)"
+    echo "command:   $_rec_cmd"
+  fi
+  exit 0
+fi
+
+_profile_explicit=false
+if [[ "$opt_profile" == "auto" ]]; then
+  detect_recommended_profile "$target"
+  if [[ "$REC_SCENARIO" == "upgrade" && -f "$GOV_YML" ]]; then
+    opt_profile=""
+  else
+    opt_profile="$REC_PROFILE"
+    echo "auto-profile: scenario=$REC_SCENARIO recommended_profile=$REC_PROFILE ($REC_REASON)"
+  fi
+elif [[ -n "$opt_profile" ]]; then
+  _profile_explicit=true
 fi
 
 # --- --print-profile-contract / --verify-profile (v4.7.0, CHG-152, ITEM-15) --
@@ -1152,6 +1252,119 @@ fi
 for l in $layers; do
   run_layer "$l"
 done
+
+apply_profile_yml() {
+  [[ -n "$opt_profile" ]] || return 0
+  if [[ "$upgrade" == true && "$_profile_explicit" != true && -f "$target/.agent-governance.yml" ]]; then
+    if grep -qE '^[[:space:]]*governance_profile:' "$target/.agent-governance.yml" 2>/dev/null; then
+      return 0
+    fi
+  fi
+  local yf="$target/.agent-governance.yml" utc_today
+  utc_today=$(date -u +%Y-%m-%d 2>/dev/null || echo "")
+  if [[ "$dry_run" == true ]]; then
+    echo "[dry-run] would set governance_profile: $opt_profile in .agent-governance.yml"
+    return 0
+  fi
+  if [[ ! -f "$yf" ]]; then
+    printf 'governance_profile: %s\n' "$opt_profile" > "$yf"
+  else
+    awk -v p="$opt_profile" '
+      BEGIN { done=0 }
+      /^[[:space:]]*governance_profile:/ {
+        if (!done) { print "governance_profile: " p; done=1 }
+        next
+      }
+      { print }
+      END { if (!done) print "\ngovernance_profile: " p }
+    ' "$yf" > "$yf.tmp.$$" && mv "$yf.tmp.$$" "$yf"
+  fi
+  if [[ "$opt_profile" == "startup" && -d "$target/$DOCS_DIR/changes" && -n "$utc_today" ]]; then
+    if ! grep -qE '^enforcement:' "$yf" 2>/dev/null; then
+      printf '\nenforcement:\n  mode: ratchet\n  ratchet_since: "%s"\n' "$utc_today" >> "$yf"
+    fi
+  fi
+  echo "configured   governance_profile: $opt_profile in .agent-governance.yml"
+}
+apply_profile_yml
+
+sync_client_entry_bridges() {
+  local cands=() seen="" rel dest marker="dev-standards-bootstrap:entry-bridge"
+  local list_file="$target/.agent-state/entry-bridges.list"
+  local c_ver
+  c_ver=$(carried_version)
+  c_ver="${c_ver:-unknown}"
+  _add_bridge_cand() {
+    local p="$1" src_kind="$2"
+    p="${p#./}"
+    [[ -n "$p" ]] || return 0
+    if [[ "$p" == /* || "$p" == *".."* ]]; then
+      if [[ "$src_kind" == "explicit" ]]; then
+        echo "bootstrap: invalid --entry-file '$1' (must be a safe relative path)" >&2
+        exit 2
+      fi
+      return 0
+    fi
+    [[ "$p" == "AGENTS.md" ]] && return 0
+    case " $seen " in
+      *" $p "*) return 0 ;;
+    esac
+    seen="${seen:+$seen }$p"
+    cands+=("$p")
+  }
+  if [[ ${#opt_entry_files[@]} -gt 0 ]]; then
+    for rel in "${opt_entry_files[@]}"; do
+      _add_bridge_cand "$rel" explicit
+    done
+  fi
+  if [[ -n "${AGENT_GUARD_ENTRY_FILE:-}" ]]; then
+    _add_bridge_cand "$AGENT_GUARD_ENTRY_FILE" explicit
+  fi
+  if [[ -f "$list_file" ]]; then
+    while IFS= read -r rel; do
+      rel="${rel%$'\r'}"
+      [[ -n "$rel" ]] && _add_bridge_cand "$rel" saved
+    done < "$list_file"
+  fi
+  case "${AGENT_RUNTIME:-}" in
+    gemini)   _add_bridge_cand "GEMINI.md" runtime ;;
+    cursor)   _add_bridge_cand ".cursor/rules/dev-standards.mdc" runtime ;;
+    windsurf) _add_bridge_cand ".windsurfrules" runtime ;;
+    copilot)  _add_bridge_cand ".github/copilot-instructions.md" runtime ;;
+  esac
+  [[ -n "${GEMINI_CLI:-}" ]] && _add_bridge_cand "GEMINI.md" runtime
+  [[ -n "${CURSOR_TRACE_ID:-}${CURSOR_SESSION_ID:-}" ]] && _add_bridge_cand ".cursor/rules/dev-standards.mdc" runtime
+  [[ -n "${WINDSURF_SESSION:-}" ]] && _add_bridge_cand ".windsurfrules" runtime
+  [[ ${#cands[@]} -gt 0 ]] || return 0
+
+  for rel in "${cands[@]}"; do
+    dest="$target/$rel"
+    if [[ ! -e "$dest" ]] || grep -qF "$marker" "$dest" 2>/dev/null; then
+      if [[ "$dry_run" == true ]]; then
+        echo "[dry-run] would sync entry-bridge $rel -> AGENTS.md"
+        continue
+      fi
+      mkdir -p "$(dirname "$dest")" "$target/.agent-state"
+      cat > "$dest" <<EOF
+<!-- $marker -->
+@AGENTS.md
+
+> Managed thin entry bridge (v${c_ver}) — \`AGENTS.md\` at the repository root is the single source of truth for all development standards and quality gates.
+EOF
+      if [[ ! -f "$list_file" ]] || ! grep -qxF "$rel" "$list_file" 2>/dev/null; then
+        printf '%s\n' "$rel" >> "$list_file"
+      fi
+      echo "entry-bridge synced $rel -> AGENTS.md"
+    else
+      if grep -qF "AGENTS.md" "$dest" 2>/dev/null; then
+        echo "kept (entry-bridge: already references AGENTS.md)  $rel"
+      else
+        echo "NOTE         entry-bridge $rel exists (user-authored, untouched) — add \"@AGENTS.md\" or reference AGENTS.md manually" >&2
+      fi
+    fi
+  done
+}
+sync_client_entry_bridges
 
 # v3.92.3: .agent-state/ holds receipts, ledgers and progress files. They are
 # local runtime state, never a deliverable. Without an ignore rule a target repo
