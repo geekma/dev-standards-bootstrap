@@ -40,6 +40,7 @@ if [[ -s "$REG_T39" ]]; then
     for t39_d in "$ROOT" "$ROOT/resources" "$ROOT/docs"; do
       [[ -f "$t39_d/$p" ]] && { t39_file="$t39_d/$p"; break; }
     done
+    [[ -z "$t39_file" && "$p" == templates/project/* && -f "$ROOT/packs/enterprise-masters/${p#templates/project/}" ]] && t39_file="$ROOT/packs/enterprise-masters/${p#templates/project/}"
     c=$(grep -cF -- "$a" "$t39_file" 2>/dev/null || echo 0)
     [[ "$c" == "1" ]] || t39_bad=$((t39_bad+1))
   done < <(grep -E '^\| R[0-9]+' "$REG_T39" | awk -F'|' '{gsub(/^[[:space:]]+|[[:space:]]+$/,"",$4); print $4}')
@@ -531,5 +532,17 @@ report "T48 P1-4 logs VALUE-GATE to gate-friction.tsv" 1 "$(grep -c '^VALUE-GATE
 printf '%s\n' '# CHG-1710' '## 变更定位卡' '- 价值与目标判据：reduce latency 50%' '- 为什么现在做：blocking P1' '- 替代或不做（No-op）评估：kept manual' > docs/changes/CHG-1710/00-intent.md
 out=$(bash -c 'friction_append() { :; }; . scripts/lib-gate-cold.sh; repo_root="$PWD"; _cold_hol_g1 docs/changes/CHG-1710 CHG-1710 L2 0' 2>&1)
 report "T48 P1-4 filled value-gate emits no ADVISORY" 0 "$(grep -c 'ADVISORY \[value-gate\]' <<< "$out" || true)"
+printf '%s\n' '| 任务 | 类型 | 依赖 | 里程碑 | 状态 | 预估(h) | 实耗(h) |' '|---|---|---|---|---|---|---|' '| T-1 | BE | 无 | M1 | 已完成 | 2 | 3 |' '| T-2 | BE | T-1 | M1 | 待办 | 4 | 6 |' > docs/changes/CHG-1710/03.5-tasks.md
+out=$(scripts/agent-gate plan-check CHG-1710 --json 2>&1); rc=$?
+report "T48 P1-5 plan-check valid DAG exits 0" 0 "$rc"
+check_output "T48 P1-5 plan-check computes critical_path bottleneck and avg_est_ratio" '"critical_path":\["T-1","T-2"\],"bottleneck":"T-2","avg_est_ratio":1\.50' "$out"
+printf '%s\n' '| 任务 | 依赖 |' '|---|---|' '| T-1 | 无 |' '| T-2 | T-1 |' > docs/changes/CHG-1710/t_noest.md
+out=$(scripts/agent-gate plan-check docs/changes/CHG-1710/t_noest.md --json 2>&1)
+check_output "T48 P1-5 plan-check sets avg_est_ratio null without actual_h" '"avg_est_ratio":null' "$out"
+printf '%s\n' '| 任务 | 依赖 |' '|---|---|' '| T-1 | T-2 |' '| T-2 | T-1 |' > docs/changes/CHG-1710/t_cyc.md
+scripts/agent-gate plan-check docs/changes/CHG-1710/t_cyc.md >/dev/null 2>&1; report "T48 P1-5 plan-check rejects cycle (rc1)" 1 $?
+printf '%s\n' '| 任务 | 依赖 |' '|---|---|' '| T-1 | T-99 |' > docs/changes/CHG-1710/t_unk.md
+scripts/agent-gate plan-check docs/changes/CHG-1710/t_unk.md >/dev/null 2>&1; _r1=$?; scripts/agent-gate plan-check CHG-NONEXISTENT >/dev/null 2>&1; _r2=$?
+report "T48 P1-5 plan-check rejects unknown dep (rc1) & missing arg (rc2)" 1 "$([[ "$_r1" -eq 1 && "$_r2" -eq 2 ]] && echo 1 || echo 0)"
 }
 

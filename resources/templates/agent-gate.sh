@@ -128,7 +128,7 @@ _AG_YML_ENF_MODE="" _AG_YML_RATCHET_SINCE="" _AG_YML_PROFILE="" _AG_YML_LOADED=0
 
 _ag_clean_yml_val() {
   if command -v _gov_clean_val >/dev/null 2>&1; then
-    _gov_clean_val "$1"; _AG_YML_CLEAN="$_GOV_CLEAN_VAL"; return 0
+    _gov_clean_val "$1"; _AG_YML_CLEAN="${_GOV_CLEAN_VAL// /}"; return 0
   fi
   local s="$1"
   s="${s%%#*}"; s="${s// /}"; s="${s//$'\t'/}"; s="${s//$'\r'/}"; s="${s//\"/}"; s="${s//\'/}"
@@ -416,6 +416,7 @@ case "$command" in
   advance)       shift; load_gate_cold; advance_cmd "$@" ;;
   next)          shift; load_gate_cold; next_cmd "$@" ;;
   fix)           shift; load_gate_cold; fix_cmd "$@" ;;
+  plan-check)    shift; load_gate_cold; plan_check_cmd "$@" ;;
   metrics)       shift; load_gate_cold; emit_metrics "$@" ;;
   doctor)        shift; load_gate_cold; doctor_cmd "$@" ;;
   --stage)

@@ -238,6 +238,9 @@ if [[ -f "$BOOT_SRC" ]]; then
     report "T14 TC-10074 friction-report parses 5-col and legacy 2-col TSV" 0 "$rc"
     check_output "T14 TC-10074 friction-report totals 3 events" '"total":3' "$out"
     check_output "T14 TC-10074 friction-report ranks GATE-E164" '"code":"GATE-E164","count":2' "$out"
+    check_output "T14 P1-6 friction-report emits top3_share_pct" '"top3_share_pct":100\.0' "$out"
+    out_txt=$(bash "$ROOT/scripts/friction-report.sh" --file "$_fr_tmp/fr.tsv" 2>&1)
+    check_output "T14 P1-6 friction-report prints Top-3 blocker share" 'Top-3 blocker share: 100\.0%' "$out_txt"
     rm -rf "$_fr_tmp"
   fi
   # TC-10076 (CHG-156, REQ-1453): sync-local-wrappers manages tests/audit-docs-consistency.sh
@@ -1457,7 +1460,7 @@ report "T23 an explicit 未命中 row with a reason passes" 0 $?
   printf '#### 项目总册回填清单\n- [x] P02 t\n- [x] P10 t\n- [x] P11 t\n#### 执行记录（ReAct）\n- **Observation**: ok\n' > docs/changes/CHG-911/09-changelog.md
   scripts/stamp-provenance.sh --all CHG-911 >/dev/null 2>&1
   echo x > src/p12.js
-  scripts/agent-gate --stage stop >/dev/null 2>&1; report "T23 P1-2 L1 spec-delta 3-artifact stop rc0" 0 $?
+  git add src/p12.js && scripts/agent-gate --stage staged >/dev/null 2>&1 && scripts/agent-gate --stage stop >/dev/null 2>&1; report "T23 P1-2 L1 spec-delta 3-artifact staged+stop rc0" 0 $?
 }
 
 section_T24() {

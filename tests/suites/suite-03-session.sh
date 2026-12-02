@@ -251,6 +251,12 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
   out=$(bash scripts/agent-gate metrics --summary --json 2>&1); rc=$?
   report "T26 TC-10071 metrics --summary --json emits valid fields" 0 "$rc"
   check_output "T26 TC-10071 metrics --summary --json carries delivery_ready" '"delivery_ready":' "$out"
+  check_output "T26 P1-6 metrics DORA strict null on empty samples" '"lead_time_median_h":null.*"local_change_failure_rate":null.*"rule_retirement_candidates":' "$out"
+  out_md=$(bash scripts/agent-gate metrics --report md 2>&1); rc=$?
+  report "T26 P1-6 metrics --report md exits 0 with zero external URLs" 0 "$([[ "$rc" -eq 0 && "$out_md" == *"# Governance Metrics Report"* && "$out_md" != *"http"* ]] && echo 0 || echo 1)"
+  out_ht=$(bash scripts/agent-gate metrics --report html 2>&1); rc=$?
+  report "T26 P1-6 metrics --report html exits 0 self-contained" 0 "$([[ "$rc" -eq 0 && "$out_ht" == *"<!doctype html>"* && "$out_ht" != *"http"* ]] && echo 0 || echo 1)"
+  bash scripts/agent-gate metrics --report pdf >/dev/null 2>&1; report "T26 P1-6 metrics --report pdf rejects exit 2" 2 $?
   # TC-10075 (ITEM-52): extras/mcp-governance-server.sh --self-test & stdio tools/call
   if [[ -f "$ROOT/extras/mcp-governance-server.sh" ]]; then
     bash "$ROOT/extras/mcp-governance-server.sh" --self-test >/dev/null 2>&1

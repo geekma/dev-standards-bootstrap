@@ -720,6 +720,7 @@ A83 SKILL.md size <= 4096 bytes (P1-3)
 A83 bootstrap --manifest emits shipped paths (P1-3)
 A83 lib-gov-paths.sh ships and is sourced by core entrypoints (P1-1)
 A84 default manifest keeps 3 core masters + spec-delta and isolates extras/ (P1-2/P1-8)
+A85 plan-check, DORA metrics, md/html report, and friction Top-3 share wired (P1-5/P1-6)
 A9 change-id occupancy-verification clause present (FU-016)
 DS carries the stage input contract (CHG-127)
 DS pointer to playbook present

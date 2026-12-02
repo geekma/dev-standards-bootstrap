@@ -2535,7 +2535,10 @@ report "A83 lib-gov-paths.sh ships and is sourced by core entrypoints (P1-1)" 3 
   "$(( $([[ -f "$ROOT/resources/templates/lib-gov-paths.sh" ]] && echo 1 || echo 0) + $(grep -qF 'lib-gov-paths.sh' "$GATE_TPL" && echo 1 || echo 0) + $(grep -qF 'lib-gov-paths.sh' "$ROOT/scripts/bootstrap.sh" && echo 1 || echo 0) ))"
 # --- A84 (P1-2 & P1-8): 3-core default + packs/enterprise-masters + extras/ isolation + spec-delta ---
 report "A84 default manifest keeps 3 core masters + spec-delta and isolates extras/ (P1-2/P1-8)" 1 \
-  "$(_m84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest 2>/dev/null); _p84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest --pack enterprise-masters 2>/dev/null); _e84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest --extras 2>/dev/null); [[ -s "$ROOT/resources/templates/entry/spec-delta.md" ]] && ! printf '%s\n' "$_m84" | grep -q 'P00-project-charter' && ! printf '%s\n' "$_m84" | grep -q 'mcp-governance-server' && printf '%s\n' "$_p84" | grep -q 'templates/project/P00-project-charter.md' && printf '%s\n' "$_e84" | grep -q 'mcp-governance-server.sh' && echo 1 || echo 0)"
+  "$(_m84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest 2>/dev/null); _p84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest --pack enterprise-masters 2>/dev/null); _e84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest --extras 2>/dev/null); [[ -s "$ROOT/resources/templates/entry/spec-delta.md" ]] && ! grep -q 'P00-project-charter' <<< "$_m84" && ! grep -q 'mcp-governance-server' <<< "$_m84" && grep -q 'templates/project/P00-project-charter.md' <<< "$_p84" && grep -q 'mcp-governance-server.sh' <<< "$_e84" && echo 1 || echo 0)"
+# --- A85 (P1-5 & P1-6): plan-check DAG & DORA/retirement/md+html/friction Top-3 ---
+report "A85 plan-check, DORA metrics, md/html report, and friction Top-3 share wired (P1-5/P1-6)" 4 \
+  "$(( $(grep -qF 'plan-check)' "$GATE_TPL" && echo 1 || echo 0) + $(grep -qF 'plan_check_cmd()' "$COLD_TPL" && echo 1 || echo 0) + $(grep -qF 'lead_time_median_h' "$COLD_TPL" && grep -qF -- '--report' "$COLD_TPL" && echo 1 || echo 0) + $(grep -qF 'Top-3 blocker share' "$ROOT/scripts/friction-report.sh" && echo 1 || echo 0) ))"
 }
 
 if [[ "${AGENT_GUARD_AUDIT_PARALLEL:-1}" == "1" ]] && audit_parallel; then :; else

@@ -762,6 +762,11 @@ if [[ "$mode" == "check" ]]; then
       local id d04 src_dir ok4=1
       id=$(tr -d '[:space:]' < "$af" 2>/dev/null || true)
       src_dir=$(sg_change_dir "$id")
+      if [[ -s "$src_dir/spec-delta.md" && ! -f "$src_dir/01-spec.md" && -s "$src_dir/00-governance.json" ]] \
+         && grep -qE '"risk_level"[[:space:]]*:[[:space:]]*"L[01]"' "$src_dir/00-governance.json" 2>/dev/null \
+         && grep -q "目标" "$src_dir/spec-delta.md" 2>/dev/null && grep -q "验证" "$src_dir/spec-delta.md" 2>/dev/null; then
+        return 0
+      fi
       d04="$src_dir/04-test-scripts.md"
       [[ -s "$d04" ]] || ok4=0
       [[ "$ok4" == 1 ]] && { grep -qE 'TC-[0-9]+' "$d04" 2>/dev/null || ok4=0; }
