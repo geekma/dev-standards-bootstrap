@@ -114,9 +114,13 @@ member_cksum=$(printf '%s' "$members" | cksum | awk '{print $1"-"$2}')
 #   非路径键（profile.tests 同族事故），把取样面整体导向错误目录。
 # 每一项取「安装落点 → 源仓回落」中第一个存在者：目标仓走前者（口径正确），
 # 源仓自身（无安装落点）走后者（与变更前行为等价，既有 --face fixture 不回归）。
+_ER_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for _gp in "$_ER_SELF_DIR/lib-gov-paths.sh" "$_ER_SELF_DIR/../resources/templates/lib-gov-paths.sh" "$root/scripts/lib-gov-paths.sh" "$root/resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_gp" ]] && { . "$_gp"; break; }
+done
 docs_dir="${AGENT_GUARD_DOCS_DIR:-}"
-if [[ -z "$docs_dir" && -f "$face/.agent-governance.yml" ]]; then
-  docs_dir=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+docs:[[:space:]]*([^#]*).*$/\1/p' "$face/.agent-governance.yml" 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+if [[ -z "$docs_dir" ]] && command -v gov_path_yml >/dev/null 2>&1; then
+  docs_dir=$(gov_path_yml "$face/.agent-governance.yml" docs)
 fi
 [[ -n "$docs_dir" ]] || docs_dir=docs
 

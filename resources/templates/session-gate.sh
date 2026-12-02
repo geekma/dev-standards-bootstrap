@@ -470,30 +470,40 @@ stats_warnings() { # 软执法黄灯：idle/status 时提示，不阻断（硬�
     emit "session-gate: YELLOW — edit/write calls ${e} >= ${elimit} (AGENTS.md 纪律 12 调用批处理)——同文件多段合并一次 edit、独立命令 && 合并/并行，超标原因在 09「重要上下文」登记"
     report_add "- YELLOW: edit/write 调用 ${e} 次达阈值 ${elimit}（调用批处理）——合并批量，原因登记 09"
   fi
+  # P1-9: context watermark & session shift guard
+  local shift_turns state_max state_bytes=0 _sf _sz _hc _hs _hn
+  shift_turns=$(sg_positive_int "${AGENT_GUARD_SESSION_SHIFT_TURNS:-60}" 60)
+  state_max=$(sg_positive_int "${AGENT_GUARD_STATE_MAX_BYTES:-65536}" 65536)
+  for _sf in "$STATE_DIR"/*; do
+    [[ -f "$_sf" && "${_sf##*/}" != "handoff.md" ]] || continue
+    _sz=$(wc -c < "$_sf" 2>/dev/null | tr -d '[:space:]')
+    state_bytes=$(( state_bytes + ${_sz:-0} ))
+  done
+  if [[ "${t:-0}" -ge "$shift_turns" || "$state_bytes" -ge "$state_max" ]]; then
+    _hc=$(stat_get_s change); [[ -n "$_hc" ]] || _hc="none"
+    _hs=$(stat_get_s stage); [[ -n "$_hs" ]] || _hs="unknown"
+    [[ "$_hc" != "none" && "$_hc" != "-" ]] && _hn="scripts/agent-gate resume $_hc" || _hn="scripts/agent-gate next"
+    sg_write_atomic "$STATE_DIR/handoff.md" '# Session Shift Handoff (P1-9)\n- generated_at: %s\n- change: %s\n- stage: %s\n- turns: %s/%s\n- state_bytes: %s/%s\n- next: %s\n' \
+      "$(now_iso)" "$_hc" "$_hs" "${t:-0}" "$shift_turns" "$state_bytes" "$state_max" "$_hn"
+    emit "session-gate: SHIFT-GUARD — turns=${t:-0}/${shift_turns} state_bytes=${state_bytes}/${state_max}; wrote ${STATE_DIR}/handoff.md — start a fresh session"
+    report_add "- SHIFT-GUARD: turns=${t:-0}/${shift_turns} state_bytes=${state_bytes}/${state_max} -> wrote ${STATE_DIR}/handoff.md"
+  fi
 }
 
 emit() { # 摘要进 stdout（Claude SessionStart 会把 stdout 注入上下文）+ 全文落盘
   printf '%s\n' "$1"
 }
 
-# v3.89.0（CHG-117，DES-1957/1961）：路径根解析 + 源码路径判定。
-# sg_cfg_path 与 agent-gate cfg_path 同规则（env > .agent-governance.yml paths.* > 默认）。
+for _gp in "$_SG_SCRIPT_DIR/lib-gov-paths.sh" "$_SG_SCRIPT_DIR/../resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_gp" ]] && { . "$_gp"; break; }
+done
 sg_cfg_path() { # <key> <default>
-  local v=""
-  if [[ -f .agent-governance.yml ]]; then
-    case "$1" in
-      docs|scripts|tests|githooks)
-        # v3.92.3 fix: path roots live ONLY under paths: (profile.tests is
-        # scenario metadata, not a directory root).
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+$1:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*$1:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+  if command -v gov_path_yml >/dev/null 2>&1; then
+    local v; v=$(gov_path_yml ".agent-governance.yml" "$1")
+    [[ -n "$v" ]] && printf '%s' "$v" || printf '%s' "$2"
+  else
+    printf '%s' "$2"
   fi
-  [[ -n "$v" ]] || v="$2"
-  printf '%s' "$v"
 }
 sg_re_escape() { printf '%s' "$1" | sed 's/[.[\*^$]/\\&/g'; }
 DOCS_ROOT="${AGENT_GUARD_DOCS_DIR:-$(sg_cfg_path docs docs)}"
@@ -512,7 +522,7 @@ sg_is_code_path() { # <path>
   # 改任一侧的排除面/扩展名表，必须同步另一侧与 tests/audit-docs-consistency.sh 的 G16 副本。
   local p="$1"
   [[ "$p" =~ ^(${DOCS_RE}/|\.github/|\.agent-governance/|README|AGENTS\.md|CLAUDE\.md|GEMINI\.md) ]] && return 1
-  [[ "$p" =~ ^(${GITHOOKS_RE}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${SCRIPTS_RE}/agent-gate$|${SCRIPTS_RE}/lib-json\.sh$|${SCRIPTS_RE}/lib-gate-staged\.sh$|${SCRIPTS_RE}/lib-gate-cold\.sh$|${SCRIPTS_RE}/session-gate\.sh$|${SCRIPTS_RE}/install-hook-adapter$|${SCRIPTS_RE}/install-ci-adapter$|${SCRIPTS_RE}/check-standards-compliance\.sh$|${SCRIPTS_RE}/stamp-provenance\.sh$|${SCRIPTS_RE}/generate-reading-pack\.sh$|${SCRIPTS_RE}/behavior-extract\.sh$|${SCRIPTS_RE}/ui-probe\.sh$|${SCRIPTS_RE}/lib-suite-tree-fingerprint\.sh$|${SCRIPTS_RE}/lib-suite-lock\.sh$|${SCRIPTS_RE}/shard-sum\.sh$|${SCRIPTS_RE}/evidence-round\.sh$|${TESTS_RE}/run-tests\.sh$|${TESTS_RE}/governance-smoke\.sh$|${TESTS_RE}/audit-docs-consistency\.sh$|${TESTS_RE}/fresh-clone-check\.sh$|${TESTS_RE}/lib/test-harness\.sh$|${TESTS_RE}/suites/suite-01-core\.sh$|${TESTS_RE}/suites/suite-02-install\.sh$|${TESTS_RE}/suites/suite-03-session\.sh$|${TESTS_RE}/suites/suite-04-gates\.sh$|${TESTS_RE}/suites/suite-05-adapter\.sh$|${TESTS_RE}/suites/suite-06-runner\.sh$|${TESTS_RE}/suites/suite-07-adapt\.sh$|${TESTS_RE}/suites/suite-08-infra\.sh$) ]] && return 1
+  [[ "$p" =~ ^(${GITHOOKS_RE}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${SCRIPTS_RE}/agent-gate$|${SCRIPTS_RE}/lib-json\.sh$|${SCRIPTS_RE}/lib-gov-paths\.sh$|${SCRIPTS_RE}/lib-gate-staged\.sh$|${SCRIPTS_RE}/lib-gate-cold\.sh$|${SCRIPTS_RE}/session-gate\.sh$|${SCRIPTS_RE}/install-hook-adapter$|${SCRIPTS_RE}/install-ci-adapter$|${SCRIPTS_RE}/check-standards-compliance\.sh$|${SCRIPTS_RE}/stamp-provenance\.sh$|${SCRIPTS_RE}/generate-reading-pack\.sh$|${SCRIPTS_RE}/behavior-extract\.sh$|${SCRIPTS_RE}/ui-probe\.sh$|${SCRIPTS_RE}/lib-suite-tree-fingerprint\.sh$|${SCRIPTS_RE}/lib-suite-lock\.sh$|${SCRIPTS_RE}/shard-sum\.sh$|${SCRIPTS_RE}/evidence-round\.sh$|${TESTS_RE}/run-tests\.sh$|${TESTS_RE}/governance-smoke\.sh$|${TESTS_RE}/audit-docs-consistency\.sh$|${TESTS_RE}/fresh-clone-check\.sh$|${TESTS_RE}/lib/test-harness\.sh$|${TESTS_RE}/suites/suite-01-core\.sh$|${TESTS_RE}/suites/suite-02-install\.sh$|${TESTS_RE}/suites/suite-03-session\.sh$|${TESTS_RE}/suites/suite-04-gates\.sh$|${TESTS_RE}/suites/suite-05-adapter\.sh$|${TESTS_RE}/suites/suite-06-runner\.sh$|${TESTS_RE}/suites/suite-07-adapt\.sh$|${TESTS_RE}/suites/suite-08-infra\.sh$) ]] && return 1
   [[ "$p" =~ \.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$ ]] && return 0
   local _sg_ext
   if [[ "${_SG_EXT_LOADED:-0}" != "1" ]]; then

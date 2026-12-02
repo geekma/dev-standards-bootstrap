@@ -2,11 +2,7 @@
 # suite-02-install.sh — domain suite module (v4.13.0, CHG-158)
 
 section_T14() {
-# ------------------------------------------------ T14 路径根可配置（v3.15.0）
-# 目录根走 .agent-governance.yml 的 paths.*，默认值即历史写死值。本段锁两条不变式：
-#   ① 配了非默认根 → 门禁按配置找（落点与校验错位是静默假绿，比报错危险）；
-#   ② 没配 → 逐字节回到历史行为（零回归，老仓库升级后行为不变）。
-# 另锁"契约名不可配置"：换根后 AGENTS.md 仍须落仓库根（它不是路径根）。
+# T14 路径根可配置（v3.15.0）
 new_repo
 mkdir -p doc && mv docs/project doc/project   # v3.35.0：paths.docs=doc → begin 按配置根找总册
 mkdir -p doc/changes/CFG-1
@@ -367,10 +363,22 @@ if [[ -f "$BOOT_SRC" ]]; then
     report "T14 TC-10083 ci.yml carries windows-smoke job" 1 "$_ci_w"
     report "T14 TC-10083 READMEs carry Windows support matrix" 2 "$(( $(grep -cF '### Windows Support Matrix' "$ROOT/README.md" || true) + $(grep -cF '### Windows 支持矩阵' "$ROOT/README.zh-CN.md" || true) ))"
   fi
+  _gp_tmp=$(mktemp -d)
+  printf 'docs: flat_ignore\npaths:\n  docs: specs\nprofile:\n  tests: ignore_me\n' > "$_gp_tmp/.agent-governance.yml"
+  _gp_d=$(bash -c '. "$1"; gov_path_resolve docs docs "$2"' _ "$ROOT/resources/templates/lib-gov-paths.sh" "$_gp_tmp/.agent-governance.yml")
+  _gp_t=$(bash -c '. "$1"; gov_path_resolve tests tests "$2"' _ "$ROOT/resources/templates/lib-gov-paths.sh" "$_gp_tmp/.agent-governance.yml")
+  _gp_e=$(AGENT_GUARD_DOCS_DIR=env_docs bash -c '. "$1"; gov_path_resolve docs docs "$2"' _ "$ROOT/resources/templates/lib-gov-paths.sh" "$_gp_tmp/.agent-governance.yml")
+  report "T14 P1-1 lib-gov-paths reads paths.docs and ignores flat docs:" "specs" "$_gp_d"
+  report "T14 P1-1 lib-gov-paths ignores profile.tests outside paths:" "tests" "$_gp_t"
+  report "T14 P1-1 lib-gov-paths env overrides yml paths:" "env_docs" "$_gp_e"
+  rm -rf "$_gp_tmp"
+  _sk_bytes=$(wc -c < "$ROOT/SKILL.md" | tr -d '[:space:]')
+  report "T14 P1-3 SKILL.md <= 4096 bytes" 1 "$([[ "$_sk_bytes" -le 4096 ]] && echo 1 || echo 0)"
+  _mf_lines=$(bash "$BOOT_SRC" --manifest 2>/dev/null | wc -l | tr -d '[:space:]')
+  report "T14 P1-3 bootstrap --manifest lists shipped files" 1 "$([[ "$_mf_lines" -gt 10 ]] && echo 1 || echo 0)"
 else
   echo "SKIP T14b: bootstrap.sh 为 Skill 仓库安装器（不随 --guard 分发）——跳过安装器路径用例"
 fi
-
 }
 
 section_T15() {
@@ -1147,10 +1155,7 @@ fi
 }
 
 section_T21() {
-# ------------------------------------------------ T21 一键安装器 install.sh（v3.22.0）
-# install.sh 与 bootstrap.sh 同属源层工具（不随 --guard 分发）——目标仓布局自动 SKIP。
-# 夹具用**最小 fake 源仓**（scripts/bootstrap.sh + tests/run-tests.sh + resources/，
-# 无 .git）走 --from 离线路径：既覆盖"克隆之外"的全部逻辑，又保证测试零网络依赖。
+# T21 一键安装器 install.sh
 if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   FAKE_SRC=$(mktemp -d "${TMPDIR:-/tmp}/install-src.XXXXXX")
   mkdir -p "$FAKE_SRC/scripts" "$FAKE_SRC/tests/lib" "$FAKE_SRC/tests/suites"
@@ -1165,29 +1170,20 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   cp "$ROOT/tests/suites/suite-06-runner.sh" "$FAKE_SRC/tests/suites/suite-06-runner.sh"
   cp "$ROOT/tests/suites/suite-07-adapt.sh" "$FAKE_SRC/tests/suites/suite-07-adapt.sh"
   cp "$ROOT/tests/suites/suite-08-infra.sh" "$FAKE_SRC/tests/suites/suite-08-infra.sh"
-  # v3.92.3 (CHG-128 fix): guard 清单含 G-ENV 执行件——FAKE_SRC 必须同拷，
-  # 否则 install 链在 install_file 缺源时整体红（安装器清单唯一权威=bootstrap）。
   cp "$ROOT/tests/fresh-clone-check.sh" "$FAKE_SRC/tests/fresh-clone-check.sh"
-  # v3.79.0 (CHG-103): bootstrap guard 清单含树指纹 lib——FAKE_SRC 必须同拷，
-  # 否则 install 链在 install_file 缺源时整体红（安装器清单唯一权威=bootstrap）。
   cp "$ROOT/scripts/lib-suite-tree-fingerprint.sh" "$FAKE_SRC/scripts/lib-suite-tree-fingerprint.sh"
   cp "$ROOT/scripts/lib-suite-lock.sh" "$FAKE_SRC/scripts/lib-suite-lock.sh"
-  # v3.95.0 (CHG-132): guard 清单含 shard-sum.sh——FAKE_SRC 必须同拷（同上，
-  # install_file 缺源 = 整链红）。
   cp "$ROOT/scripts/shard-sum.sh" "$FAKE_SRC/scripts/shard-sum.sh"
-  # v3.96.0 (CHG-133): 同型——evidence-round.sh 入 guard 清单，夹具缺它即整链红。
   cp "$ROOT/scripts/evidence-round.sh" "$FAKE_SRC/scripts/evidence-round.sh"
   cp "$ROOT/SKILL.md" "$FAKE_SRC/SKILL.md"
   cp -R "$ROOT/resources" "$FAKE_SRC/resources"
-
   TGT=$(mktemp -d "${TMPDIR:-/tmp}/install-tgt.XXXXXX")
   (cd "$TGT" && git init -q && git config user.email t@x.invalid && git config user.name t \
     && echo hi > README.md && git add README.md && git commit -qm init)
-
   # TC-141 离线全量安装
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" "$TGT" 2>&1); rc=$?
   report "T21 install.sh --from performs a full offline install" 0 "$rc"
-  for f in AGENTS.md docs/DEVELOPMENT_STANDARDS.md scripts/agent-gate scripts/lib-json.sh scripts/lib-gate-staged.sh scripts/lib-gate-cold.sh scripts/lib-suite-tree-fingerprint.sh scripts/lib-suite-lock.sh .githooks/pre-commit \
+  for f in AGENTS.md docs/DEVELOPMENT_STANDARDS.md scripts/agent-gate scripts/lib-json.sh scripts/lib-gov-paths.sh scripts/lib-gate-staged.sh scripts/lib-gate-cold.sh scripts/lib-suite-tree-fingerprint.sh scripts/lib-suite-lock.sh .githooks/pre-commit \
            .agent-governance.yml tests/run-tests.sh tests/lib/test-harness.sh tests/suites/suite-01-core.sh tests/governance-smoke.sh tests/fresh-clone-check.sh; do
     [[ -e "$TGT/$f" ]] || { echo "T21 missing after install: $f" >&2; rc=1; }
   done
@@ -1196,14 +1192,11 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   # bootstrap --upgrade 拒绝脏树（fail-closed，git history 即备份）——升级路径用例先提交目标
   (cd "$TGT" && git add -A && git commit -qm artifacts)
 
-  # TC-142 幂等重跑（已接入目标 → 自动探测为升级；--from 路径不进 pull 分支，
-  # 也就没有自更新降级 NOTE——离线性由夹具本身保证）
+  # TC-142 幂等重跑
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" "$TGT" 2>&1); rc=$?
   report "T21 re-run against a governed target succeeds (auto-upgrade)" 0 "$rc"
   grep -q CONFLICT <<< "$out" && report "T21 re-run raises no conflict" 0 1 || report "T21 re-run raises no conflict" 0 0
-
-  # TC-143 自动升级：fake 源版本 +0.0.1 → 重跑 → 目标规范页脚跟随（版本无关形态，
-  # 与 T14 同型——不再钉死当前版本字面量，版本 bump 无须改本夹具）
+  # TC-143 自动升级
   sed -i.bak 's/规范版本：v[0-9.][0-9.]*/规范版本：v9.9.9/' "$FAKE_SRC/resources/DEVELOPMENT_STANDARDS.md" 2>/dev/null \
     || sed -i '' 's/规范版本：v[0-9.][0-9.]*/规范版本：v9.9.9/' "$FAKE_SRC/resources/DEVELOPMENT_STANDARDS.md"
   rm -f "$FAKE_SRC/resources/DEVELOPMENT_STANDARDS.md.bak"
@@ -1211,9 +1204,7 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" "$TGT" >/dev/null 2>&1
   report "T21 version bump in source propagates via re-run" 1 \
     "$(grep -c '规范版本：v9\.9\.9' "$TGT/docs/DEVELOPMENT_STANDARDS.md" || true)"
-
-  # TC-144（v3.50.0 CHG-062 语义升级）：目标已有用户 AGENTS.md → kept 保留原文（fail-visible），
-  # 安装继续完成——不再 CONFLICT 拒绝（bootstrap agents-md 键 merge-or-keep，--force 不越）
+  # TC-144 user AGENTS.md kept
   TGT2=$(mktemp -d "${TMPDIR:-/tmp}/install-tgt2.XXXXXX")
   printf '# my own agents file\n' > "$TGT2/AGENTS.md"
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" "$TGT2" 2>&1); rc=$?
@@ -1221,21 +1212,17 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   check_output "T21 kept path names AGENTS.md" "kept.*AGENTS.md" "$out"
   report "T21 conflicting target file is NOT overwritten" 1 \
     "$(grep -c 'my own agents file' "$TGT2/AGENTS.md" || true)"
-
-  # TC-145 --as-skill：Skill 本体注册进客户端技能目录（symlink 指向 checkout，v3.23.0）
-  # 全部经 --skills-root 重定向——测试零真实 HOME 写入。
+  # TC-145 --as-skill
   SKR=$(mktemp -d "${TMPDIR:-/tmp}/install-skills.XXXXXX")
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" --as-skill claude --skills-root "$SKR" 2>&1); rc=$?
   report "T21 --as-skill links the skill into the client skills root" 0 "$rc"
   report "T21 --as-skill destination resolves SKILL.md through the link" 1 \
     "$([[ -f "$SKR/dev-standards-bootstrap/SKILL.md" ]] && echo 1 || echo 0)"
-
-  # TC-146 幂等重跑：同落点重复 --as-skill 报 already linked，rc 0，不重复建链
+  # TC-146 幂等重跑
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" --as-skill claude --skills-root "$SKR" 2>&1); rc=$?
   report "T21 --as-skill re-run is idempotent (already linked)" 0 "$rc"
   check_output "T21 --as-skill re-run reports the existing link" "already linked" "$out"
-
-  # TC-147 冲突 fail-closed：落点被真实目录占用 → 拒绝（rc 2）且原内容一字不动
+  # TC-147 冲突 fail-closed
   SKR2=$(mktemp -d "${TMPDIR:-/tmp}/install-skills2.XXXXXX")
   mkdir -p "$SKR2/dev-standards-bootstrap"
   printf 'mine' > "$SKR2/dev-standards-bootstrap/user.txt"
@@ -1244,8 +1231,7 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   check_output "T21 --as-skill refusal names the fail-closed reason" "not a symlink" "$out"
   report "T21 --as-skill does not touch the existing directory" 1 \
     "$(grep -c mine "$SKR2/dev-standards-bootstrap/user.txt" || true)"
-
-  # TC-148 路径形式：值含 "/" 视为落点目录本身（任意其他客户端）
+  # TC-148 路径形式
   SKR3="$SKR2/custom-client"
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" --as-skill "$SKR3" 2>&1); rc=$?
   report "T21 --as-skill accepts a custom destination path" 0 "$rc"
@@ -1296,8 +1282,6 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
 else
   echo "SKIP T21: install.sh 为 Skill 仓库安装器（不随 --guard 分发）——跳过一键安装用例"
 fi
-
-# ---------------------------------------------------------------- 摘要
 }
 
 section_T22b() {

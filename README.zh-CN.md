@@ -204,7 +204,7 @@ scripts/uninstall-standards             # 正式卸载
 
 ## 仓库结构
 
-**三层边界，刻意不混（CHG-113）**：**A. 公共能力**（`SKILL.md`、`resources/**`、安装器与 `--guard` 测试套）随安装进入目标仓；**B. 源仓公开件**（本 README、`MAINTAINER.md`、`scripts/dev/**`、`SHA256SUMS` 等）仅服务本仓与 CI；**C. 仓库私有件**（`docs/**` 按 CHG-017 忽略、`.agent-state/**`）绝不入库。
+**三层边界，刻意不混（CHG-113）**：**A. 公共能力**（`SKILL.md`、`resources/**`、安装器与 `--guard` 测试套，精确下发清单见 `bash scripts/bootstrap.sh --manifest`）随安装进入目标仓；**B. 源仓公开件**（本 README、`MAINTAINER.md`、`scripts/dev/**`、`SHA256SUMS` 等）仅服务本仓与 CI；**C. 仓库私有件**（`docs/**` 按 CHG-017 忽略、`.agent-state/**`）绝不入库。
 
 ```
 dev-standards-bootstrap/
@@ -288,6 +288,7 @@ dev-standards-bootstrap/
         ├── check-standards-compliance.sh   # CI 合规检查脚本
         ├── agent-gate.sh                   # pre-write / commit-msg / Git / CI 共享校验器（+ metrics、+ 变更批次解析）
         ├── lib-json.sh                     # 零依赖 JSON 与标量 YAML 共享助手库（ITEM-44，由 gate/bootstrap/ci-adapter 加载）
+        ├── lib-gov-paths.sh                # 单一真源 .agent-governance.yml paths.* 路径解析共享库（P1-1，由 gate/bootstrap/适配器/审计加载）
         ├── lib-gate-staged.sh              # agent-gate 温路径校验与阶段处理懒加载模块（CHG-158）
         ├── lib-gate-cold.sh                # agent-gate 冷路径子命令懒加载模块（ITEM-45）
         ├── governance-smoke.sh             # 目标仓治理配置轻量冒烟自检（ITEM-41，→ tests/）
@@ -338,7 +339,7 @@ dev-standards-bootstrap/
 
 | Job | 命令与职责 |
 |---|---|
-| **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：849） |
+| **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：839） |
 | **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2484 条 golden-case 断言，bash + git 零依赖） |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` —— 只减不增复杂度棘轮 |
 

@@ -52,23 +52,17 @@ else
 fi
 GOV_YML="$ROOT/.agent-governance.yml"
 
-# 与 agent-gate 同源的路径解析（只读两个键，够用即止）
-cfg_path() { # key default
-  local k="$1" d="$2" v=""
-  if [[ -f "$GOV_YML" ]]; then
-    case "$k" in
-      docs|scripts|tests|githooks)
-        # v3.92.3 fix: path roots live ONLY under paths: (profile.tests is
-        # scenario metadata, not a directory root).
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" "$GOV_YML" 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*${k}:[[:space:]]*([^#]*).*$/\1/p" "$GOV_YML" 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+_SP_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for _gp in "$_SP_SELF_DIR/lib-gov-paths.sh" "$_SP_SELF_DIR/../resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_gp" ]] && { . "$_gp"; break; }
+done
+cfg_path() {
+  if command -v gov_path_yml >/dev/null 2>&1; then
+    local v; v=$(gov_path_yml "$GOV_YML" "$1")
+    [[ -n "$v" ]] && printf '%s' "$v" || printf '%s' "$2"
+  else
+    printf '%s' "$2"
   fi
-  [[ -n "$v" ]] || v="$d"
-  printf '%s' "$v"
 }
 DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs docs)}"
 CHANGE_ROOT="${AGENT_GUARD_CHANGE_ROOT:-$(cfg_path change_root "$DOCS_DIR/changes")}"

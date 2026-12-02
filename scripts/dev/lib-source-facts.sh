@@ -33,6 +33,33 @@ sf_read_json_str() { # file key
   sed -nE "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"([^\"]*)\".*/\1/p" "$1" 2>/dev/null | tail -n 1
 }
 
+# P1-1: minimal POSIX/JSON read adapter (jq -> python3 -> POSIX awk fallback; no brittle sed line slicing).
+sf_json_get() { # <file> <key> -> scalar string/number/bool, empty when null/missing
+  local f="${1-}" k="${2-}"
+  [ -n "$f" ] && [ -f "$f" ] && [ -n "$k" ] || return 0
+  if command -v jq >/dev/null 2>&1; then
+    jq -r --arg k "$k" '.[$k] // empty | if type=="object" or type=="array" then empty else tostring end' "$f" 2>/dev/null && return 0
+  fi
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=d.get(sys.argv[2]); print("" if v is None or isinstance(v,(dict,list)) else (str(v).lower() if isinstance(v,bool) else v))' "$f" "$k" 2>/dev/null && return 0
+  fi
+  awk -v k="$k" '
+    BEGIN { pat = "\"" k "\"[[:space:]]*:[[:space:]]*" }
+    {
+      s = $0
+      if (match(s, pat)) {
+        v = substr(s, RSTART + RLENGTH)
+        if (v ~ /^"/) {
+          sub(/^"/, "", v); sub(/".*/, "", v); print v; exit
+        } else {
+          sub(/[,}[:space:]].*/, "", v)
+          if (v != "" && v != "null") { print v; exit }
+        }
+      }
+    }
+  ' "$f" 2>/dev/null || true
+}
+
 # Top-level status of a verify-all receipt. sf_read_json_str takes the LAST match,
 # and a verify receipt carries a "status" inside every step as well as at the top
 # level — reading it generically returns the suite step, so a batch whose audit

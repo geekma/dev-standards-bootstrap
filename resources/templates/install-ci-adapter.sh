@@ -27,21 +27,17 @@ _CI_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 for _lj in "$_CI_SELF_DIR/lib-json.sh" "$_CI_SELF_DIR/../resources/templates/lib-json.sh"; do
   if [[ -f "$_lj" ]]; then . "$_lj"; break; fi
 done
+for _gp in "$_CI_SELF_DIR/lib-gov-paths.sh" "$_CI_SELF_DIR/../resources/templates/lib-gov-paths.sh"; do
+  if [[ -f "$_gp" ]]; then . "$_gp"; break; fi
+done
 
 ci_cfg_path() { # <repo_root> <key> <default>
-  local root="$1" k="$2" d="$3" yml="$1/.agent-governance.yml" v=""
-  if [[ -f "$yml" ]]; then
-    case "$k" in
-      docs|scripts|tests|githooks)
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" "$yml" 2>/dev/null \
-          | head -1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*${k}:[[:space:]]*([^#]*).*$/\1/p" "$yml" 2>/dev/null \
-          | head -1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+  if command -v gov_path_yml >/dev/null 2>&1; then
+    local v; v=$(gov_path_yml "$1/.agent-governance.yml" "$2")
+    [[ -n "$v" ]] && printf '%s' "$v" || printf '%s' "$3"
+  else
+    printf '%s' "$3"
   fi
-  [[ -n "$v" ]] || v="$d"
-  printf '%s' "$v"
 }
 
 ci_json_escape() {

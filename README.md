@@ -204,7 +204,7 @@ Once installed, gates run automatically on events — **you never invoke them ma
 
 ## Repository Structure
 
-**Three surfaces, kept distinct (CHG-113)**: **A. Public capability** (`SKILL.md`, `resources/**`, installers, `--guard` tests) ships to target repos; **B. Source-public** (this README pair, `MAINTAINER.md`, `scripts/dev/**`, `SHA256SUMS`) serves maintainers & CI only; **C. Repository-private** (`docs/**` gitignored per CHG-017, `.agent-state/**`) is never committed.
+**Three surfaces, kept distinct (CHG-113)**: **A. Public capability** (`SKILL.md`, `resources/**`, installers, `--guard` tests — canonical install list via `bash scripts/bootstrap.sh --manifest`) ships to target repos; **B. Source-public** (this README pair, `MAINTAINER.md`, `scripts/dev/**`, `SHA256SUMS`) serves maintainers & CI only; **C. Repository-private** (`docs/**` gitignored per CHG-017, `.agent-state/**`) is never committed.
 
 ```
 dev-standards-bootstrap/
@@ -288,6 +288,7 @@ dev-standards-bootstrap/
         ├── check-standards-compliance.sh   # CI compliance check script
         ├── agent-gate.sh                   # Shared pre-write / commit-msg / Git / CI validator (+ metrics, + change-batch resolution)
         ├── lib-json.sh                     # Shared zero-dependency JSON and scalar YAML helper library (ITEM-44, sourced by gate/bootstrap/ci-adapter)
+        ├── lib-gov-paths.sh                # Shared single-source .agent-governance.yml paths.* resolver (P1-1, sourced by gate/bootstrap/adapters/audits)
         ├── lib-gate-staged.sh              # Lazy-loaded warm staged/stop/begin/preflight tier for agent-gate (CHG-158)
         ├── lib-gate-cold.sh                # Lazy-loaded cold subcommand handlers for agent-gate (ITEM-45)
         ├── governance-smoke.sh             # Lightweight target-repo governance smoke self-check (ITEM-41, -> tests/)
@@ -338,7 +339,7 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 
 | Job | Command & Role |
 |---|---|
-| **Source-layer audit** | `tests/audit-standards-src.sh` — verifies version chain, keyword matrices, and tautology-proof checks (assertions: 849) |
+| **Source-layer audit** | `tests/audit-standards-src.sh` — verifies version chain, keyword matrices, and tautology-proof checks (assertions: 839) |
 | **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2484 golden-case assertions, bash + git only) |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` — non-increasing ratchet on core complexity |
 

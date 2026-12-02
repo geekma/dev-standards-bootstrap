@@ -30,19 +30,8 @@ process_honesty_summary() { # <chg> -> P3 honesty summary line (ITEM-23)
     "$ac_ok" "$docs_ok" "$pw_ok" "$red_ok" "$retries"
 }
 
-_cold_sha256() { # <file>
-  if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}'
-  elif command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
-  else cksum "$1" | awk '{print $1"-"$2}'
-  fi
-}
-
-_cold_str_sha256() { # <string>
-  if command -v shasum >/dev/null 2>&1; then printf '%s' "$1" | shasum -a 256 | awk '{print $1}'
-  elif command -v sha256sum >/dev/null 2>&1; then printf '%s' "$1" | sha256sum | awk '{print $1}'
-  else printf '%s' "$1" | cksum | awk '{print $1"-"$2}'
-  fi
-}
+_cold_sha256() { _cold_sha_stdin < "$1"; }
+_cold_str_sha256() { printf '%s' "$1" | _cold_sha_stdin; }
 
 _cold_norm_cmd() { # <cmd> -> trimmed single-spaced command
   printf '%s' "$1" | sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//;s/[[:space:]]+/ /g'
@@ -1768,8 +1757,8 @@ _cold_run_with_timeout() { # <secs> <dir> <outfile> <cmd> -> rc (124 on timeout)
 
 _cold_is_test_path() { # <relpath> -> 0 if test file
   local p="$1" tdir=""
-  if [[ -f "$repo_root/.agent-governance.yml" ]]; then
-    tdir=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+tests:[[:space:]]*([^#]*).*$/\1/p' "$repo_root/.agent-governance.yml" 2>/dev/null | head -1 | tr -d "[:space:]\"'" || true)
+  if command -v gov_path_resolve >/dev/null 2>&1; then
+    tdir=$(gov_path_resolve tests tests "$repo_root/.agent-governance.yml")
   fi
   [[ -n "$tdir" ]] || tdir="tests"
   case "$p" in
@@ -2376,6 +2365,21 @@ _cold_hol_g1() { # <d> <id> <risk> <act>
     done
     [[ "$refd" -eq 1 ]] || msg="${msg}invariant not referenced by any TC in 04 (${line# }); "
   done <<< "$inv"
+  if [[ "$risk" == "L2" || "$risk" == "L3" ]]; then
+    local _vg_miss="" _vg_lbl _vg_line _vg_val
+    for _vg_lbl in "价值与目标判据" "为什么现在做" "替代或不做"; do
+      _vg_line=$(printf '%s\n' "$sec" | grep -m1 -E "^[[:space:]]*[-*]?[[:space:]]*${_vg_lbl}" || true)
+      _vg_val="${_vg_line#*：}"; [[ "$_vg_val" == "$_vg_line" ]] && _vg_val="${_vg_line#*:}"
+      [[ "$_vg_line" == *：* || "$_vg_line" == *:* ]] || _vg_val=""
+      _vg_val=$(printf '%s' "$_vg_val" | sed -E 's/^[[:space:]`]+//; s/[[:space:]`]+$//')
+      [[ -z "$_vg_line" || -z "$_vg_val" || "$_vg_val" == \<* || "$_vg_val" == *待填* || "$_vg_val" == TBD || "$_vg_val" == TODO ]] && _vg_miss="${_vg_miss}${_vg_lbl}, "
+    done
+    if [[ -n "$_vg_miss" ]]; then
+      echo "agent-gate: ADVISORY [value-gate] $id ($risk): 00-intent missing/placeholder: ${_vg_miss%, }" >&2
+      mkdir -p "${repo_root:-.}/.agent-state" 2>/dev/null || true
+      command -v friction_append >/dev/null 2>&1 && friction_append "VALUE-GATE" ADVISORY "00-intent value-gate missing: ${_vg_miss%, }"
+    fi
+  fi
   [[ -z "$msg" ]] || _cold_hol_enforce G1 "$id" "$risk" "00-intent 「变更定位卡」: ${msg%; }" stage
 }
 

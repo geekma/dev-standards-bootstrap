@@ -125,24 +125,19 @@ if [[ -n "$since_ref" ]]; then
   echo "since: $_subject_hit subject file(s) changed vs $since_ref — running the full audit (incremental narrowing is never silent)"
 fi
 
-# 路径根可配置（v3.15.0）：默认值 = 历史写死值，未配置即行为不变。
-# 解析优先级：环境变量 > .agent-governance.yml 的 paths.* > 内置默认。
+_ADC_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for _gp in "$_ADC_SELF_DIR/lib-gov-paths.sh" "$_ADC_SELF_DIR/../resources/templates/lib-gov-paths.sh" "${ROOT:-.}/scripts/lib-gov-paths.sh" "${ROOT:-.}/resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_gp" ]] && { . "$_gp"; break; }
+done
 cfg_path() { # key default
-  local k="$1" d="$2" v=""
-  if [[ -f "$ROOT/.agent-governance.yml" ]]; then
-    case "$k" in
-      docs|scripts|tests|githooks)
-        # v3.92.3 fix: path roots live ONLY under paths: (profile.tests is
-        # scenario metadata, not a directory root).
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" "$ROOT/.agent-governance.yml" 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*${k}:[[:space:]]*([^#]*).*$/\1/p" "$ROOT/.agent-governance.yml" 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+  if command -v gov_path_yml >/dev/null 2>&1; then
+    local v; v=$(gov_path_yml "$ROOT/.agent-governance.yml" "$1")
+    [[ -n "$v" ]] && printf '%s' "$v" || printf '%s' "$2"
+    return 0
   fi
-  [[ -n "$v" ]] || v="$d"
-  printf '%s' "$v"
+  local k="$1" d="$2" v="" f="$ROOT/.agent-governance.yml"
+  [[ -f "$f" ]] && v=$(awk -F: -v k="$k" '/^paths:[[:space:]]*$/{p=1;next} /^[^[:space:]#]/{p=0} (p||k!~"^(docs|scripts|tests|githooks)$")&&$1~"^[[:space:]]*"k"[[:space:]]*$"{sub(/#.*/,"",$2);gsub(/[[:space:]"\047\r]/,"",$2);print $2;exit}' "$f" 2>/dev/null)
+  printf '%s' "${v:-$d}"
 }
 DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs docs)}"
 DOCS="$ROOT/$DOCS_DIR"
@@ -1204,7 +1199,7 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   g16_files=$(git -C "$ROOT" status --porcelain -uall 2>/dev/null | cut -c4- \
     | sed -E 's/.* -> //; s/^"//; s/"$//' \
     | grep -vE "^(${g16_docs_re}/|\.github/|\.agent-governance/|README|AGENTS\.md|CLAUDE\.md|GEMINI\.md)" \
-    | grep -vE "^(${g16_githooks_re}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${g16_scripts_re}/agent-gate$|${g16_scripts_re}/lib-json\.sh$|${g16_scripts_re}/lib-gate-staged\.sh$|${g16_scripts_re}/lib-gate-cold\.sh$|${g16_scripts_re}/session-gate\.sh$|${g16_scripts_re}/install-hook-adapter$|${g16_scripts_re}/install-ci-adapter$|${g16_scripts_re}/check-standards-compliance\.sh$|${g16_scripts_re}/stamp-provenance\.sh$|${g16_scripts_re}/generate-reading-pack\.sh$|${g16_scripts_re}/behavior-extract\.sh$|${g16_scripts_re}/ui-probe\.sh$|${g16_scripts_re}/lib-suite-tree-fingerprint\.sh$|${g16_scripts_re}/lib-suite-lock\.sh$|${g16_scripts_re}/shard-sum\.sh$|${g16_scripts_re}/evidence-round\.sh$|${g16_tests_re}/run-tests\.sh$|${g16_tests_re}/governance-smoke\.sh$|${g16_tests_re}/audit-docs-consistency\.sh$|${g16_tests_re}/fresh-clone-check\.sh$|${g16_tests_re}/lib/test-harness\.sh$|${g16_tests_re}/suites/suite-01-core\.sh$|${g16_tests_re}/suites/suite-02-install\.sh$|${g16_tests_re}/suites/suite-03-session\.sh$|${g16_tests_re}/suites/suite-04-gates\.sh$|${g16_tests_re}/suites/suite-05-adapter\.sh$|${g16_tests_re}/suites/suite-06-runner\.sh$|${g16_tests_re}/suites/suite-07-adapt\.sh$|${g16_tests_re}/suites/suite-08-infra\.sh$)" \
+    | grep -vE "^(${g16_githooks_re}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${g16_scripts_re}/agent-gate$|${g16_scripts_re}/lib-json\.sh$|${g16_scripts_re}/lib-gov-paths\.sh$|${g16_scripts_re}/lib-gate-staged\.sh$|${g16_scripts_re}/lib-gate-cold\.sh$|${g16_scripts_re}/session-gate\.sh$|${g16_scripts_re}/install-hook-adapter$|${g16_scripts_re}/install-ci-adapter$|${g16_scripts_re}/check-standards-compliance\.sh$|${g16_scripts_re}/stamp-provenance\.sh$|${g16_scripts_re}/generate-reading-pack\.sh$|${g16_scripts_re}/behavior-extract\.sh$|${g16_scripts_re}/ui-probe\.sh$|${g16_scripts_re}/lib-suite-tree-fingerprint\.sh$|${g16_scripts_re}/lib-suite-lock\.sh$|${g16_scripts_re}/shard-sum\.sh$|${g16_scripts_re}/evidence-round\.sh$|${g16_tests_re}/run-tests\.sh$|${g16_tests_re}/governance-smoke\.sh$|${g16_tests_re}/audit-docs-consistency\.sh$|${g16_tests_re}/fresh-clone-check\.sh$|${g16_tests_re}/lib/test-harness\.sh$|${g16_tests_re}/suites/suite-01-core\.sh$|${g16_tests_re}/suites/suite-02-install\.sh$|${g16_tests_re}/suites/suite-03-session\.sh$|${g16_tests_re}/suites/suite-04-gates\.sh$|${g16_tests_re}/suites/suite-05-adapter\.sh$|${g16_tests_re}/suites/suite-06-runner\.sh$|${g16_tests_re}/suites/suite-07-adapt\.sh$|${g16_tests_re}/suites/suite-08-infra\.sh$)" \
     | grep -E "\.(${g16_ext_re})$" || true)
   g16_af="$(git -C "$ROOT" rev-parse --git-path agent-governance/active-change 2>/dev/null || true)"
   # linked worktree 下 --git-path 返回绝对路径；普通仓为相对路径——两种形态都解析

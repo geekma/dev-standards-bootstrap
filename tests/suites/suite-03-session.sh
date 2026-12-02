@@ -169,7 +169,7 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
     report "T26 TC-10026 rejects missing wired script" 2 $?
     _t26_ag_tmp=$(mktemp -d)
     mkdir -p "$_t26_ag_tmp/resources/templates"
-    cp "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-staged.sh" "$ROOT/resources/templates/lib-gate-cold.sh" "$ROOT/resources/templates/lib-json.sh" "$_t26_ag_tmp/resources/templates/"
+    cp "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-staged.sh" "$ROOT/resources/templates/lib-gate-cold.sh" "$ROOT/resources/templates/lib-json.sh" "$ROOT/resources/templates/lib-gov-paths.sh" "$_t26_ag_tmp/resources/templates/"
     ( cd "$_t26_ag_tmp" && git init -q && git config user.email t@t && git config user.name t && git commit --allow-empty -qm init ) >/dev/null 2>&1
     _t26_adv_out=$(cd "$_t26_ag_tmp" && bash resources/templates/agent-gate.sh advance CHG-999 2>&1); _t26_adv_rc=$?
     report "T26 TC-10068 advance fallback invokes agent-gate (not silent cold lib rc=0)" 1 "$([[ "$_t26_adv_rc" -ne 0 ]] && echo 1 || echo 0)"
@@ -261,6 +261,17 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
     out=$(bash "$ROOT/scripts/mcp-governance-server.sh" --print-config 2>&1)
     check_output "T26 TC-10075 --print-config emits mcpServers JSON" '"mcpServers":' "$out"
   fi
+  # P1-9: context watermark & shift guard
+  [[ -f "$ROOT/resources/templates/session-gate.sh" ]] && cp "$ROOT/resources/templates/session-gate.sh" scripts/session-gate.sh && chmod +x scripts/session-gate.sh
+  rm -f .agent-state/handoff.md
+  AGENT_GUARD_SESSION_SHIFT_TURNS=60 AGENT_GUARD_STATE_MAX_BYTES=65536 bash scripts/session-gate.sh count turn >/dev/null 2>&1
+  out=$(AGENT_GUARD_SESSION_SHIFT_TURNS=60 AGENT_GUARD_STATE_MAX_BYTES=65536 bash scripts/session-gate.sh status 2>&1)
+  report "T26 P1-9 under threshold creates no handoff.md" 0 "$([[ -e .agent-state/handoff.md ]] && echo 1 || echo 0)"
+  AGENT_GUARD_SESSION_SHIFT_TURNS=60 AGENT_GUARD_STATE_MAX_BYTES=65536 bash scripts/session-gate.sh count turn >/dev/null 2>&1
+  out=$(AGENT_GUARD_SESSION_SHIFT_TURNS=2 AGENT_GUARD_STATE_MAX_BYTES=65536 bash scripts/session-gate.sh status 2>&1)
+  check_output "T26 P1-9 over turns emits SHIFT-GUARD" 'SHIFT-GUARD' "$out"
+  report "T26 P1-9 writes handoff.md <= 15 lines" 1 "$([[ -s .agent-state/handoff.md && "$(wc -l < .agent-state/handoff.md | tr -d ' ')" -le 15 ]] && echo 1 || echo 0)"
+  rm -f .agent-state/handoff.md
   rm -f .agent-governance.yml
 else
   echo "SKIP T26: session-gate.sh absent — 跳过会话遥测 golden cases"

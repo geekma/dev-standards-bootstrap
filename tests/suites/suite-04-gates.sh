@@ -458,7 +458,7 @@ section_T48() {
 # footer labels no longer spell a version literal — a label carrying a stale
 # number was itself a drift source (renamed to "carries the current version").
 report "T48 TC-1073 SKILL version line bumped" 1 "$(grep -cF "version: $CURRENT_VERSION" "$ROOT/SKILL.md")"
-report "T48 TC-1073 SKILL carries v3.67.0 in prose (previous-version historical mentions preserved)" 3 "$(grep -cF 'v3.67.0' "$ROOT/SKILL.md")"
+report "T48 TC-1073 SKILL carries current version in 3 carriers (P1-3 slimmed)" 3 "$(grep -cF "v$CURRENT_VERSION" "$ROOT/SKILL.md")"
 report "T48 TC-1073 DS footer carries the current version" 1 "$(grep -cF "规范版本：v$CURRENT_VERSION" "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
 report "T48 TC-1073 AGENTS footer carries the current version" 1 "$(grep -cF "当前对应规范版本：v$CURRENT_VERSION" "$ROOT/resources/AGENTS.md")"
 # v3.72.0 erratum (CHG-095, TC-1275): v3.70.0 is no longer the top row (v3.72.0
@@ -521,6 +521,15 @@ printf 'governance_profile: bogus_mode\n' > .agent-governance.yml
 out=$(scripts/agent-gate status 2>&1)
 check_output "T48 CHG-170 invalid profile warns" 'WARN invalid profile' "$out"
 check_output "T48 CHG-170 invalid profile falls back to strict" 'enforcement_mode=strict' "$out"
-
+mkdir -p docs/changes/CHG-1710 .agent-state
+printf '# CHG-1710\n## 变更定位卡\n- 价值与目标判据：<待填>\n' > docs/changes/CHG-1710/00-intent.md
+printf 'TC-1\n' > docs/changes/CHG-1710/04-test-scripts.md
+out=$(bash -c 'friction_append() { printf "%s\t%s\t%s\n" "$1" "$2" "$3" >> .agent-state/gate-friction.tsv; }; . scripts/lib-gate-cold.sh; repo_root="$PWD"; _cold_hol_g1 docs/changes/CHG-1710 CHG-1710 L2 0' 2>&1); rc=$?
+report "T48 P1-4 value-gate missing/placeholder is advisory rc0" 0 "$rc"
+check_output "T48 P1-4 value-gate emits ADVISORY" 'ADVISORY \[value-gate\]' "$out"
+report "T48 P1-4 logs VALUE-GATE to gate-friction.tsv" 1 "$(grep -c '^VALUE-GATE' .agent-state/gate-friction.tsv || true)"
+printf '%s\n' '# CHG-1710' '## 变更定位卡' '- 价值与目标判据：reduce latency 50%' '- 为什么现在做：blocking P1' '- 替代或不做（No-op）评估：kept manual' > docs/changes/CHG-1710/00-intent.md
+out=$(bash -c 'friction_append() { :; }; . scripts/lib-gate-cold.sh; repo_root="$PWD"; _cold_hol_g1 docs/changes/CHG-1710 CHG-1710 L2 0' 2>&1)
+report "T48 P1-4 filled value-gate emits no ADVISORY" 0 "$(grep -c 'ADVISORY \[value-gate\]' <<< "$out" || true)"
 }
 

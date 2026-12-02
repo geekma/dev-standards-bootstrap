@@ -2060,6 +2060,7 @@ EOT
       && mkdir -p scripts src && printf 'hi\n' > README.md && printf 'x\n' > src/a.ts \
       && cp "$GATE_SRC" scripts/agent-gate && chmod +x scripts/agent-gate \
       && cp "$ROOT/resources/templates/lib-json.sh" scripts/lib-json.sh \
+      && cp "$ROOT/resources/templates/lib-gov-paths.sh" scripts/lib-gov-paths.sh \
       && git add -A && git commit -qm init ) >/dev/null 2>&1
   # TC-10084: 热入口无温/冷库独立工作
   ( cd "$_t87_hot" && bash scripts/agent-gate --stage pre-write --file README.md >/dev/null 2>&1 )

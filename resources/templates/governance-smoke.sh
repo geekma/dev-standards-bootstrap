@@ -18,9 +18,18 @@ done
 ROOT="${REPO_ARG:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 cd "$ROOT" || { echo "governance-smoke: cannot enter $ROOT" >&2; exit 2; }
 
+_GS_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for _gp in "$_GS_SELF_DIR/lib-gov-paths.sh" "$_GS_SELF_DIR/../resources/templates/lib-gov-paths.sh" "$ROOT/scripts/lib-gov-paths.sh" "$ROOT/resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_gp" ]] && { . "$_gp"; break; }
+done
 yml_root() { # <key> <default>
+  if command -v gov_path_yml >/dev/null 2>&1; then
+    local v; v=$(gov_path_yml ".agent-governance.yml" "$1")
+    printf '%s' "${v:-$2}"
+    return 0
+  fi
   local k="$1" d="$2" v=""
-  [[ -f .agent-governance.yml ]] && v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+  [[ -f .agent-governance.yml ]] && v=$(awk -F: -v k="$k" '/^paths:[[:space:]]*$/{p=1;next} /^[^[:space:]#]/{p=0} p&&$1~"^[[:space:]]*"k"[[:space:]]*$"{sub(/#.*/,"",$2);gsub(/[[:space:]"\047\r]/,"",$2);print $2;exit}' .agent-governance.yml 2>/dev/null)
   printf '%s' "${v:-$d}"
 }
 

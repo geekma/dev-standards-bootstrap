@@ -55,26 +55,17 @@ done
 [[ "$risk" =~ ^L[0-3]$ ]] || die "NC-E04: --risk L0|L1|L2|L3 required"
 [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "NC-E05: invalid change id '$id' (start with [A-Za-z0-9], then alnum/_/-; no dots)"
 
-# v3.15.0 path roots — CHG-086（v3.64.0⑦）把本入口接入与 agent-gate 等五兄弟
-# 相同的解析链（env > yml > 内置默认==历史硬编码值：无 paths: 的仓零回归）。
-# cfg_path 与 agent-gate.sh 逐字同源（两读者一契约，不许漂移）；模板自包含，
-# 不 source 兄弟文件——目标仓没有本 skill 源树。
-cfg_path() { # key default
-  local k="$1" d="$2" v=""
-  if [[ -f ".agent-governance.yml" ]]; then
-    case "$k" in
-      docs|scripts|tests|githooks)
-        # v3.92.3 fix: path roots live ONLY under paths: (profile.tests is
-        # scenario metadata, not a directory root).
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*${k}:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+_NC_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for _gp in "$_NC_SELF_DIR/lib-gov-paths.sh" "$_NC_SELF_DIR/../resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_gp" ]] && { . "$_gp"; break; }
+done
+cfg_path() {
+  if command -v gov_path_yml >/dev/null 2>&1; then
+    local v; v=$(gov_path_yml ".agent-governance.yml" "$1")
+    [[ -n "$v" ]] && printf '%s' "$v" || printf '%s' "$2"
+  else
+    printf '%s' "$2"
   fi
-  [[ -n "$v" ]] || v="$d"
-  printf '%s' "$v"
 }
 docs_dir="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs docs)}"
 change_root="${AGENT_GUARD_CHANGE_ROOT:-$docs_dir/changes}"

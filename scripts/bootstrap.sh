@@ -35,6 +35,10 @@ if [[ -f "$SKILL_ROOT/resources/templates/lib-json.sh" ]]; then
   # shellcheck source=/dev/null
   . "$SKILL_ROOT/resources/templates/lib-json.sh"
 fi
+if [[ -f "$SKILL_ROOT/resources/templates/lib-gov-paths.sh" ]]; then
+  # shellcheck source=/dev/null
+  . "$SKILL_ROOT/resources/templates/lib-gov-paths.sh"
+fi
 
 usage() {
   cat <<'EOF'
@@ -53,7 +57,7 @@ Flags (layers; default --core when none given):
                <tests>/audit-docs-consistency.sh (通用层审计)
   --claude     CLAUDE.md 一行导入
   --ci         工程化兜底: PULL_REQUEST_TEMPLATE.md, <scripts>/check-standards-compliance.sh
-  --guard      强制执行包: <scripts>/agent-gate (+ lib-json.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0),
+  --guard      强制执行包: <scripts>/agent-gate (+ lib-json.sh + lib-gov-paths.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0),
                <scripts>/behavior-extract.sh (HTML/JS 原型行为抽取器, v3.68.0), <scripts>/ui-probe.sh (可选 UI 几何探针, v4.16.0),
                <scripts>/new-change (变更入口骨架脚手架, v3.38.0),
                <scripts>/eval-cases + <scripts>/eval-rescore (评测资产派生与重打分, v3.75.0),
@@ -93,6 +97,7 @@ Flags (layers; default --core when none given):
   --print-profile-contract [TARGET]  只读探测目标仓后缀/Monorepo/测试目录并输出画像 JSON 契约（ITEM-15）。
   --verify-profile [TARGET]          只读校验 .agent-governance.yml 中 code_extensions 与 scopes 合法性（ITEM-15）。
   --recommend-profile [TARGET]       只读评估目标仓场景（新项目/存量/升级）并推荐预设 profile（solo-fast|startup|enterprise-audit）。
+  --manifest                         只读输出随包下发的规范/模板/脚本相对路径清单（每行一条，exit 0）。
   --json                             与 --recommend-profile 联用时输出单行 JSON。
   --dry-run                          预览安装/升级变更（打印 [dry-run] 计划与统计，不改动目标仓磁盘）。
   --profile <solo-fast|startup|enterprise-audit|auto>
@@ -145,6 +150,7 @@ derived_report=false
 print_profile_contract=false
 verify_profile=false
 recommend_profile=false
+manifest_mode=false
 json_out=false
 layers=""
 layers_explicit=false
@@ -193,6 +199,7 @@ for arg in "$@"; do
     --print-profile-contract) print_profile_contract=true ;;
     --verify-profile) verify_profile=true ;;
     --recommend-profile) recommend_profile=true ;;
+    --manifest)       manifest_mode=true ;;
     --json)           json_out=true ;;
     --force)    force=true ;;
     --docs-dir)     pending=docs ;;
@@ -383,7 +390,7 @@ if [[ "$upgrade" == true && "$dry_run" != true ]]; then
   fi
 fi
 
-[[ -d "$target" ]] || { echo "bootstrap: target is not a directory: $target" >&2; exit 2; }
+[[ "$manifest_mode" == true || -d "$target" ]] || { echo "bootstrap: target is not a directory: $target" >&2; exit 2; }
 
 # --- path roots (v3.15.0) ---------------------------------------------------
 # Directory ROOTS are configurable. Each built-in default IS the historical
@@ -392,18 +399,8 @@ fi
 #             > built-in default.
 cfg_path() { # key default yml-file
   local k="$1" d="$2" f="${3:-}" v=""
-  if [[ -n "$f" && -f "$f" ]]; then
-    case "$k" in
-      docs|scripts|tests|githooks)
-        # v3.92.3 fix: path roots live ONLY under paths:. A flat scan also
-        # matches profile.tests (scenario metadata, e.g. present-no-command)
-        # and silently retargets installs into a directory named after it.
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" "$f" 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*${k}:[[:space:]]*([^#]*).*$/\1/p" "$f" 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+  if [[ -n "$f" && -f "$f" ]] && command -v gov_path_yml >/dev/null 2>&1; then
+    v=$(gov_path_yml "$f" "$k")
   fi
   [[ -n "$v" ]] || v="$d"
   printf '%s' "$v"
@@ -758,6 +755,7 @@ transform_src() { # src -> stdout
   sed ${_br_expr:+-e "$_br_expr"} \
       -e "s|scripts/install-hook-adapter|$e_scripts/install-hook-adapter|g" \
       -e "s|scripts/install-ci-adapter|$e_scripts/install-ci-adapter|g" \
+      -e "s|scripts/lib-gov-paths\.sh|$e_scripts/lib-gov-paths.sh|g" \
       -e "s|scripts/session-gate\.sh|$e_scripts/session-gate.sh|g" \
       -e "s|scripts/check-standards-compliance\.sh|$e_scripts/check-standards-compliance.sh|g" \
       -e "s|scripts/stamp-provenance\.sh|$e_scripts/stamp-provenance.sh|g" \
@@ -1159,6 +1157,7 @@ run_layer() {
     guard)
       install_file - "$SCRIPTS_DIR/agent-gate" resources/templates/agent-gate.sh 755
       install_file - "$SCRIPTS_DIR/lib-json.sh" resources/templates/lib-json.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gov-paths.sh" resources/templates/lib-gov-paths.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-staged.sh" resources/templates/lib-gate-staged.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-cold.sh" resources/templates/lib-gate-cold.sh 644
       install_file - "$TESTS_DIR/governance-smoke.sh" resources/templates/governance-smoke.sh 755
@@ -1216,6 +1215,15 @@ run_layer() {
       ;;
   esac
 }
+
+if [[ "$manifest_mode" == true ]]; then
+  DOCS_DIR="${opt_docs:-docs}"; SCRIPTS_DIR="${opt_scripts:-scripts}"
+  TESTS_DIR="${opt_tests:-tests}"; GITHOOKS_DIR="${opt_githooks:-.githooks}"
+  [[ "$layers_explicit" == true ]] || layers="core claude ci guard pipeline"
+  install_file() { printf '%s\n' "$2"; }
+  for _ml in $layers; do run_layer "$_ml"; done
+  exit 0
+fi
 
 echo "bootstrap: applying layers [$(echo $layers | tr ' ' ',')] -> $target"
 echo "bootstrap: roots docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR" 
@@ -1584,8 +1592,7 @@ yml_key_value() { # file key
 yml_paths_value() { # file key
   local f="$1" k="$2"
   [[ -f "$f" ]] || return 0
-  sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" "$f" 2>/dev/null \
-    | head -n 1 | tr -d "[:space:]\"'" || true
+  command -v gov_path_yml >/dev/null 2>&1 && gov_path_yml "$f" "$k" || true
   return 0
 }
 

@@ -196,14 +196,19 @@ EOF
 
 adapter_scripts_dir() {
   local s=""
-  if [[ -n "${AGENT_GUARD_SCRIPTS_DIR:-}" ]]; then
-    s="$AGENT_GUARD_SCRIPTS_DIR"
-  elif [[ -f .agent-governance.yml ]]; then
-    s=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+scripts:[[:space:]]*([^#]*).*$/\1/p' .agent-governance.yml 2>/dev/null \
-        | head -n 1 | tr -d "[:space:]\"'" || true)
+  if command -v gov_path_resolve >/dev/null 2>&1; then
+    s=$(gov_path_resolve scripts scripts ".agent-governance.yml")
+  else
+    local _self_d
+    _self_d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    for _gp in "$_self_d/lib-gov-paths.sh" "$_self_d/../resources/templates/lib-gov-paths.sh"; do
+      [[ -f "$_gp" ]] && { . "$_gp"; break; }
+    done
+    if command -v gov_path_resolve >/dev/null 2>&1; then
+      s=$(gov_path_resolve scripts scripts ".agent-governance.yml")
+    fi
   fi
-  [[ -n "$s" ]] || s="scripts"
-  printf '%s' "$s"
+  printf '%s' "${s:-scripts}"
 }
 
 json_sanity_check() { # <file> — zero-dep fallback when python3/jq/node absent

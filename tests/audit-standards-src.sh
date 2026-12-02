@@ -418,7 +418,7 @@ at_least "keyword same-family scan in README en" 1 "$RM_EN" "same-family"
 for f in "$STD" "$METH" "$STA" "$AGENTS"; do
   at_least "keyword 隐式链路三向遍历 in $(basename "$f")" 1 "$f" "隐式链路三向遍历"
 done
-for f in "$SKILL" "$RM_ZH" "$RM_EN" "$AGENTS" "$PIPE" "$STD" "$METH"; do
+for f in "$RM_ZH" "$RM_EN" "$AGENTS" "$PIPE" "$STD" "$METH"; do
   at_least "route state-trigger-audit in $(basename "$f")" 1 "$f" "state-trigger-audit"
 done
 
@@ -426,7 +426,7 @@ done
 for f in "$STD" "$RM_EN" "$RM_ZH"; do
   at_least "keyword release_authorized_by in $(basename "$f")" 1 "$f" "release_authorized_by"
 done
-for f in "$SKILL" "$RM_EN" "$RM_ZH"; do
+for f in "$RM_EN" "$RM_ZH"; do
   at_least "keyword commit-msg attribution gate in $(basename "$f")" 1 "$f" "commit-msg"
 done
 
@@ -434,7 +434,7 @@ done
 for f in "$STD" "$RM_EN" "$RM_ZH"; do
   at_least "keyword 一次变更一组文档 in $(basename "$f")" 1 "$f" "一次变更一组文档"
 done
-for f in "$STD" "$BFLOG" "$SKILL"; do
+for f in "$STD" "$BFLOG"; do
   at_least "keyword 缺陷文档组 in $(basename "$f")" 1 "$f" "缺陷文档组"
 done
 TPL="$ROOT/resources/templates"
@@ -463,15 +463,11 @@ run_audit_rules <<'EOF'
 @STD	F_GE	1	keyword 最低文档集八类映射 in DEVELOPMENT_STANDARDS	最低文档集八类映射
 @RM_EN	F_GE	1	keyword eight-category in README en	eight-category
 @STD	F_GE	1	keyword 六件套 in DEVELOPMENT_STANDARDS	六件套
-@SKILL	F_GE	1	keyword 六件套 in SKILL	六件套
 @STD	F_GE	1	keyword 04.5-coding-record in DEVELOPMENT_STANDARDS	04.5-coding-record
 @RM_ZH	F_GE	1	keyword 04.5-coding-record in README zh	04.5-coding-record
 @RM_EN	F_GE	1	keyword 04.5-coding-record in README en	04.5-coding-record
-@SKILL	F_GE	1	keyword 04.5-coding-record in SKILL	04.5-coding-record
 @STAGED	F_GE	1	keyword 04.5-coding-record in agent-gate	04.5-coding-record
 @SUITES	F_GE	1	keyword 04.5-coding-record in run-tests	04.5-coding-record
-@SKILL	F_GE	1	keyword bug-matrix.md in SKILL	bug-matrix.md
-@SKILL	F_GE	1	keyword coding-record template in SKILL	coding-record.md
 @STAGED	F_GE	1	keyword 06-tasks in agent-gate	06-tasks
 EOF
 
@@ -611,8 +607,7 @@ at_least "playbook file carries mirror sections" 1 "$PLAY" '## 2.16.6·防漏红
 at_least "playbook file carries stage-2 mirror"  1 "$PLAY" '## 2.5 阶段 2·三维影响详述'
 at_least "DS pointer to playbook present"        1 "$STD"  'resources/STAGE_PLAYBOOK.md'
 
-# ---------- 审计脚本自身接线（本轮） ----------
-at_least "SKILL.md wires audit script"  1 "$SKILL" "audit-docs-consistency"
+# ---------- 审计脚本自身接线（本轮；P1-3 后 SKILL 仅指 bootstrap --manifest/--help） ----------
 at_least "README en tree lists audit"   1 "$RM_EN" "audit-docs-consistency"
 at_least "README zh tree lists audit"   1 "$RM_ZH" "audit-docs-consistency"
 
@@ -948,9 +943,9 @@ report_soft "A11s standards body approaching hard cap (soft warn >= 155,648B)" 0
 at_least "A11 layered reading map present (FU-018)" 1 "$STD" '分层阅读路由'
 # A28 §5.1 口径一致性（CHG-057/REQ-974）：MAINTAINER「当前上界」句必须与 A11 断言同源——v3.43.0 重校曾漏同步 144KB 口径（漂移实存），A28 防复发
 report "A28 maintainer 5.1 bound sentence matches A11" 1 "$(grep -cF '160 KB / 163,840 字节' "$ROOT/MAINTAINER.md")"
-# A29 SKILL 清单枚举面（CHG-057 sweep 防复发）：bootstrap 分发的治理新件必须出现在 SKILL.md 核心/强制层清单——批 1 曾漏列（README 树有、SKILL 无），枚举面漂移实存
-report "A29 SKILL core layer lists clause registry" 1 "$(grep -c 'CLAUSE_REGISTRY' "$ROOT/SKILL.md")"
-report "A29 SKILL guard layer lists reading-pack generator" 1 "$(grep -c 'generate-reading-pack' "$ROOT/SKILL.md")"
+# A29 枚举面指针（P1-3 后清单权威移至 bootstrap --manifest/--help）
+at_least "A29 bootstrap ships clause registry" 1 "$ROOT/scripts/bootstrap.sh" 'CLAUSE_REGISTRY'
+at_least "A29 bootstrap ships reading-pack generator" 1 "$ROOT/scripts/bootstrap.sh" 'generate-reading-pack'
 # A30 延伸发现/历史相似检索（CHG-058/REQ-975/976）：DS §2.5 阶段 2/6、§2.12、§2.16.5、七要素⑦ 节与关键词在位
 at_least "A30 stage-2 延伸发现 clause" 1 "$STD" '延伸发现（v3.48.0）'
 at_least "A30 stage-2 历史相似检索 clause" 1 "$STD" '历史相似检索（v3.48.0）'
@@ -963,9 +958,6 @@ at_least "A30 seven-element history field" 1 "$STD" '历史检索命中的 BUG/C
 at_least "A31 G10 enumerated in the AGENTS index" 1 "$ROOT/resources/AGENTS.md" 'G10'
 at_least "A31 EN README points at the single audit-group index" 1 "$ROOT/README.md" 'G1–G16'
 at_least "A31 zh README points at the single audit-group index" 1 "$ROOT/README.zh-CN.md" 'G1–G16'
-# CHG-118: pin 随实现更新——audit 实际已是 G1–G16（G15/G16 于 v3.84.0/v3.89.0 加入），
-# 旧 pin 'G1–G14' 是过期字面量，会在 SKILL 如实更新时误判为回退。
-at_least "A31 audit-group enumeration in SKILL (G1-G16)" 1 "$ROOT/SKILL.md" 'G1–G16'
 at_least "A31 bugfix-log template history field" 1 "$ROOT/resources/templates/bugfix-log.md" '历史相似'
 
 # A32 版本载体全链清单条款（CHG-061 / REQ-984，对等减法=§2.16.5 标准升级行退役合并）
@@ -1085,7 +1077,6 @@ report "A19 shipped config defaults include_email to true" 1 "$(a17_at_least_1 "
 report "A19 coding-record template carries the placeholder block" 1 "$(a17_at_least_1 "$(grep -c '^<!-- provenance' "$CR_TPL" || true)")"
 report "A19 coding-record template placeholder is stamped PENDING" 1 "$(a17_at_least_1 "$(grep -c '^author: PENDING' "$CR_TPL" || true)")"
 at_least "A19 standards documents the provenance requirement" 1 "$STD" '文件溯源'
-at_least "A19 SKILL.md tells the agent to stamp provenance" 1 "$SKILL" 'stamp-provenance'
 # 反向断言（v3.22.0 语义修正）：溯源块只允许出现在**活跃变更**或**已闭合变更**
 # （含 09-changelog.md）——交付时盖章是 §1.1 的**强制动作**，原断言"历史目录一律
 # 不得盖章"与它直接矛盾（自锁：本仓 17 个变更目录 0 盖章，一盖即红，溯源条款在
@@ -1164,7 +1155,6 @@ run_audit_rules <<'EOF'
 @GATE_HW	E_EQ	0	A20 batch attribution does not fall back to heading scanning first	^ *id_list=\$\(anchors_in_file "\$f"\)$
 @AUDIT	F_NZ	1	A20 audit and gate share one anchor shape	同一条 sed 表达式
 @STD	F_GE	1	A20 standards documents the change batch	变更批次
-@SKILL	F_GE	1	A20 SKILL.md documents the batch layout	变更批次
 @AGENTS	F_GE	1	A20 AGENTS.md states the batch rule in the gate steps	BATCH-YYYYMMDD
 EOF
 report "A20 changelog carries the v3.18.0 entry" 1 "$(a17_at_least_1 "$(cat "$SLOG" "$SLOG_ARCHIVE" 2>/dev/null | grep -c 'v3.18.0' || true)")"
@@ -1196,7 +1186,6 @@ report "A21 shipped governance template is the multi-line shape" 1 "$(grep -cE '
 # 反向：模板**不得**被压成单行来迁就解析器（数据迁就解析器是错的方向）
 report "A21 the template was NOT collapsed to one line (fix the reader, not the data)" 0 "$(grep -cE '^\{.*\"change_id\".*\}$' "$ROOT/resources/templates/governance-state.json" || true)"
 report "A21 changelog carries the v3.20.0 entry" 1 "$(a17_at_least_1 "$(cat "$SLOG" "$SLOG_ARCHIVE" 2>/dev/null | grep -c 'v3.20.0' || true)")"
-at_least "A21 SKILL.md documents the format-agnostic record reader" 1 "$SKILL" '格式无关'
 at_least "A21 MAINTAINER documents the record-reader coupling" 1 "$ROOT/MAINTAINER.md" 'gov_record'
 
 # A22 审计单元识别 / 空转显式声明 / 编号定义式（v3.21.0）
@@ -1533,7 +1522,6 @@ run_audit_rules <<'EOF'
 @BS	E_GE	3	A46 bootstrap guard installs the eval layer (CHG-099)	eval-cases|eval-rescore|github-reviewer-rescore
 @ROOT/resources/templates/uninstall-standards.sh	E_GE	2	A46 uninstall removes the eval runtime scripts (CHG-099)	eval-cases|eval-rescore
 @ROOT/resources/templates/uninstall-standards.sh	F_GE	1	A46 uninstall removes the rescore workflow (CHG-099)	github-reviewer-rescore.yml
-@SKILL	F_GE	1	A46 SKILL names the eval layer (CHG-099)	eval-cases
 @RM_EN	F_GE	1	A46 README (EN) names the eval layer (CHG-099)	eval-cases
 @RM_ZH	F_GE	1	A46 README (zh) names the eval layer (CHG-099)	eval-cases
 @RUN	F_GE	1	A46 golden suite registers the T62 section (CHG-101)	T60 T61 T62
@@ -1840,7 +1828,7 @@ report "A56 the generator delegates receipt trust to the single implementation (
 # in one gate and governance in another (fresh-clone-check.sh was absent twice).
 # CHG-159 REQ-1472: + lib-gate-staged.sh, test-harness.sh and suite-01..08 (the CHG-157/158 splits
 # were added to agent-gate.sh only; session-gate/audit-docs copies had silently drifted).
-a59_required='agent-gate session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-gate-staged.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
+a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-gate-staged.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
 a59_missing=0; a59_seen=0; a59_mutants=0
 for a59_f in "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/session-gate.sh" "$ROOT/resources/templates/audit-docs-consistency.sh"; do
   [[ -f "$a59_f" ]] || continue
@@ -2184,17 +2172,15 @@ report "A58l tracked .agent-state is untracked, file kept" 0 "$([[ "$a58l_ok" -e
 # Every shipped path-root reader must carry the paths:-scoped branch; a new
 # reader copied from an old template would silently reintroduce the hijack.
 a58m_n=0
-for a58m_f in scripts/bootstrap.sh scripts/install.sh resources/templates/agent-gate.sh \
-  resources/templates/new-change.sh resources/templates/check-standards-compliance.sh \
-  resources/templates/stamp-provenance.sh resources/templates/audit-docs-consistency.sh \
-  resources/templates/uninstall-standards.sh resources/templates/session-gate.sh \
-  resources/templates/eval-rescore.sh; do
-  if [[ "$a58m_f" == *"agent-gate.sh" ]]; then
-    grep -qF 'if [[ "$sec" == "paths" ]]; then' "$ROOT/$a58m_f" 2>/dev/null && a58m_n=$(( a58m_n + 1 ))
-  else
-    grep -qF 'paths:[[:space:]]*$/,/^[^[:space:]#]' "$ROOT/$a58m_f" 2>/dev/null && a58m_n=$(( a58m_n + 1 ))
-  fi
-done
+if grep -qF '[[ "$sec" == "paths"' "$ROOT/resources/templates/lib-gov-paths.sh" 2>/dev/null; then
+  for a58m_f in scripts/bootstrap.sh scripts/install.sh resources/templates/agent-gate.sh \
+    resources/templates/new-change.sh resources/templates/check-standards-compliance.sh \
+    resources/templates/stamp-provenance.sh resources/templates/audit-docs-consistency.sh \
+    resources/templates/uninstall-standards.sh resources/templates/session-gate.sh \
+    resources/templates/eval-rescore.sh; do
+    grep -qE 'gov_path_yml|gov_load_paths' "$ROOT/$a58m_f" 2>/dev/null && a58m_n=$(( a58m_n + 1 ))
+  done
+fi
 report "A58m every path-root reader scopes to paths:" 10 "$a58m_n"
 
 # A62 派发输入契约 v2 全链（v3.94.0，CHG-131，REQ-1310~1317）：本批失效形态是"契约只写在
@@ -2433,12 +2419,12 @@ report "A74 scripts/mcp-governance-server.sh passes --self-test (CHG-155)" 0 "$(
 
 # --- A75 (v4.11.0, CHG-156, REQ-1451~1454): 批 A 文档与细节一致性收口 ---
 _a75_docs_ok=1
-for _a75_f in "$SKILL" "$RM_EN" "$RM_ZH" "$STD"; do
+for _a75_f in "$RM_EN" "$RM_ZH" "$STD"; do
   for _a75_kw in "enforcement.mode" "doctor" "metrics [--summary]" "verify-sha256" "SHA256SUMS" "friction-report" "mcp-governance-server" "GATE-E163" "GATE-E164" "--dry-run"; do
     grep -qF -- "$_a75_kw" "$_a75_f" 2>/dev/null || { echo "A75 missing '$_a75_kw' in $_a75_f" >&2; _a75_docs_ok=0; }
   done
 done
-report "A75 SKILL, READMEs and DS document v4.7..v4.10 capabilities (CHG-156)" 1 "$_a75_docs_ok"
+report "A75 READMEs and DS document v4.7..v4.10 capabilities (CHG-156)" 1 "$_a75_docs_ok"
 report "A75 READMEs no longer claim no checksums published (CHG-156)" 0 "$(( $(grep_count_f "$RM_EN" 'publishes **no** checksums') + $(grep_count_f "$RM_ZH" '不发布**校验和') ))"
 _a75_cc_en=0; _a75_cc_zh=0
 [[ -f "$ROOT/CAPABILITY-COMPARISON.md" ]] && grep -qF 'Evolution Note (v4.5–v4.14)' "$ROOT/CAPABILITY-COMPARISON.md" && _a75_cc_en=1
@@ -2539,6 +2525,11 @@ for _a82_c in E17 E46 E49 E51 E60 E86 E150 E153 E163 E164; do
 done
 grep -E 'GATE-E17[)|]' <<< "$_a82_hints" | grep -qF 'agent-gate fix' && _a82_ok=$(( _a82_ok + 1 ))
 report "A82 core GATE-E codes have explicit gate_hint() branches and E17 points to agent-gate fix (CHG-170)" 11 "$_a82_ok"
+# A83: P1-1 lib-gov-paths single-source + P1-3 SKILL.md <= 4096B + bootstrap --manifest (CHG-171)
+report "A83 SKILL.md size <= 4096 bytes (P1-3)" 1 "$([[ "$(wc -c < "$SKILL" | tr -d ' ')" -le 4096 ]] && echo 1 || echo 0)"
+report "A83 bootstrap --manifest emits shipped paths (P1-3)" 1 "$([[ "$(bash "$ROOT/scripts/bootstrap.sh" --manifest 2>/dev/null | wc -l | tr -d ' ')" -gt 10 ]] && echo 1 || echo 0)"
+report "A83 lib-gov-paths.sh ships and is sourced by core entrypoints (P1-1)" 3 \
+  "$(( $([[ -f "$ROOT/resources/templates/lib-gov-paths.sh" ]] && echo 1 || echo 0) + $(grep -qF 'lib-gov-paths.sh' "$GATE_TPL" && echo 1 || echo 0) + $(grep -qF 'lib-gov-paths.sh' "$ROOT/scripts/bootstrap.sh" && echo 1 || echo 0) ))"
 }
 
 if [[ "${AGENT_GUARD_AUDIT_PARALLEL:-1}" == "1" ]] && audit_parallel; then :; else
