@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # suite-02-install.sh — domain suite module (v4.13.0, CHG-158)
-
 section_T14() {
 # T14 路径根可配置（v3.15.0）
 new_repo
@@ -25,7 +24,6 @@ printf 'TC-001 t\n## 用例矩阵\n覆盖维度: 正常流\n## 业务场景清�
 out=$(scripts/agent-gate begin CFG-1 2>&1); rc=$?
 report "T14 gate honors paths.docs from config" 0 "$rc"
 check_output "T14 gate resolved the configured change root" "active change is CFG-1" "$out"
-
 # 派生：只给 paths.docs，change_root 应由它派生（而非回落到 docs/changes）
 new_repo
 mkdir -p doc && mv docs/project doc/project   # v3.35.0：paths.docs=doc → begin 按配置根找总册
@@ -48,20 +46,17 @@ printf '# tasks\n- T-001: x（依赖: 无；里程碑: M1）\n- 评审输入: �
 printf 'TC-001 t\n## 用例矩阵\n覆盖维度: 正常流\n## 业务场景清单\nSC-001 s（覆盖: TC-001）\n' > doc/changes/CFG-2/04-test-scripts.md
 out=$(scripts/agent-gate begin CFG-2 2>&1); rc=$?
 report "T14 change_root derives from paths.docs" 0 "$rc"
-
 # 零回归：不配置任何路径 → 仍走 docs/changes（升级前行为）
 new_repo
 out=$(scripts/agent-gate begin CHG-X 2>&1); rc=$?
 report "T14 unconfigured repo keeps the docs/changes default" 2 "$rc"
 check_output "T14 default root is docs/changes" "docs/changes/CHG-X" "$out"
-
 # 路径分类：自定义文档根下的源码后缀文件属"治理文档"，不触发变更产物要求
 new_repo
 printf 'paths:\n  docs: doc\n' > .agent-governance.yml
 mkdir -p doc && echo x > doc/tool.js && git add doc/tool.js
 out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
 report "T14 custom docs root is treated as non-code" 0 "$rc"
-
 # 安装器端：非默认根落点 + 契约名不动 + 配置回写 + 无值拒绝 + live 跳过仍生效
 if [[ -f "$BOOT_SRC" ]]; then
   BT4=$(mktemp -d)
@@ -77,7 +72,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   report "T14 bootstrap derives change_root from the docs root" 0 $?
   bash "$BOOT_SRC" --core --docs-dir >/dev/null 2>&1
   report "T14 --docs-dir without a value is rejected" 2 $?
-
   # D6：live 跳过改为按逻辑键匹配，换根后 bugfix-log 必须仍被跳过且内容不丢
   printf '# local ledger entry\n' >> "$BT4/doc/bugfix-log.md"
   ( cd "$BT4" && git init -q && git config user.email t@t && git config user.name t \
@@ -87,7 +81,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   grep -q 'local ledger entry' "$BT4/doc/bugfix-log.md"
   report "T14 upgrade preserved the live ledger content" 0 $?
   rm -rf "$BT4"
-
   # 模板内部路径引用必须随根改写（hooks/adapter 按路径调门禁），且 .github 不动；
   # 重复安装必须幂等——比较的是"替换后的源"，否则每次都会误报 updated。
   BT5=$(mktemp -d)
@@ -170,12 +163,13 @@ if [[ -f "$BOOT_SRC" ]]; then
   out=$(bash "$BOOT_SRC" --print-profile-contract "$_pc_dir" 2>&1)
   check_output "T14 TC-10062 profile contract sorts extensions by frequency" '"detected_extensions": "zzz,aaa"' "$out"
   rm -rf "$_pc_dir"
-  # TC-10066 (ITEM-43): single-source wrapper check & direct execution (isolated fixture so git worktrees without gitignored mirrors also verify sync + --check + wrapped ROOT resolution)
+  # TC-10066 (ITEM-43): single-source wrapper check & direct execution
   if [[ -f "$ROOT/scripts/dev/sync-local-wrappers.sh" ]]; then
     _sw_tmp=$(mktemp -d)
-    mkdir -p "$_sw_tmp/scripts/dev" "$_sw_tmp/.githooks" "$_sw_tmp/resources/templates" "$_sw_tmp/docs/changes/CHG-T"
+    mkdir -p "$_sw_tmp/scripts/dev" "$_sw_tmp/.githooks" "$_sw_tmp/resources/templates" "$_sw_tmp/extras" "$_sw_tmp/docs/changes/CHG-T"
     cp "$ROOT/resources/DEVELOPMENT_STANDARDS.md" "$_sw_tmp/resources/"
     cp "$ROOT/resources/templates/"*.sh "$ROOT/resources/templates/pre-commit" "$_sw_tmp/resources/templates/" 2>/dev/null || true
+    cp "$ROOT/extras/"*.sh "$_sw_tmp/extras/" 2>/dev/null || true
     cp "$ROOT/scripts/dev/sync-local-wrappers.sh" "$_sw_tmp/scripts/dev/sync-local-wrappers.sh"
     bash "$_sw_tmp/scripts/dev/sync-local-wrappers.sh" >/dev/null 2>&1 && bash "$_sw_tmp/scripts/dev/sync-local-wrappers.sh" --check >/dev/null 2>&1
     _sw_rc=$?
@@ -222,7 +216,7 @@ if [[ -f "$BOOT_SRC" ]]; then
     _sh_src=$(mktemp -d); _sh_tgt=$(mktemp -d); _sh_tgt2=$(mktemp -d)
     ( cd "$_sh_tgt" && git init -q && git config user.email t@t && git config user.name t )
     ( cd "$_sh_tgt2" && git init -q && git config user.email t@t && git config user.name t )
-    cp -R "$ROOT/resources" "$ROOT/scripts" "$ROOT/tests" "$ROOT/SKILL.md" "$ROOT/SHA256SUMS" "$_sh_src/"
+    cp -R "$ROOT/resources" "$ROOT/scripts" "$ROOT/tests" "$ROOT/extras" "$ROOT/packs" "$ROOT/SKILL.md" "$ROOT/SHA256SUMS" "$_sh_src/"
     out=$(bash "$_sh_src/scripts/install.sh" --from "$_sh_src" --verify-sha256 --layer core "$_sh_tgt" 2>&1); rc=$?
     report "T14 TC-10073 install.sh --verify-sha256 passes on clean checkout" 0 "$rc"
     echo "# tampered" >> "$_sh_src/scripts/bootstrap.sh"
@@ -249,8 +243,9 @@ if [[ -f "$BOOT_SRC" ]]; then
   # TC-10076 (CHG-156, REQ-1453): sync-local-wrappers manages tests/audit-docs-consistency.sh
   if [[ -f "$ROOT/scripts/dev/sync-local-wrappers.sh" ]]; then
     _sw_a=$(mktemp -d)
-    mkdir -p "$_sw_a/scripts/dev" "$_sw_a/.githooks" "$_sw_a/tests" "$_sw_a/resources/templates"
+    mkdir -p "$_sw_a/scripts/dev" "$_sw_a/.githooks" "$_sw_a/tests" "$_sw_a/resources/templates" "$_sw_a/extras"
     cp "$ROOT/resources/templates/"*.sh "$ROOT/resources/templates/pre-commit" "$_sw_a/resources/templates/" 2>/dev/null || true
+    cp "$ROOT/extras/"*.sh "$_sw_a/extras/" 2>/dev/null || true
     cp "$ROOT/scripts/dev/sync-local-wrappers.sh" "$_sw_a/scripts/dev/sync-local-wrappers.sh"
     bash "$_sw_a/scripts/dev/sync-local-wrappers.sh" >/dev/null 2>&1 && bash "$_sw_a/scripts/dev/sync-local-wrappers.sh" --check >/dev/null 2>&1
     _swa_rc=$?
@@ -263,12 +258,14 @@ if [[ -f "$BOOT_SRC" ]]; then
   # TC-10077 (CHG-156, REQ-1454): release.sh checksums & update-assertion-count enforce 0644
   if [[ -f "$ROOT/scripts/release.sh" && -f "$ROOT/scripts/dev/update-assertion-count.sh" ]]; then
     _perm_d=$(mktemp -d)
-    mkdir -p "$_perm_d/scripts/dev" "$_perm_d/tests/lib" "$_perm_d/tests/suites" "$_perm_d/resources/templates" "$_perm_d/resources/methodologies" "$_perm_d/.claude-plugin"
+    mkdir -p "$_perm_d/scripts/dev" "$_perm_d/tests/lib" "$_perm_d/tests/suites" "$_perm_d/resources/templates" "$_perm_d/resources/methodologies" "$_perm_d/extras" "$_perm_d/packs/enterprise-masters" "$_perm_d/.claude-plugin"
     cp "$ROOT/SKILL.md" "$ROOT/README.md" "$ROOT/README.zh-CN.md" "$_perm_d/"
     cp "$ROOT/scripts/"*.sh "$_perm_d/scripts/" 2>/dev/null || true
     cp "$ROOT/scripts/dev/"*.sh "$_perm_d/scripts/dev/" 2>/dev/null || true
     cp "$ROOT/resources/"*.md "$_perm_d/resources/" 2>/dev/null || true
     cp "$ROOT/resources/templates/"* "$_perm_d/resources/templates/" 2>/dev/null || true
+    cp "$ROOT/extras/"* "$_perm_d/extras/" 2>/dev/null || true
+    cp "$ROOT/packs/enterprise-masters/"*.md "$_perm_d/packs/enterprise-masters/" 2>/dev/null || true
     cp "$ROOT/resources/methodologies/"*.md "$_perm_d/resources/methodologies/" 2>/dev/null || true
     cp "$ROOT/tests/"*.sh "$_perm_d/tests/" 2>/dev/null || true
     cp "$ROOT/tests/lib/"*.sh "$_perm_d/tests/lib/" 2>/dev/null || true
@@ -316,7 +313,7 @@ if [[ -f "$BOOT_SRC" ]]; then
   # TC-10081 (CHG-157, REQ-1457): install.sh --as-skill falls back to safe copy mode on Windows
   if [[ -f "$ROOT/scripts/install.sh" ]]; then
     _w_src=$(mktemp -d); _w_dst_root=$(mktemp -d)
-    cp -R "$ROOT/SKILL.md" "$ROOT/resources" "$ROOT/scripts" "$ROOT/.claude-plugin" "$_w_src/"
+    cp -R "$ROOT/SKILL.md" "$ROOT/resources" "$ROOT/scripts" "$ROOT/.claude-plugin" "$ROOT/packs" "$ROOT/extras" "$_w_src/"
     [[ -f "$ROOT/SHA256SUMS" ]] && cp "$ROOT/SHA256SUMS" "$_w_src/"
     mkdir -p "$_w_src/.git" && touch "$_w_src/.git/HEAD"
     _w_out=$(AGENT_GUARD_FORCE_OS=MINGW64_NT-10.0 bash "$ROOT/scripts/install.sh" --from "$_w_src" --as-skill "$_w_dst_root/my-skill" 2>&1); _w_rc=$?
@@ -380,7 +377,6 @@ else
   echo "SKIP T14b: bootstrap.sh 为 Skill 仓库安装器（不随 --guard 分发）——跳过安装器路径用例"
 fi
 }
-
 section_T15() {
 # ------------------------------------------------ T15 版本自查 / 自更新 / 自进化契约（v3.16.0）
 # Skill 仓库专属（bootstrap.sh 不随 --guard 分发）。
@@ -388,7 +384,6 @@ section_T15() {
 # 层选择、D5 + 自进化契约（规范升级日志归属 + 派生资产保护）。派生标记必须只从
 # frontmatter 解析——正文示例代码块里的 `derived_from:` 不得被当作真实声明。
 if [[ -f "$BOOT_SRC" ]]; then
-
   # --- D3：--check 三处版本比对（只读，漂移即 exit 1，可入 CI）---
   CT=$(mktemp -d)
   out=$(bash "$BOOT_SRC" --check "$CT" 2>&1); rc=$?
@@ -409,7 +404,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   after=$(fingerprint "$CT")
   report "T15 --check writes nothing (read-only)" "$before" "$after"
   rm -rf "$CT"
-
   # --- 自进化契约：派生标记只认 frontmatter ---
   SKROOT=$(mktemp -d)
   mkdir -p "$SKROOT/dev-standards-bootstrap/scripts" "$SKROOT/derived-x" "$SKROOT/plain-x"
@@ -431,7 +425,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   report "T15 --derived-report ignores body-only derived_from mentions" 0 "$listed_plain"
   listed_date=$(printf '%s\n' "$out" | grep -c 'derived_at=2026-09-01' || true)
   report "T15 --derived-report surfaces derived_at" 1 "$listed_date"
-
   # --- 派生写入守卫：拒绝 + --force 不越过 + 不误伤非派生目录 ---
   bash "$BOOT_X" --all "$SKROOT/derived-x" >/dev/null 2>&1
   report "T15 installer refuses to write into a derived skill" 2 $?
@@ -442,7 +435,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   bash "$BOOT_X" --core "$SKROOT/plain-x" >/dev/null 2>&1
   report "T15 install into a non-derived directory still works" 0 $?
   rm -rf "$SKROOT"
-
   # --- CHG-160 FU-1601 (TC-1484a): bootstrap --all ships the 4 scripts/-sourced files, never scripts/dev or archive/ ---
   _d1=$(mktemp -d)
   ( cd "$_d1" && git init -q && git config user.email t@t && git config user.name t )
@@ -463,7 +455,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   report "T15 TC-1472a governance-smoke fails when lib-gate-staged is missing" 1 "$_d1_rc"
   check_output "T15 TC-1472a the failure names lib-gate-staged" "FAIL governance-smoke: scripts/lib-gate-staged.sh present and parses" "$_d1_out"
   rm -rf "$_d1"
-
   # --- CHG-160 FU-1601 (TC-1483b): divergence_guard degrades when archive/ is missing, and honors it when present ---
   _dg_fn=$(sed -n '/^divergence_guard() {/,/^}/p' "$BOOT_SRC")
   _dg=$(mktemp -d)
@@ -478,7 +469,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   _dg_rc=0; ( SKILL_ROOT="$_dg/skill"; eval "$_dg_fn"; divergence_guard "$_dg/src.md" "$_dg/dest.md" ) >/dev/null 2>&1 || _dg_rc=$?
   report "T15 TC-1483b divergence_guard with archive/ treats the archived row as known (rc 1)" 1 "$_dg_rc"
   rm -rf "$_dg"
-
   # Prewarm a fresh bootstrap --all repo once (live empty-repo install is already covered by CT and _d1 above)
   # so D4/D5/D6/D5L/DR/DR3 clone a clean pre-commit/post-commit snapshot instead of re-running bootstrap --all 6x.
   _t15_uncommitted=$(mktemp -d)
@@ -487,7 +477,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   _t15_committed=$(mktemp -d)
   cp -pR "$_t15_uncommitted/." "$_t15_committed/"
   ( cd "$_t15_committed" && git add -A >/dev/null 2>&1 && git commit -qm init >/dev/null 2>&1 )
-
   # --- D4：--upgrade 保留显式层选择（此前会静默扩为全量 5 层）---
   D4=$(mktemp -d)
   cp -pR "$_t15_committed/." "$D4/"
@@ -496,7 +485,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   out=$(bash "$BOOT_SRC" --upgrade "$D4" 2>&1)
   check_output "T15 a bare --upgrade still expands to all layers (D4)" "applying layers \[core,claude,ci,guard,pipeline\]" "$out"
   rm -rf "$D4"
-
   # --- D5：规范升级日志归 Skill 所有——本地追加行必须被检测（拒绝而非静默覆盖）---
   D5=$(mktemp -d)
   cp -pR "$_t15_uncommitted/." "$D5/"
@@ -516,7 +504,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   grep -q 'v9.9.9-local' "$D5/docs/STANDARDS_CHANGELOG.md"
   report "T15 local changelog rows survive the refusal" 0 $?
   rm -rf "$D5"
-
   # --- CHG-161 (REQ-1615, TC-1615a): skill 副本缺 archive/ 时，拒绝文案指向重装而不是 --force ---
   D6=$(mktemp -d); D6S=$(mktemp -d)
   cp -pR "$_t15_uncommitted/." "$D6/"
@@ -529,7 +516,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   check_output "T15 TC-1615a refusal points at reinstall" "重装" "$out"
   report "T15 TC-1615a refusal does not suggest --force" 0 "$(printf '%s' "$out" | grep -c -- '--force')"
   rm -rf "$D6" "$D6S"
-
   # D5-archive regression (CHG-154 ITEM-40): archived skill rows (v2.9.0..v4.2.0) in an older target repo must NOT block --upgrade
   D5L=$(mktemp -d)
   cp -pR "$_t15_uncommitted/." "$D5L/"
@@ -538,7 +524,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   out=$(bash "$BOOT_SRC" --upgrade "$D5L" 2>&1); rc=$?
   report "T15 upgrade allows archived skill rows in legacy changelog (ITEM-40)" 0 "$rc"
   rm -rf "$D5L"
-
   # TC-10072 (ITEM-49): bootstrap --upgrade --dry-run prints plan and writes ZERO bytes
   DR=$(mktemp -d)
   cp -pR "$_t15_uncommitted/." "$DR/"
@@ -567,7 +552,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   dr3_after=$(fingerprint "$DR3")
   report "T15 TC-10072 legacy no-paths --upgrade --dry-run writes nothing" 1 "$([[ "$rc" -eq 0 && "$dr3_before" == "$dr3_after" ]] && echo 1 || echo 0)"
   rm -rf "$DR3" "$_t15_uncommitted" "$_t15_committed"
-
   # --- D1：非 git 克隆的 Skill 目录，--self-update 必须显式说明不可用（不得静默成功）---
   NG=$(mktemp -d)
   mkdir -p "$NG/scripts" "$NG/resources"
@@ -577,13 +561,10 @@ if [[ -f "$BOOT_SRC" ]]; then
   report "T15 --self-update fails clearly on a non-git skill dir (D1)" 1 "$rc"
   check_output "T15 --self-update explains why it cannot compare" "not-a-git-checkout" "$out"
   rm -rf "$NG"
-
 else
   echo "SKIP T15: bootstrap.sh 为 Skill 仓库安装器（不随 --guard 分发）——跳过版本自查/自进化用例"
 fi
-
 }
-
 section_T17() {
 # ------------------------------------------------ T17 溯源脚本本体（v3.17.0）
 # T16 验的是**门禁的校验逻辑**（内联块，与布局无关）；T17 验的是**脚本本体的产出**——
@@ -595,13 +576,11 @@ if [[ -f "$STAMP_SRC" ]]; then
   chmod +x scripts/stamp-provenance.sh
   seed_artifacts CHG-700 L1 claude/s-1
   commit_all "docs: CHG-700 artifacts"
-
   # ① 编码记录缺失：给出可执行的下一步，且**不**自动建空骨架
   #    （门禁对 04.5 只查"存在且非空"，自动建壳等于放行空交付）
   out=$(scripts/stamp-provenance.sh CHG-700 2>&1); rc=$?
   report "T17 stamper rejects a missing coding record" 2 "$rc"
   check_output "T17 stamper states the actionable next step" "write the coding record first" "$out"
-
   # ①b 点号 id 拒盖（v3.62.0，REQ-1023/FU-023 no-dot 形状）：exit 非零 + 明确报文，不写产物
   out=$(scripts/stamp-provenance.sh CHG.700 2>&1); rc=$?
   report "T17 stamper rejects a dotted change id" 2 "$rc"
@@ -610,7 +589,6 @@ if [[ -f "$STAMP_SRC" ]]; then
   report "T17 stamper rejects a dotted defect id" 2 "$rc"
   check_output "T17 dotted-defect-id refusal states the no-dot rule" "dots not allowed" "$out"
   report "T17 dotted-id rejection writes no default target" 0 "$(test ! -e docs/changes/CHG-700/04.5-coding-record.md; echo $?)"
-
   # ② 正常写入：块插在首个 H1 之后，真值全部取自运行环境
   printf '# CHG-700 编码记录\n\n## 改动文件清单\n' > docs/changes/CHG-700/04.5-coding-record.md
   scripts/stamp-provenance.sh CHG-700 >/dev/null 2>&1
@@ -621,15 +599,12 @@ if [[ -f "$STAMP_SRC" ]]; then
   check_output "T17 stamped block reads the author from git config" "^author: test$" "$blk"
   check_output "T17 stamped block records the commit hash" "^commit: [0-9a-f]{7,}$" "$blk"
   check_output "T17 stamped block records host and platform" "^platform: .+ .+$" "$blk"
-
   # ③ 幂等：重复运行**整块替换**而非叠加（叠加会让门禁按首块校验而误判）
   scripts/stamp-provenance.sh CHG-700 >/dev/null 2>&1
   report "T17 stamper is idempotent (one block after re-run)" 1 "$(grep -c '^<!-- provenance$' docs/changes/CHG-700/04.5-coding-record.md)"
-
   # ④ --check 接受自己的产出
   scripts/stamp-provenance.sh --check docs/changes/CHG-700/04.5-coding-record.md >/dev/null 2>&1
   report "T17 --check accepts the stamper's own output" 0 $?
-
   # ③b 同 HEAD 连续两次盖章：除 generated_at 墙钟外零 diff（v3.62.0，REQ-1024/TC-1079，
   #     last-touch commit 语义下天然成立；墙钟行归一后整块比对）
   cp docs/changes/CHG-700/04.5-coding-record.md .stamp-snapshot
@@ -638,7 +613,6 @@ if [[ -f "$STAMP_SRC" ]]; then
   sed -n '/^<!-- provenance$/,/^-->$/p' docs/changes/CHG-700/04.5-coding-record.md | grep -v '^generated_at: ' > .stamp-b
   report "T17 re-stamp at the same HEAD is zero-diff (modulo generated_at)" 0 "$(diff .stamp-a .stamp-b >/dev/null 2>&1; echo $?)"
   rm -f .stamp-snapshot .stamp-a .stamp-b
-
   # ③c last-touch commit 随文件演进更新（REQ-1024 方案 A）：入库重盖 → commit=该提交；
   #     再改再提交再重盖 → commit=新提交（--check 的 hash 比对同口径）。
   git add docs/changes/CHG-700/04.5-coding-record.md >/dev/null 2>&1
@@ -655,7 +629,6 @@ if [[ -f "$STAMP_SRC" ]]; then
   report "T17 commit field actually advanced between evolutions" 0 "$(test "$blk_commit" != "$blk_commit2"; echo $?)"
   scripts/stamp-provenance.sh --check docs/changes/CHG-700/04.5-coding-record.md >/dev/null 2>&1
   report "T17 --check commit consistency accepts a fresh stamp" 0 $?
-
   # ③c-2 时间戳幂等（v3.97.2，CHG-136/REQ-1351/TC-2352..2355）：新块与现存块剥
   #     generated_at 行后逐字节相等 → 跳过重写（墙钟不是内容；无条件重写=每次提交
   #     全目录秒级漂移、无限追尾，目标仓真实事故（2026-11-01 批次交付后 5 文件纯
@@ -694,7 +667,6 @@ if [[ -f "$STAMP_SRC" ]]; then
   check_output "T17 TC-2357 no-H1 fallback reports unchanged" "^unchanged    [.]t136-noh1$" "$out"
   report "T17 TC-2357 no-H1 fallback skip is byte-identical" 0 "$(cmp -s .t136-noh1-a .t136-noh1; echo $?)"
   rm -f .t136-a .t136-noh1 .t136-noh1-a
-
   # ③d 整文件字节幂等（v3.62.1，CHG-081/REQ-1025/TC-1080）：旧 TC-1079 只比块内
   #     抽取——空行累积恰在块外，测试自遮蔽恒绿（CHG-080 教训）。整文件 diff +
   #     块尾空行恒 1 双断言。
@@ -705,7 +677,6 @@ if [[ -f "$STAMP_SRC" ]]; then
   report "T17 TC-1080 whole-file byte-idempotent across re-stamps (mod generated_at)" 0 "$(diff <(sed 's/^generated_at: .*/generated_at: X/' .t1080-a) <(sed 's/^generated_at: .*/generated_at: X/' .t1080-b) >/dev/null 2>&1; echo $?)"
   report "T17 TC-1080 exactly one blank after block end" 0 "$(awk '/^<!-- provenance$/{b=1;next} b&&/^-->$/ {b=0;d=1;n=0;next} b{next} d&&/^[[:space:]]*$/{n++;next} d{exit} END{print (n==1)?0:1}' docs/changes/CHG-700/04.5-coding-record.md)"
   rm -f .t1080-a .t1080-b
-
   # ③e 历史脏形一次收敛（v3.62.1，REQ-1025/TC-1081）：块后 4 空行（目标仓实测
   #     index 4→worktree 8 形态）盖 1 次即达规范形，且与净文件盖章输出字节相等。
   printf '# 脏形夹具\n\n正文一行\n' > .t1081-clean
@@ -715,7 +686,6 @@ if [[ -f "$STAMP_SRC" ]]; then
   scripts/stamp-provenance.sh CHG-700 .t1081-dirty >/dev/null 2>&1
   report "T17 TC-1081 dirty shape (4 trailing blanks) converges in one stamp" 0 "$(diff <(sed 's/^generated_at: .*/generated_at: X/' .t1081-expect) <(sed 's/^generated_at: .*/generated_at: X/' .t1081-dirty) >/dev/null 2>&1; echo $?)"
   rm -f .t1081-clean .t1081-expect .t1081-dirty
-
   # ③f 栅栏感知（v3.62.2，CHG-082/REQ-1029/TC-1088）：正文代码栅栏内的成对
   #     provenance 示例标记与栅栏内 `# ` 示例标题不再被删块/插块逻辑消费
   #     （CHG-081 评审 B 项实证）。断言：示例原样保留、正文零丢失、恰一真块、
@@ -749,7 +719,6 @@ if [[ -f "$STAMP_SRC" ]]; then
   report "T17 TC-1088c stray fence inside block body does not eat the tail" 2 "$(grep -cE '^正文行[12]$' .tf-stray)"
   report "T17 TC-1088c block stays single after the stray-fence restamp" 1 "$(grep -c '^generated_by: ' .tf-stray)"
   rm -f .t1088-fence .t1088-a .tf-noh1 .tf-stray
-
   # ③g CRLF 归一（v3.62.2，CHG-082/REQ-1030/TC-1091）：\r 尾行致旧块不识别重复盖
   #     ——写入路径一次归一 LF；--check 读取侧容忍（不回写未盖文件）。
   printf '# CRLF 夹具\r\n\r\n内容行\r\n' > .t1091-crlf
@@ -762,19 +731,16 @@ if [[ -f "$STAMP_SRC" ]]; then
   scripts/stamp-provenance.sh CHG-700 .t1091-crlf >/dev/null 2>&1
   report "T17 TC-1091 CRLF re-stamp is byte-idempotent" 0 "$(diff <(sed 's/^generated_at: .*/X/' .t1091-a) <(sed 's/^generated_at: .*/X/' .t1091-crlf) >/dev/null 2>&1; echo $?)"
   rm -f .t1091-a .t1091-crlf
-
   # ⑤ 隐私开关：yml 关掉邮箱，作者与主机保留
   printf 'provenance:\n  include_email: false\n' > .agent-governance.yml
   scripts/stamp-provenance.sh CHG-700 >/dev/null 2>&1
   blk=$(sed -n '/^<!-- provenance$/,/^-->$/p' docs/changes/CHG-700/04.5-coding-record.md)
   check_output "T17 privacy switch redacts the email" "^email: <redacted>$" "$blk"
   check_output "T17 privacy switch keeps the author" "^author: test$" "$blk"
-
   # ⑥ env 覆盖 yml（CLI > env > yml 的第二级）
   AGENT_GUARD_PROVENANCE_EMAIL=true scripts/stamp-provenance.sh CHG-700 >/dev/null 2>&1
   blk=$(sed -n '/^<!-- provenance$/,/^-->$/p' docs/changes/CHG-700/04.5-coding-record.md)
   check_output "T17 env override beats the yml privacy switch" "^email: test@example[.]invalid$" "$blk"
-
   # ⑦ 端到端：**真脚本产出**过**真门禁**（T16 用的是内联块，此处闭合"脚本 ↔ 门禁"接口）
   #    注意 begin 必须在写 09-changelog.md **之前**：门禁把"09 已存在"读作"变更已闭合"
   #    （§2.15 规则 4，FU-015），先写 09 会让 begin 直接拒绝。
@@ -788,7 +754,6 @@ append_masters docs/changes/CHG-700/09-changelog.md
   # TC-1089b (v3.62.2, CHG-082 REQ-1029)：门禁侧 provenance_block 栅栏感知——
   # stop 对"含栅栏示例标记的产物"取真块校验（旧 sed 区间会抽到示例段假红）。
   cat >> docs/changes/CHG-700/04-test-scripts.md <<'EOT17F'
-
 ```markdown
 <!-- provenance
 author: sample
@@ -803,9 +768,7 @@ EOT17F
 else
   echo "SKIP T17: stamp-provenance.sh 为 --guard 层文件（未装 guard 层时不存在）"
 fi
-
 }
-
 section_T17b() {
 # ------------------------------------------------ T17b 溯源全量盖章 --all（v3.22.0）
 # --all 把溯源块盖到解析后变更目录的每一个 *.md（批感知复用 resolve_dir）。
@@ -824,10 +787,8 @@ if [[ -f "$STAMP_SRC" ]]; then
   printf '# CHG-800 评审报告\n## 评审结论\n通过\n' > docs/changes/CHG-800/07-review-report.md
   printf '# CHG-800 Changelog\n#### 执行记录（ReAct）\n' > docs/changes/CHG-800/09-changelog.md
 append_masters docs/changes/CHG-800/09-changelog.md
-
   scripts/stamp-provenance.sh --all CHG-800 >/dev/null 2>&1
   report "T17b --all stamps the whole change directory" 0 "$?"
-
   md_count=$(ls docs/changes/CHG-800/*.md | wc -l | tr -d ' ')
   blk_total=$(grep -c '^<!-- provenance$' docs/changes/CHG-800/*.md | awk -F: '{s+=$2} END{print s}')
   report "T17b every md artifact carries exactly one provenance block (summed, not per-file)" "$md_count" "$blk_total"
@@ -838,11 +799,9 @@ append_masters docs/changes/CHG-800/09-changelog.md
     scripts/stamp-provenance.sh --check "$f" >/dev/null 2>&1 || check_ok=1
   done
   report "T17b --check accepts every stamped artifact" 0 "$check_ok"
-
   scripts/stamp-provenance.sh --all CHG-800 >/dev/null 2>&1
   report "T17b --all is idempotent (no block stacking)" 1 \
     "$(( $(grep -c '^<!-- provenance$' docs/changes/CHG-800/04.5-coding-record.md) == 1 ? 1 : 0 ))"
-
   # 空目录（无任何 md）：零成功必须失败，"nothing stamped" 不得伪装成功
   mkdir -p docs/changes/CHG-801
   scripts/stamp-provenance.sh --all CHG-801 >/dev/null 2>&1
@@ -850,9 +809,7 @@ append_masters docs/changes/CHG-800/09-changelog.md
 else
   echo "SKIP T17b: stamp-provenance.sh 为 --guard 层文件（未装 guard 层时不存在）"
 fi
-
 }
-
 section_T18() {
 # ------------------------------------------------ T18 变更批次 / 同日合并（v3.18.0）
 # 批次把"一个变更一套产物"放宽为"一套产物承载多个变更"。本组端到端验证放宽的**边界**：
@@ -865,13 +822,11 @@ section_T18() {
 new_repo
 seed_batch_artifacts BATCH-20260101 CHG-800:L0 CHG-801:L1
 commit_all "docs: batch artifacts"
-
 # ① 同批两个成员都能 begin——产物名与独立目录完全同名，只有目录不同
 scripts/agent-gate begin CHG-800 >/dev/null 2>&1
 report "T18 batch member begins (anchor-addressed, same filenames)" 0 $?
 scripts/agent-gate begin CHG-801 >/dev/null 2>&1
 report "T18 a second member of the same batch begins" 0 $?
-
 # ② metrics 按**变更**出行，不按目录——否则整批塌缩成一个 BATCH-* 行、
 #    一个风险等级顶替全部成员
 t18m=$(mktemp)
@@ -880,13 +835,11 @@ report "T18 metrics emits one row per change, not per directory" 2 "$(wc -l < "$
 report "T18 metrics row names the first member" 1 "$(grep -c '"change_id":"CHG-800"' "$t18m")"
 report "T18 metrics row names the second member" 1 "$(grep -c '"change_id":"CHG-801"' "$t18m")"
 rm -f "$t18m"
-
 # ③ --stage staged：批次解析走 `$( )` 子壳（id 是局部变量，不继承全局），
 #    这是 bash 3.2 `local` 多赋值缺陷唯一会现形的路径
 git add -A
 scripts/agent-gate --stage staged >/dev/null 2>&1
 report "T18 --stage staged resolves batch dirs (no unbound variable)" 0 $?
-
 # ④ 治理记录按行取值：删掉 CHG-800 那一行，它必须红，而兄弟仍绿。
 #    反向形态最危险——"取文件里第一个 risk_level"会把兄弟的风险读成本变更的。
 t18gov=docs/changes/BATCH-20260101/00-governance.json
@@ -1176,7 +1129,7 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   cp "$ROOT/scripts/shard-sum.sh" "$FAKE_SRC/scripts/shard-sum.sh"
   cp "$ROOT/scripts/evidence-round.sh" "$FAKE_SRC/scripts/evidence-round.sh"
   cp "$ROOT/SKILL.md" "$FAKE_SRC/SKILL.md"
-  cp -R "$ROOT/resources" "$FAKE_SRC/resources"
+  cp -R "$ROOT/resources" "$ROOT/packs" "$ROOT/extras" "$FAKE_SRC/"
   TGT=$(mktemp -d "${TMPDIR:-/tmp}/install-tgt.XXXXXX")
   (cd "$TGT" && git init -q && git config user.email t@x.invalid && git config user.name t \
     && echo hi > README.md && git add README.md && git commit -qm init)
@@ -1277,15 +1230,20 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   report "T21 CHG-170 GEMINI.md references AGENTS.md" 1 "$(grep -cF '@AGENTS.md' "$TGT_EB/GEMINI.md" || true)"
   report "T21 CHG-170 records entry-bridges.list in .agent-state" 1 "$(grep -cxF 'GEMINI.md' "$TGT_EB/.agent-state/entry-bridges.list" || true)"
   report "T21 CHG-170 preserves pre-existing user-authored entry file" 1 "$(grep -c 'custom user guide' "$TGT_EB/CUSTOM.md" || true)"
-
-  rm -rf "$FAKE_SRC" "$TGT" "$TGT2" "$SKR" "$SKR2" "$TGT_P0" "$TGT_FRESH" "$TGT_EXIST" "$TGT_EB"
+  TGT_P1=$(mktemp -d "${TMPDIR:-/tmp}/boot-p1.XXXXXX")
+  git -C "$TGT_P1" init -q
+  bash "$FAKE_SRC/scripts/bootstrap.sh" --all "$TGT_P1" >/dev/null 2>&1
+  report "T21 P1-2/P1-8 default --all installs 3-core masters + spec-delta and excludes extras" 1 "$([[ ! -e "$TGT_P1/docs/templates/project/P00-project-charter.md" && -s "$TGT_P1/docs/templates/project/P02-architecture-master.md" && -s "$TGT_P1/docs/templates/entry/spec-delta.md" && ! -e "$TGT_P1/scripts/eval-cases" ]] && echo 1 || echo 0)"
+  bash "$FAKE_SRC/scripts/bootstrap.sh" --pack badpack "$TGT_P1" >/dev/null 2>&1; report "T21 P1-2 unknown --pack exits 2" 2 $?
+  bash "$FAKE_SRC/scripts/bootstrap.sh" --pack enterprise-masters --extras "$TGT_P1" >/dev/null 2>&1; report "T21 P1-2/P1-8 --pack enterprise-masters + --extras exits 0" 0 $?
+  report "T21 P1-2/P1-8 --pack & --extras land P00 + eval-cases" 1 "$([[ -s "$TGT_P1/docs/templates/project/P00-project-charter.md" && -x "$TGT_P1/scripts/eval-cases" ]] && echo 1 || echo 0)"
+  rm -rf "$FAKE_SRC" "$TGT" "$TGT2" "$SKR" "$SKR2" "$TGT_P0" "$TGT_FRESH" "$TGT_EXIST" "$TGT_EB" "$TGT_P1"
 else
   echo "SKIP T21: install.sh 为 Skill 仓库安装器（不随 --guard 分发）——跳过一键安装用例"
 fi
 }
 
 section_T22b() {
-# ------------------------------------------------ T22 记录级执法（独立仓，放套件尾部）
 new_repo
 seed_artifacts CHG-610 L0 claude/s-1
 printf '{"change_id":"CHG-610","risk_level":"L0","spec_author":"author/a-1","implementation_owner":"claude/s-1","review_owner":"author/a-1"}\n' > docs/changes/CHG-610/00-governance.json
@@ -1484,7 +1442,22 @@ report "T23 an explicit 未命中 row with a reason passes" 0 $?
     && mv docs/changes/CHG-910/09-changelog.md.tmp docs/changes/CHG-910/09-changelog.md
   out=$(scripts/agent-gate --stage stop 2>&1 || true)
   check_output "T23 a wholly missing P row dies with GATE-E60 (not silent)" "GATE-E60" "$out"
-
+  # P1-2: 3-core default + L1 spec-delta 3-artifact mode
+  new_repo
+  cp "$ROOT/resources/templates/new-change.sh" scripts/new-change && chmod +x scripts/new-change
+  cp "$ROOT/resources/templates/stamp-provenance.sh" scripts/stamp-provenance.sh && chmod +x scripts/stamp-provenance.sh
+  mkdir -p docs/templates/entry && cp "$ROOT/resources/templates/entry/"* docs/templates/entry/
+  rm -rf docs/project && mkdir -p docs/project && for p3 in P02-architecture-master P10-change-ledger P11-decision-log; do printf '# %s\n' "$p3" > "docs/project/$p3.md"; done
+  scripts/new-change CHG-911 --risk L1 --spec-delta >/dev/null 2>&1; report "T23 P1-2 new-change --spec-delta L1 exits 0" 0 $?
+  scripts/new-change CHG-912 --risk L2 --spec-delta >/dev/null 2>&1; report "T23 P1-2 --spec-delta rejects L2 (rc2)" 2 $?
+  printf '{"change_id":"CHG-911","risk_level":"L1","spec_author":"gemini/a-1","implementation_owner":"claude/i-1","review_owner":"codex/r-1"}\n' > docs/changes/CHG-911/00-governance.json
+  printf '# L1 Spec Delta: CHG-911\n## 目标\n- fix bug\n## 验证\n- ok\n' > docs/changes/CHG-911/spec-delta.md
+  scripts/agent-gate begin CHG-911 >/dev/null 2>&1; report "T23 P1-2 L1 spec-delta + 3-core masters begin rc0" 0 $?
+  printf 'green_after: ok\n' > docs/changes/CHG-911/05-test-results.md
+  printf '#### 项目总册回填清单\n- [x] P02 t\n- [x] P10 t\n- [x] P11 t\n#### 执行记录（ReAct）\n- **Observation**: ok\n' > docs/changes/CHG-911/09-changelog.md
+  scripts/stamp-provenance.sh --all CHG-911 >/dev/null 2>&1
+  echo x > src/p12.js
+  scripts/agent-gate --stage stop >/dev/null 2>&1; report "T23 P1-2 L1 spec-delta 3-artifact stop rc0" 0 $?
 }
 
 section_T24() {

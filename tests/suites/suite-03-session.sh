@@ -251,14 +251,14 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
   out=$(bash scripts/agent-gate metrics --summary --json 2>&1); rc=$?
   report "T26 TC-10071 metrics --summary --json emits valid fields" 0 "$rc"
   check_output "T26 TC-10071 metrics --summary --json carries delivery_ready" '"delivery_ready":' "$out"
-  # TC-10075 (ITEM-52): scripts/mcp-governance-server.sh --self-test & stdio tools/call
-  if [[ -f "$ROOT/scripts/mcp-governance-server.sh" ]]; then
-    bash "$ROOT/scripts/mcp-governance-server.sh" --self-test >/dev/null 2>&1
+  # TC-10075 (ITEM-52): extras/mcp-governance-server.sh --self-test & stdio tools/call
+  if [[ -f "$ROOT/extras/mcp-governance-server.sh" ]]; then
+    bash "$ROOT/extras/mcp-governance-server.sh" --self-test >/dev/null 2>&1
     report "T26 TC-10075 mcp-governance-server --self-test passes" 0 $?
-    out=$(bash "$ROOT/scripts/mcp-governance-server.sh" <<< '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"governance_status","arguments":{}}}' 2>&1); rc=$?
+    out=$(bash "$ROOT/extras/mcp-governance-server.sh" <<< '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"governance_status","arguments":{}}}' 2>&1); rc=$?
     report "T26 TC-10075 mcp-governance-server tools/call governance_status rc0" 0 "$rc"
     check_output "T26 TC-10075 mcp response includes enforcement_mode" 'enforcement_mode' "$out"
-    out=$(bash "$ROOT/scripts/mcp-governance-server.sh" --print-config 2>&1)
+    out=$(bash "$ROOT/extras/mcp-governance-server.sh" --print-config 2>&1)
     check_output "T26 TC-10075 --print-config emits mcpServers JSON" '"mcpServers":' "$out"
   fi
   # P1-9: context watermark & shift guard

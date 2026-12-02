@@ -74,7 +74,7 @@ if [[ "$FORCE" == 1 ]]; then echo "uninstall-standards: --force ON — Tier3 ass
 for f in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/lib-gov-paths.sh" "$SCRIPTS_DIR/lib-gate-staged.sh" "$SCRIPTS_DIR/lib-gate-cold.sh" "$SCRIPTS_DIR/stamp-provenance.sh" "$SCRIPTS_DIR/new-change" \
          "$SCRIPTS_DIR/session-gate.sh" "$SCRIPTS_DIR/install-hook-adapter" "$SCRIPTS_DIR/install-ci-adapter" \
          "$SCRIPTS_DIR/bug-autointent" "$SCRIPTS_DIR/generate-reading-pack.sh" "$SCRIPTS_DIR/behavior-extract.sh" "$SCRIPTS_DIR/ui-probe.sh" \
-         "$SCRIPTS_DIR/eval-cases" "$SCRIPTS_DIR/eval-rescore" \
+         "$SCRIPTS_DIR/eval-cases" "$SCRIPTS_DIR/eval-rescore" "$SCRIPTS_DIR/mcp-governance-server.sh" \
          "$SCRIPTS_DIR/lib-suite-tree-fingerprint.sh" "$SCRIPTS_DIR/lib-suite-lock.sh" "$SCRIPTS_DIR/shard-sum.sh" "$SCRIPTS_DIR/evidence-round.sh" \
          "$SCRIPTS_DIR/check-standards-compliance.sh"; do
   act_rm "$f"

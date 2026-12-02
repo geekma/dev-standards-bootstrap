@@ -42,6 +42,7 @@ id="${1:-}"
 shift || true
 risk=""
 allow_unconfirmed=0
+spec_delta=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --risk)
@@ -49,10 +50,13 @@ while [[ $# -gt 0 ]]; do
       risk="$2"; shift 2 ;;
     --allow-unconfirmed)
       allow_unconfirmed=1; shift ;;
+    --spec-delta)
+      spec_delta=1; shift ;;
     *) die "NC-E03: unknown argument '$1'" ;;
   esac
 done
 [[ "$risk" =~ ^L[0-3]$ ]] || die "NC-E04: --risk L0|L1|L2|L3 required"
+[[ "$spec_delta" -eq 0 || "$risk" =~ ^L[01]$ ]] || die "NC-E04: --spec-delta is only valid for L0/L1 (got $risk)"
 [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "NC-E05: invalid change id '$id' (start with [A-Za-z0-9], then alnum/_/-; no dots)"
 
 _NC_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -131,6 +135,22 @@ batch_put() { # <doc>
     { printf '\n## %s\n\n' "$id"; fill "$tmpl_dir/$doc"; } >> "$batch/$doc" || write_fail "$batch/$doc"
   fi
 }
+
+if [[ "$spec_delta" -eq 1 ]]; then
+  d="$change_root/$id"
+  [[ ! -e "$d" ]] || die "NC-E08: $d already exists — open a new change id"
+  mkdir -p "$d" 2>/dev/null || write_fail "$d"
+  created_dir="$d"
+  for doc in 00-governance.json spec-delta.md; do
+    if [[ -s "$tmpl_dir/$doc" ]]; then
+      fill "$tmpl_dir/$doc" > "$d/$doc" || write_fail "$d/$doc"
+    elif [[ "$doc" == "spec-delta.md" ]]; then
+      printf '# L1 Spec Delta：%s\n\n## 目标\n- 待填\n\n## 改动范围与验证\n- 待填\n' "$id" > "$d/$doc" || write_fail "$d/$doc"
+    fi
+  done
+  echo "new-change: scaffolded L1 spec-delta set in $d"
+  exit 0
+fi
 
 today=$(date -u +%Y%m%d)
 batch="$change_root/BATCH-$today"

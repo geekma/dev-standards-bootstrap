@@ -241,15 +241,18 @@ dev-standards-bootstrap/
 │   │   ├── sync-local-wrappers.sh          # Source-layer only (NOT shipped): enforces 7 single-source 3-line exec wrappers -> resources/templates/*
 │   │   └── setup-branch-protection.sh      # Source-layer only (NOT shipped): prints the gh api payload for the required check (dry run); `--apply` mutates the remote
 │   ├── release.sh                          # Source-layer only (NOT shipped): release carrier check / mechanical version bump / local annotated tag; never generates the CHANGELOG prose
-│   ├── friction-report.sh                  # Zero-dep friction ledger trend analyzer (5/2-col gate-friction.tsv -> report / --json)
-│   ├── mcp-governance-server.sh            # Optional zero-dep read-only stdio JSON-RPC 2.0 MCP wrapper (status/next/doctor/preflight)
+│   ├── friction-report.sh                  # Zero-dep friction ledger trend analyzer (5/2-col gate-friction.tsv + Top-3 blocker share -> report / --json)
 │   ├── lib-suite-tree-fingerprint.sh       # Shared library: suite tree fingerprint used by receipt keying (installed with tests/run-tests.sh by --guard)
 │   ├── lib-suite-lock.sh                   # Shared library: workspace suite lock — one full run at a time, dead-owner reclaim (installed by --guard)
 │   ├── shard-sum.sh                        # Shared library: aggregates per-shard logs/receipts into unified PASS/FAIL counts (installed by --guard)
 │   ├── evidence-round.sh                   # Parallel 6-shard evidence round runner with freeze guard and tree-fingerprint receipt (installed by --guard)
-│   ├── eval-cases                          # Eval-case derivation runner (experimental; source-layer wrapper of resources/templates/eval-cases.sh)
-│   └── eval-rescore                        # Eval rescore runner (experimental; source-layer wrapper of resources/templates/eval-rescore.sh)
-├── archive/                                # Source-only (NOT shipped): historical standards changelog archive v1.0.0–v4.5.0 (ITEM-40; moved out of resources/ by CHG-160)
+│   ├── eval-cases                          # Eval-case derivation runner (experimental; source-layer wrapper of extras/eval-cases.sh)
+│   └── eval-rescore                        # Eval rescore runner (experimental; source-layer wrapper of extras/eval-rescore.sh)
+├── packs/                                  # Optional extension packs (installed via --pack enterprise-masters or --profile enterprise-audit)
+│   └── enterprise-masters/                 # Extended 10 SDLC masters (P00, P01, P03–P09, P12) complementing the 3 core masters
+├── extras/                                 # Optional experimental assets (installed only via --extras; excluded from default --all)
+│   ├── behavior-extract.sh, eval-cases.sh, eval-rescore.sh, github-reviewer-rescore.yml, mcp-governance-server.sh
+├── archive/                                # Source-only (NOT shipped): historical standards changelog archive v1.0.0–v4.13.1 (ITEM-40; moved out of resources/ by CHG-160)
 │   └── STANDARDS_CHANGELOG_ARCHIVE.md
 ├── screenshots/                            # README screenshots (motivation, gate blocking, artifacts, gate-5 review)
 ├── tests/
@@ -278,21 +281,20 @@ dev-standards-bootstrap/
     └── templates/
         ├── docs-readme.md                  # One-page docs map (v3.37.0): five layers, roles, update timing (→ <docs>/README.md)
         ├── communication.md                 # Communication-first gate artifact (v3.52.0): round-1 communication draft + user overall confirmation record (→ docs/changes/<id>/00.5-communication.md)
-        ├── project                           # Project master set (v3.67.0): 13 SDLC masters P00–P12 + review-record template (→ docs/templates/project/)
-        ├── entry                             # Change-entry skeletons (v3.67.0): the eight entry templates (begin validates the three entry artifacts; 01–04 are checked by the stage gates) + conditional 03.6-ui-spec.md + shape templates 01.5/05/07/09 (v3.70.0 CHG-045, → docs/templates/entry/)
-        ├── new-change.sh                   # Change-entry scaffolder (v3.43.0): dedicated-dir vs same-day-batch resolution (→ scripts/new-change)
+        ├── project                           # Core 3 living masters (P02, P10, P11) + review-record template (v3.67.0+; full 13 masters via --pack enterprise-masters, → docs/templates/project/)
+        ├── entry                             # Change-entry skeletons (v3.67.0+): eight core entry templates + L1 spec-delta.md + conditional 03.6-ui-spec.md + shape templates 01.5/05/07/09 (→ docs/templates/entry/)
+        ├── new-change.sh                   # Change-entry scaffolder (supports --spec-delta for L1 3-artifact mode, → scripts/new-change)
         ├── CLAUDE.md                       # One-line import for Claude Code
         ├── AGENTS.lite.md                  # Minimal (<3KB) client-agnostic entry template for Lite / small-window models
         ├── PULL_REQUEST_TEMPLATE.md        # GitHub PR template with gate self-check
         ├── PULL_REQUEST_SUMMARY_LITE.md    # One-screen executive PR summary template for human reviewers
         ├── check-standards-compliance.sh   # CI compliance check script
-        ├── agent-gate.sh                   # Shared pre-write / commit-msg / Git / CI validator (+ metrics, + change-batch resolution)
+        ├── agent-gate.sh                   # Shared pre-write / commit-msg / Git / CI validator (+ metrics, + plan-check, + change-batch resolution)
         ├── lib-json.sh                     # Shared zero-dependency JSON and scalar YAML helper library (ITEM-44, sourced by gate/bootstrap/ci-adapter)
         ├── lib-gov-paths.sh                # Shared single-source .agent-governance.yml paths.* resolver (P1-1, sourced by gate/bootstrap/adapters/audits)
         ├── lib-gate-staged.sh              # Lazy-loaded warm staged/stop/begin/preflight tier for agent-gate (CHG-158)
         ├── lib-gate-cold.sh                # Lazy-loaded cold subcommand handlers for agent-gate (ITEM-45)
         ├── governance-smoke.sh             # Lightweight target-repo governance smoke self-check (ITEM-41, -> tests/)
-        ├── behavior-extract.sh             # HTML/JS prototype behavior extractor → JSONL inventory (G13/G14 source dimension, v3.68.0)
         ├── ui-probe.sh                     # Optional Node+Playwright DOM geometry probe (Batch F, exits 3 when unavailable, CHG-166)
         ├── uninstall-standards.sh          # One-step uninstall: tiered removal + marker-verified delete + backup-move for shared assets (v3.43.0)
         ├── coding-record.md                # Per-change coding record template for docs/changes/<CHG>/04.5-coding-record.md (NOT shipped — the agent writes it per change)
@@ -308,12 +310,9 @@ dev-standards-bootstrap/
         ├── pre-commit, pre-push, commit-msg  # Git hook templates (commit-msg: attribution gate)
         ├── install-hook-adapter.sh         # Detects local AI clients (env > repo > PATH), emits dynamic/global hook contracts (--offline / --reprobe + cache), and self-verifies wiring (--verify-wiring)
         ├── install-ci-adapter.sh           # Dynamic non-GitHub CI & branch-protection adapter (--detect / --print-contract / --print-branch-protection-contract / --verify-wiring)
-        ├── session-gate.sh                  # Session-time enforcement: start [--full] = incremental-by-default audit + defect-signal interactive options, idle = gate stop equivalent
+        ├── session-gate.sh                  # Session-time enforcement: start [--full] = incremental-by-default audit + defect-signal interactive options, idle = gate stop equivalent + SHIFT-GUARD
         ├── bug-autointent.sh               # Defect discovery entry: signal -> full six-piece skeleton + fingerprint rate-limit (v3.43.0)
         ├── generate-reading-pack.sh        # Reading-pack generator: clause registry -> type-filtered slice, anchors fail-closed (v3.46.0)
-        ├── eval-cases.sh                   # Eval-asset derived view: defect groups -> reproducible eval cases (experimental, runtime-only, v3.75.0)
-        ├── eval-rescore.sh                 # Eval rescore: coverage ratio + receipt bound to governance-face hash, drift => re-baseline (experimental, v3.75.0)
-        ├── github-reviewer-rescore.yml     # Reviewer rescore loop: daily + governance-face push, drift alerts (v3.75.0)
         ├── github-agent-governance.yml     # Required-check workflow template (dynamic default branch + base-branch verify fallback)
         ├── github-artifact-pipeline.yml    # Artifact pipeline: spec merged -> single-source templates/entry/ PR; changelog merged -> release checklist issue
         ├── github-incident-to-intent.yml   # Incident loop: alert dispatch -> BUG-<ts> intent skeleton PR
@@ -339,7 +338,7 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 
 | Job | Command & Role |
 |---|---|
-| **Source-layer audit** | `tests/audit-standards-src.sh` — verifies version chain, keyword matrices, and tautology-proof checks (assertions: 839) |
+| **Source-layer audit** | `tests/audit-standards-src.sh` — verifies version chain, keyword matrices, and tautology-proof checks (assertions: 840) |
 | **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2484 golden-case assertions, bash + git only) |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` — non-increasing ratchet on core complexity |
 

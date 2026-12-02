@@ -168,7 +168,7 @@ A25 claude adapter forwards telemetry hooks
 A25 docs map shipped by bootstrap core
 A25 docs map template exists
 A25 entry 03.5 template carries the input contract
-A25 entry templates exist (8 core + conditional 03.6 + shape 4, CHG-045)
+A25 entry templates exist (8 core + spec-delta + conditional 03.6 + shape 4, CHG-045/P1-2)
 A25 entry templates shipped by bootstrap core
 A25 gate begin blocks on unresolved session red
 A25 gate begin checks the thirteen masters
@@ -675,10 +675,10 @@ A73 sync-local-wrappers --check passes in source repo (CHG-154)
 A74 SHA256SUMS checksums --check passes and install supports --verify-sha256 (CHG-155)
 A74 agent-gate supports enforcement_mode with E164 never downgraded (CHG-155)
 A74 bootstrap supports --dry-run preview (CHG-155)
+A74 extras/mcp-governance-server.sh passes --self-test (CHG-155)
 A74 lib-gate-cold emit_metrics supports --summary aggregation (CHG-155)
 A74 lib-gate-cold provides doctor_cmd diagnostics (CHG-155)
 A74 scripts/friction-report.sh is executable and parses cleanly (CHG-155)
-A74 scripts/mcp-governance-server.sh passes --self-test (CHG-155)
 A75 .gitignore excludes .screenshots/ (CHG-156)
 A75 CAPABILITY-COMPARISON en/zh include v4.5-v4.10 evolution note (CHG-156)
 A75 READMEs and DS document v4.7..v4.10 capabilities (CHG-156)
@@ -701,7 +701,7 @@ A78 divergence_guard reads archive/ and install.sh skill copy carries it (CHG-16
 A78 every scripts/-sourced bootstrap install_file stays in the scripts/ root (CHG-160)
 A78 no non-history file still names a migrated script at its old scripts/ path (CHG-160)
 A78 plugin.json and marketplace.json carry the SKILL.md version (CHG-160)
-A78 scripts/ root holds exactly the 12 expected entries (11 files plus dev/) (CHG-160)
+A78 scripts/ root holds exactly the 11 expected entries (10 files plus dev/) (CHG-160/P1-8)
 A78 scripts/dev holds exactly the 15 source-only scripts (CHG-160/CHG-170)
 A78 scripts/dev scripts compute ROOT two levels up, none one level (CHG-160)
 A79 a stale-footer fixture is told apart from the changelog date (CHG-161)
@@ -719,6 +719,7 @@ A82 core GATE-E codes have explicit gate_hint() branches and E17 points to agent
 A83 SKILL.md size <= 4096 bytes (P1-3)
 A83 bootstrap --manifest emits shipped paths (P1-3)
 A83 lib-gov-paths.sh ships and is sourced by core entrypoints (P1-1)
+A84 default manifest keeps 3 core masters + spec-delta and isolates extras/ (P1-2/P1-8)
 A9 change-id occupancy-verification clause present (FU-016)
 DS carries the stage input contract (CHG-127)
 DS pointer to playbook present

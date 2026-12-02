@@ -13,8 +13,8 @@ esac
 
 PAIRS="
 scripts/agent-gate:resources/templates/agent-gate.sh
-scripts/eval-cases:resources/templates/eval-cases.sh
-scripts/eval-rescore:resources/templates/eval-rescore.sh
+scripts/eval-cases:extras/eval-cases.sh
+scripts/eval-rescore:extras/eval-rescore.sh
 scripts/session-gate.sh:resources/templates/session-gate.sh
 scripts/stamp-provenance.sh:resources/templates/stamp-provenance.sh
 .githooks/pre-commit:resources/templates/pre-commit

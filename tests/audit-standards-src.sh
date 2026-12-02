@@ -1268,8 +1268,11 @@ run_audit_rules <<'EOF'
 @AUDIT	F_NZ	1	A25 audit sweeps flat anchor batches	扁平批次锚点缺件
 EOF
 masters_n=0
-for mf in P00-project-charter P01-requirements-master P02-architecture-master P03-interface-registry P04-data-dictionary P05-task-plan P06-test-master P07-test-verdicts P08-deployment-master P09-risk-register P10-change-ledger P11-decision-log P12-product-context; do
+for mf in P02-architecture-master P10-change-ledger P11-decision-log; do
   [[ -s "$ROOT/resources/templates/project/$mf.md" ]] && masters_n=$((masters_n+1))
+done
+for mf in P00-project-charter P01-requirements-master P03-interface-registry P04-data-dictionary P05-task-plan P06-test-master P07-test-verdicts P08-deployment-master P09-risk-register P12-product-context; do
+  [[ -s "$ROOT/packs/enterprise-masters/$mf.md" ]] && masters_n=$((masters_n+1))
 done
 report "A25 thirteen master templates exist" 13 "$masters_n"
 report "A25 review-record template exists" 1 "$([[ -s "$ROOT/resources/templates/project/reviews/_template.review.md" ]] && echo 1 || echo 0)"
@@ -1290,7 +1293,7 @@ run_audit_rules <<'EOF'
 @STD	F_GE	1	A39 standards pins the usability UAT section	用户可用性验收
 EOF
 report "A39 03.6-ui-spec template exists" 1 "$([[ -s "$ROOT/resources/templates/entry/03.6-ui-spec.md" ]] && echo 1 || echo 0)"
-report "A39 P12 product-context template exists" 1 "$([[ -s "$ROOT/resources/templates/project/P12-product-context.md" ]] && echo 1 || echo 0)"
+report "A39 P12 product-context template exists" 1 "$([[ -s "$ROOT/packs/enterprise-masters/P12-product-context.md" ]] && echo 1 || echo 0)"
 report "A39 schema registers the UX clauses (R44-R50)" 1 "$(a17_at_least_1 "$(grep -c -E '^[|] R4[4-9] [|]|^[|] R50 [|]' "$ROOT/resources/CLAUSE_REGISTRY.md" || true)")"
 
 # ── PART A40: UX lane conditionality (v3.67.0 erratum CHG-091) ────────────────
@@ -1318,7 +1321,7 @@ run_audit_rules <<'EOF'
 EOF
 report "A25 scaffolder template exists" 1 "$([[ -s "$ROOT/resources/templates/new-change.sh" ]] && echo 1 || echo 0)"
 report "A25 scaffolder shipped by bootstrap guard" 1 "$(a17_at_least_1 "$(grep -c 'resources/templates/new-change.sh' "$ROOT/scripts/bootstrap.sh" || true)")"
-report "A25 entry templates exist (8 core + conditional 03.6 + shape 4, CHG-045)" 14 "$(ls "$ROOT/resources/templates/entry/"* 2>/dev/null | wc -l | tr -d ' ')"
+report "A25 entry templates exist (8 core + spec-delta + conditional 03.6 + shape 4, CHG-045/P1-2)" 15 "$(ls "$ROOT/resources/templates/entry/"* 2>/dev/null | wc -l | tr -d ' ')"
 a25_shape=0
 for sf in 01.5-rtvm-matrix.md 05-test-results.md 07-review-report.md 09-changelog.md; do
   [[ -s "$ROOT/resources/templates/entry/$sf" ]] && grep -q "$sf" "$ROOT/scripts/bootstrap.sh" && a25_shape=$(( a25_shape + 1 ))
@@ -1461,7 +1464,7 @@ report "A42 payload genericity — no single-project markers (user hard gate 202
 # A44 private-face drift tripwire (2026-10-16 user directive, CHG-097/REQ-1103):
 # 源仓本地安装副本必须与 shipped 模板一致（byte-identical 或 3 行单源 exec wrapper, ITEM-43）。
 a44_bad=""
-for a44_p in scripts/agent-gate:resources/templates/agent-gate.sh scripts/stamp-provenance.sh:resources/templates/stamp-provenance.sh scripts/session-gate.sh:resources/templates/session-gate.sh scripts/eval-cases:resources/templates/eval-cases.sh scripts/eval-rescore:resources/templates/eval-rescore.sh .githooks/pre-commit:resources/templates/pre-commit; do
+for a44_p in scripts/agent-gate:resources/templates/agent-gate.sh scripts/stamp-provenance.sh:resources/templates/stamp-provenance.sh scripts/session-gate.sh:resources/templates/session-gate.sh scripts/eval-cases:extras/eval-cases.sh scripts/eval-rescore:extras/eval-rescore.sh .githooks/pre-commit:resources/templates/pre-commit; do
   a44_l="$ROOT/${a44_p%%:*}"; a44_t="$ROOT/${a44_p##*:}"; a44_tr="${a44_p##*:}"
   [[ -f "$a44_t" ]] || { a44_bad="$a44_bad${a44_p}(template-missing) "; continue; }
   [[ -f "$a44_l" ]] || continue
@@ -1495,16 +1498,16 @@ run_audit_rules <<'EOF'
 @STAGED	E_GE	1	A45 cap-disposition predicate requires a filled line, not a bare word (CHG-098)	\[\^\[:space:\]<\]|[^[:space:]<]
 @COLD	E_GE	1	A45 disposition tally skips template placeholder rows (CHG-098)	\^<\.\*>\$|\^<.*>\$
 @ROOT/resources/templates/entry/07-review-report.md	E_GE	1	A45 07 template marks its example row as a placeholder (CHG-098)	^[|] <编号> [|]
-@ROOT/resources/templates/eval-cases.sh	F_GE	1	A46 eval-cases script ships (CHG-099)	eval-cases — 评测资产派生视图
-@ROOT/resources/templates/eval-cases.sh	F_GE	1	A46 eval-cases declares the --verify contract (CHG-099)	--verify
-@ROOT/resources/templates/eval-cases.sh	F_GE	1	A46 eval-cases derives the capture layer (CHG-099)	应捕获层
-@ROOT/resources/templates/eval-cases.sh	F_GE	1	A46 eval-cases documents the runtime-only discipline (CHG-099)	禁止入库、禁止手编
-@ROOT/resources/templates/eval-rescore.sh	F_GE	1	A46 eval-rescore script ships (CHG-099)	eval-rescore — 评测集重打分
-@ROOT/resources/templates/eval-rescore.sh	F_GE	1	A46 eval-rescore binds the governance-face hash (CHG-099)	config_sha
-@ROOT/resources/templates/eval-rescore.sh	F_GE	1	A46 eval-rescore keeps the null-score contract (CHG-099)	score = null
-@ROOT/resources/templates/eval-rescore.sh	F_GE	1	A46 eval-rescore scopes out approval binding (CHG-099)	不含人工审批/放行结论绑定提交
-@ROOT/resources/templates/github-reviewer-rescore.yml	F_GE	1	A46 rescore workflow ships with a schedule (CHG-099)	schedule
-@ROOT/resources/templates/github-reviewer-rescore.yml	F_GE	1	A46 rescore workflow calls the local script (CHG-099)	scripts/eval-rescore
+@ROOT/extras/eval-cases.sh	F_GE	1	A46 eval-cases script ships (CHG-099)	eval-cases — 评测资产派生视图
+@ROOT/extras/eval-cases.sh	F_GE	1	A46 eval-cases declares the --verify contract (CHG-099)	--verify
+@ROOT/extras/eval-cases.sh	F_GE	1	A46 eval-cases derives the capture layer (CHG-099)	应捕获层
+@ROOT/extras/eval-cases.sh	F_GE	1	A46 eval-cases documents the runtime-only discipline (CHG-099)	禁止入库、禁止手编
+@ROOT/extras/eval-rescore.sh	F_GE	1	A46 eval-rescore script ships (CHG-099)	eval-rescore — 评测集重打分
+@ROOT/extras/eval-rescore.sh	F_GE	1	A46 eval-rescore binds the governance-face hash (CHG-099)	config_sha
+@ROOT/extras/eval-rescore.sh	F_GE	1	A46 eval-rescore keeps the null-score contract (CHG-099)	score = null
+@ROOT/extras/eval-rescore.sh	F_GE	1	A46 eval-rescore scopes out approval binding (CHG-099)	不含人工审批/放行结论绑定提交
+@ROOT/extras/github-reviewer-rescore.yml	F_GE	1	A46 rescore workflow ships with a schedule (CHG-099)	schedule
+@ROOT/extras/github-reviewer-rescore.yml	F_GE	1	A46 rescore workflow calls the local script (CHG-099)	scripts/eval-rescore
 @STAGED	F_GE	1	A46 gate carries the provenance gate (E117, CHG-099)	GATE-E117
 @STAGED	F_GE	1	A46 gate soft-passes legacy 07 shapes (CHG-099)	发现处置表缺「来源」列
 @STAGED	F_GE	1	A46 gate counts finding provenance (CHG-099)	finding_source_counts
@@ -1580,11 +1583,11 @@ at_least "A47 skip-verify behaviour is pinned (CHG-100)" 1 "$ROOT/tests/suites/s
 # A48 治理面口径 + 下发面缺口（v3.78.0，CHG-102/REQ-1129~1141）：本版全部是"声称的覆盖面
 # ≠ 实际覆盖面"类静默失效，故每面都**反例与正例成对**——只写"改完形态在位"挡不住回退到
 # 改前形态（源仓采样 / 死链路径 / 无限定指针 / 改了必检项名）。反例串一律钉改前形态。
-at_least "A48 eval-rescore samples the installed docs face (CHG-102)" 4 "$ROOT/resources/templates/eval-rescore.sh" 'face_add "\$docs_dir/'
-at_least "A48 eval-rescore resolves the docs root (CHG-102)" 1 "$ROOT/resources/templates/eval-rescore.sh" 'AGENT_GUARD_DOCS_DIR'
-report "A48 eval-rescore never samples the source tree as its primary face (CHG-102)" 0 "$(grep_count "$ROOT/resources/templates/eval-rescore.sh" '^face_add resources/')"
-report "A48 eval-rescore source/template byte-identical (CHG-102)" 0 "$([[ ! -f "$ROOT/scripts/eval-rescore" ]] && echo 0 || { cmp -s "$ROOT/scripts/eval-rescore" "$ROOT/resources/templates/eval-rescore.sh" && echo 0 || { grep -qF '# single-source wrapper -> resources/templates/eval-rescore.sh' "$ROOT/scripts/eval-rescore" && grep -qF 'exec bash' "$ROOT/scripts/eval-rescore" && echo 0 || echo 1; }; })"
-A48_WF="$ROOT/resources/templates/github-reviewer-rescore.yml"
+at_least "A48 eval-rescore samples the installed docs face (CHG-102)" 4 "$ROOT/extras/eval-rescore.sh" 'face_add "\$docs_dir/'
+at_least "A48 eval-rescore resolves the docs root (CHG-102)" 1 "$ROOT/extras/eval-rescore.sh" 'AGENT_GUARD_DOCS_DIR'
+report "A48 eval-rescore never samples the source tree as its primary face (CHG-102)" 0 "$(grep_count "$ROOT/extras/eval-rescore.sh" '^face_add resources/')"
+report "A48 eval-rescore source/template byte-identical (CHG-102)" 0 "$([[ ! -f "$ROOT/scripts/eval-rescore" ]] && echo 0 || { cmp -s "$ROOT/scripts/eval-rescore" "$ROOT/extras/eval-rescore.sh" && echo 0 || { grep -qF '# single-source wrapper -> extras/eval-rescore.sh' "$ROOT/scripts/eval-rescore" && grep -qF 'exec bash' "$ROOT/scripts/eval-rescore" && echo 0 || echo 1; }; })"
+A48_WF="$ROOT/extras/github-reviewer-rescore.yml"
 # paths 块按缩进取段（注释行说明改前形态，不计入）：块内零源仓路径 + 9 条安装落点
 a48_paths=$(awk '/^[[:space:]]+paths:/{f=1;next} f && /^[[:space:]]*[[:alnum:]_]/ && !/^[[:space:]]*#/{exit} f{print}' "$A48_WF")
 report "A48 rescore workflow push paths carry no source-repo path (CHG-102)" 0 "$(printf '%s\n' "$a48_paths" | grep -v '^[[:space:]]*#' | grep -c 'resources/')"
@@ -1828,7 +1831,7 @@ report "A56 the generator delegates receipt trust to the single implementation (
 # in one gate and governance in another (fresh-clone-check.sh was absent twice).
 # CHG-159 REQ-1472: + lib-gate-staged.sh, test-harness.sh and suite-01..08 (the CHG-157/158 splits
 # were added to agent-gate.sh only; session-gate/audit-docs copies had silently drifted).
-a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-gate-staged.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
+a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-gate-staged.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
 a59_missing=0; a59_seen=0; a59_mutants=0
 for a59_f in "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/session-gate.sh" "$ROOT/resources/templates/audit-docs-consistency.sh"; do
   [[ -f "$a59_f" ]] || continue
@@ -2177,7 +2180,7 @@ if grep -qF '[[ "$sec" == "paths"' "$ROOT/resources/templates/lib-gov-paths.sh" 
     resources/templates/new-change.sh resources/templates/check-standards-compliance.sh \
     resources/templates/stamp-provenance.sh resources/templates/audit-docs-consistency.sh \
     resources/templates/uninstall-standards.sh resources/templates/session-gate.sh \
-    resources/templates/eval-rescore.sh; do
+    extras/eval-rescore.sh; do
     grep -qE 'gov_path_yml|gov_load_paths' "$ROOT/$a58m_f" 2>/dev/null && a58m_n=$(( a58m_n + 1 ))
   done
 fi
@@ -2415,7 +2418,7 @@ at_least_f "A74 lib-gate-cold emit_metrics supports --summary aggregation (CHG-1
 at_least_f "A74 bootstrap supports --dry-run preview (CHG-155)" 1 "$ROOT/scripts/bootstrap.sh" '--dry-run)'
 report "A74 SHA256SUMS checksums --check passes and install supports --verify-sha256 (CHG-155)" 2 "$(( $(bash "$ROOT/scripts/release.sh" checksums --check >/dev/null 2>&1 && echo 1 || echo 0) + $(grep -cF -- '--verify-sha256)' "$ROOT/scripts/install.sh" >/dev/null && echo 1 || echo 0) ))"
 report "A74 scripts/friction-report.sh is executable and parses cleanly (CHG-155)" 0 "$([[ -x "$ROOT/scripts/friction-report.sh" ]] && /bin/bash -n "$ROOT/scripts/friction-report.sh" >/dev/null 2>&1; echo $?)"
-report "A74 scripts/mcp-governance-server.sh passes --self-test (CHG-155)" 0 "$([[ -x "$ROOT/scripts/mcp-governance-server.sh" ]] && bash "$ROOT/scripts/mcp-governance-server.sh" --self-test >/dev/null 2>&1; echo $?)"
+report "A74 extras/mcp-governance-server.sh passes --self-test (CHG-155)" 0 "$([[ -x "$ROOT/extras/mcp-governance-server.sh" ]] && bash "$ROOT/extras/mcp-governance-server.sh" --self-test >/dev/null 2>&1; echo $?)"
 
 # --- A75 (v4.11.0, CHG-156, REQ-1451~1454): 批 A 文档与细节一致性收口 ---
 _a75_docs_ok=1
@@ -2465,7 +2468,7 @@ report "A77 audit-standards-src defines single-pass awk run_audit_rules engine (
 # Tracked set (git ls-files), not the working-tree listing: untracked local wrappers (agent-gate, session-gate.sh, stamp-provenance.sh) never count, and a stray file cannot hide.
 _a78_root_set=$(git -C "$ROOT" ls-files scripts | awk -F/ '{print $2}' | LC_ALL=C sort -u | tr '\n' ' ')
 _a78_dev_set=$(git -C "$ROOT" ls-files scripts/dev | awk -F/ '{print $3}' | LC_ALL=C sort -u | tr '\n' ' ')
-report "A78 scripts/ root holds exactly the 12 expected entries (11 files plus dev/) (CHG-160)" "bootstrap.sh dev eval-cases eval-rescore evidence-round.sh friction-report.sh install.sh lib-suite-lock.sh lib-suite-tree-fingerprint.sh mcp-governance-server.sh release.sh shard-sum.sh " "$_a78_root_set"
+report "A78 scripts/ root holds exactly the 11 expected entries (10 files plus dev/) (CHG-160/P1-8)" "bootstrap.sh dev eval-cases eval-rescore evidence-round.sh friction-report.sh install.sh lib-suite-lock.sh lib-suite-tree-fingerprint.sh release.sh shard-sum.sh " "$_a78_root_set"
 report "A78 scripts/dev holds exactly the 15 source-only scripts (CHG-160/CHG-170)" "batch-metrics.sh ci-summary.sh complexity-budget.sh facts.sh lib-source-facts.sh mutation-check.sh pre-review-check.sh pre-round-check.sh replay-plan.sh selfcheck.sh setup-branch-protection.sh shard-plan.sh sync-local-wrappers.sh update-assertion-count.sh verify-all.sh " "$_a78_dev_set"
 _a78_src_ok=0
 # Any quoting of the source operand counts, and a source under scripts/dev/ (or any subdir) is never "in the root".
@@ -2530,6 +2533,9 @@ report "A83 SKILL.md size <= 4096 bytes (P1-3)" 1 "$([[ "$(wc -c < "$SKILL" | tr
 report "A83 bootstrap --manifest emits shipped paths (P1-3)" 1 "$([[ "$(bash "$ROOT/scripts/bootstrap.sh" --manifest 2>/dev/null | wc -l | tr -d ' ')" -gt 10 ]] && echo 1 || echo 0)"
 report "A83 lib-gov-paths.sh ships and is sourced by core entrypoints (P1-1)" 3 \
   "$(( $([[ -f "$ROOT/resources/templates/lib-gov-paths.sh" ]] && echo 1 || echo 0) + $(grep -qF 'lib-gov-paths.sh' "$GATE_TPL" && echo 1 || echo 0) + $(grep -qF 'lib-gov-paths.sh' "$ROOT/scripts/bootstrap.sh" && echo 1 || echo 0) ))"
+# --- A84 (P1-2 & P1-8): 3-core default + packs/enterprise-masters + extras/ isolation + spec-delta ---
+report "A84 default manifest keeps 3 core masters + spec-delta and isolates extras/ (P1-2/P1-8)" 1 \
+  "$(_m84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest 2>/dev/null); _p84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest --pack enterprise-masters 2>/dev/null); _e84=$(bash "$ROOT/scripts/bootstrap.sh" --manifest --extras 2>/dev/null); [[ -s "$ROOT/resources/templates/entry/spec-delta.md" ]] && ! printf '%s\n' "$_m84" | grep -q 'P00-project-charter' && ! printf '%s\n' "$_m84" | grep -q 'mcp-governance-server' && printf '%s\n' "$_p84" | grep -q 'templates/project/P00-project-charter.md' && printf '%s\n' "$_e84" | grep -q 'mcp-governance-server.sh' && echo 1 || echo 0)"
 }
 
 if [[ "${AGENT_GUARD_AUDIT_PARALLEL:-1}" == "1" ]] && audit_parallel; then :; else

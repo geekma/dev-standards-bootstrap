@@ -1030,7 +1030,11 @@ fi
 PROJECT_DIR="$ROOT/$DOCS_DIR/project"
 if [[ -d "$PROJECT_DIR" ]]; then
   gm_missing=0; gself=0; grev=0
-  for f in P00-project-charter.md P01-requirements-master.md P02-architecture-master.md P03-interface-registry.md P04-data-dictionary.md P05-task-plan.md P06-test-master.md P07-test-verdicts.md P08-deployment-master.md P09-risk-register.md P10-change-ledger.md P11-decision-log.md P12-product-context.md; do
+  _g9_masters="P02-architecture-master.md P10-change-ledger.md P11-decision-log.md"
+  if [[ -f "$PROJECT_DIR/P00-project-charter.md" ]] || { [[ -f "$ROOT/.agent-governance.yml" ]] && grep -qE '^[[:space:]]*governance_profile:[[:space:]]*enterprise-audit([[:space:]]|$)' "$ROOT/.agent-governance.yml" 2>/dev/null; }; then
+    _g9_masters="P00-project-charter.md P01-requirements-master.md P02-architecture-master.md P03-interface-registry.md P04-data-dictionary.md P05-task-plan.md P06-test-master.md P07-test-verdicts.md P08-deployment-master.md P09-risk-register.md P10-change-ledger.md P11-decision-log.md P12-product-context.md"
+  fi
+  for f in $_g9_masters; do
     pm="$PROJECT_DIR/$f"
     if [[ ! -s "$pm" ]]; then
       gm_missing=$((gm_missing+1)); echo "     G9 missing master: project/$f"
@@ -1042,7 +1046,7 @@ if [[ -d "$PROJECT_DIR" ]]; then
     rev="$PROJECT_DIR/reviews/$f.review.md"
     [[ -s "$rev" ]] || { grev=$((grev+1)); echo "     G9 missing review record: reviews/$f.review.md"; }
   done
-  report "G9 project masters complete (thirteen files)" 0 "$gm_missing"
+  report "G9 project masters complete" 0 "$gm_missing"
   report "G9 project masters self-attesting (id + 独立完整声明)" 0 "$gself"
   report "G9 project masters review records paired" 0 "$grev"
   # 最新变更 09 含回填清单节（仅在仓库已有变更目录时核；按 mtime 取最新）。
@@ -1199,7 +1203,7 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   g16_files=$(git -C "$ROOT" status --porcelain -uall 2>/dev/null | cut -c4- \
     | sed -E 's/.* -> //; s/^"//; s/"$//' \
     | grep -vE "^(${g16_docs_re}/|\.github/|\.agent-governance/|README|AGENTS\.md|CLAUDE\.md|GEMINI\.md)" \
-    | grep -vE "^(${g16_githooks_re}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${g16_scripts_re}/agent-gate$|${g16_scripts_re}/lib-json\.sh$|${g16_scripts_re}/lib-gov-paths\.sh$|${g16_scripts_re}/lib-gate-staged\.sh$|${g16_scripts_re}/lib-gate-cold\.sh$|${g16_scripts_re}/session-gate\.sh$|${g16_scripts_re}/install-hook-adapter$|${g16_scripts_re}/install-ci-adapter$|${g16_scripts_re}/check-standards-compliance\.sh$|${g16_scripts_re}/stamp-provenance\.sh$|${g16_scripts_re}/generate-reading-pack\.sh$|${g16_scripts_re}/behavior-extract\.sh$|${g16_scripts_re}/ui-probe\.sh$|${g16_scripts_re}/lib-suite-tree-fingerprint\.sh$|${g16_scripts_re}/lib-suite-lock\.sh$|${g16_scripts_re}/shard-sum\.sh$|${g16_scripts_re}/evidence-round\.sh$|${g16_tests_re}/run-tests\.sh$|${g16_tests_re}/governance-smoke\.sh$|${g16_tests_re}/audit-docs-consistency\.sh$|${g16_tests_re}/fresh-clone-check\.sh$|${g16_tests_re}/lib/test-harness\.sh$|${g16_tests_re}/suites/suite-01-core\.sh$|${g16_tests_re}/suites/suite-02-install\.sh$|${g16_tests_re}/suites/suite-03-session\.sh$|${g16_tests_re}/suites/suite-04-gates\.sh$|${g16_tests_re}/suites/suite-05-adapter\.sh$|${g16_tests_re}/suites/suite-06-runner\.sh$|${g16_tests_re}/suites/suite-07-adapt\.sh$|${g16_tests_re}/suites/suite-08-infra\.sh$)" \
+    | grep -vE "^(${g16_githooks_re}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${g16_scripts_re}/agent-gate$|${g16_scripts_re}/lib-json\.sh$|${g16_scripts_re}/lib-gov-paths\.sh$|${g16_scripts_re}/lib-gate-staged\.sh$|${g16_scripts_re}/lib-gate-cold\.sh$|${g16_scripts_re}/session-gate\.sh$|${g16_scripts_re}/install-hook-adapter$|${g16_scripts_re}/install-ci-adapter$|${g16_scripts_re}/check-standards-compliance\.sh$|${g16_scripts_re}/stamp-provenance\.sh$|${g16_scripts_re}/generate-reading-pack\.sh$|${g16_scripts_re}/behavior-extract\.sh$|${g16_scripts_re}/ui-probe\.sh$|${g16_scripts_re}/mcp-governance-server\.sh$|${g16_scripts_re}/lib-suite-tree-fingerprint\.sh$|${g16_scripts_re}/lib-suite-lock\.sh$|${g16_scripts_re}/shard-sum\.sh$|${g16_scripts_re}/evidence-round\.sh$|${g16_tests_re}/run-tests\.sh$|${g16_tests_re}/governance-smoke\.sh$|${g16_tests_re}/audit-docs-consistency\.sh$|${g16_tests_re}/fresh-clone-check\.sh$|${g16_tests_re}/lib/test-harness\.sh$|${g16_tests_re}/suites/suite-01-core\.sh$|${g16_tests_re}/suites/suite-02-install\.sh$|${g16_tests_re}/suites/suite-03-session\.sh$|${g16_tests_re}/suites/suite-04-gates\.sh$|${g16_tests_re}/suites/suite-05-adapter\.sh$|${g16_tests_re}/suites/suite-06-runner\.sh$|${g16_tests_re}/suites/suite-07-adapt\.sh$|${g16_tests_re}/suites/suite-08-infra\.sh$)" \
     | grep -E "\.(${g16_ext_re})$" || true)
   g16_af="$(git -C "$ROOT" rev-parse --git-path agent-governance/active-change 2>/dev/null || true)"
   # linked worktree 下 --git-path 返回绝对路径；普通仓为相对路径——两种形态都解析

@@ -318,6 +318,8 @@ if [[ -n "$as_skill" ]]; then
       mkdir -p "$dest" || return 2
       cp -R "$skill_dir/SKILL.md" "$skill_dir/resources" "$skill_dir/scripts" "$dest/" || return 2
       [[ -d "$skill_dir/tests" ]] && { cp -R "$skill_dir/tests" "$dest/" || return 2; }
+      [[ -d "$skill_dir/packs" ]] && { cp -R "$skill_dir/packs" "$dest/" || return 2; }
+      [[ -d "$skill_dir/extras" ]] && { cp -R "$skill_dir/extras" "$dest/" || return 2; }
       [[ -d "$skill_dir/archive" ]] && { cp -R "$skill_dir/archive" "$dest/" || return 2; }
       [[ -d "$skill_dir/.claude-plugin" ]] && { cp -R "$skill_dir/.claude-plugin" "$dest/" || return 2; }
       [[ -f "$skill_dir/SHA256SUMS" ]] && { cp "$skill_dir/SHA256SUMS" "$dest/" || return 2; }
