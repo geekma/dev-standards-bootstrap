@@ -34,6 +34,7 @@
 - 高风险变更（§0 门禁 5）须人类 Release Owner 明确授权；高成本/`deep` 模型评审须用户确认（`agent-gate review-plan`）。
 - 评审须先在目标仓根探测当前运行客户端能力（`install-hook-adapter --detect`；动态接线见 `--print-contract`），并装载项目背景与专业能力（`resources/methodologies/review-intelligence.md`）。
 - 写入文件后必须用 shell 命令（`grep -c` / `wc -l` / `git diff --stat`）验证落盘，禁信编辑工具返回或 Read 缓存；上下文压缩后以磁盘产物与 git 状态为唯一权威。
+- **阶段与任务完成态须由独立评审/验收 Agent 标记**：作者/实现/编排角色在产线任务列表、阶段文档与 Bug 清单中**最多只能更新为 `待评审 / 待验收`**，严禁自标 `已完成 / done / 已闭环`。从需求（业务专家）、架构/设计（架构专家）、UI 规格（UX 专家）、测试计划（测试专家）到 UAT 与最终整体验收（最终验收评审 Agent）及 Bug 修复验收（独立缺陷/QA 验收 Agent），均须由对应独立评审角色核验后标记完成并署名（见 `resources/methodologies/review-intelligence.md` §0/§9）。
 
 ## Agent 执行资源纪律（十五条，细则见 DS §2.9.6 / STAGE_PLAYBOOK）
 

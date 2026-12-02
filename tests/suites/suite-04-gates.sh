@@ -475,5 +475,52 @@ report "T48 TC-1073 old same-day-many trigger gone from DS" 0 "$(grep -c '同一
 report "T48 TC-1073 old same-day-many trigger gone from AGENTS" 0 "$(grep -c '同一天多个 L0/L1 默认共落' "$ROOT/resources/AGENTS.md")"
 report "T48 TC-1073 README version strings bumped" 8 "$(grep -c 'v3.67.0' "$ROOT/README.md" "$ROOT/README.zh-CN.md" | awk -F: '{s+=$NF}END{print s}')"
 
+# CHG-170 P0-5 / P0-6: fix --dry-run/--json/--only, gate_hint(), and profile presets
+new_repo
+seed_artifacts CHG-1701 L2 author/a-1
+printf '# 06.5\n<!-- provenance\nchange: CHG-1701\n-->\n' > docs/changes/CHG-1701/06.5-deployment-config.md
+printf '# 03.5\n- **变更上下文**：x\n' > docs/changes/CHG-1701/03.5-tasks.md
+printf '# 09\n' > docs/changes/CHG-1701/09-changelog.md
+out=$(scripts/agent-gate fix CHG-1701 --dry-run --json 2>&1); rc=$?
+report "T48 CHG-170 fix --dry-run --json exits 0" 0 "$rc"
+check_output "T48 CHG-170 fix --dry-run reports dry_run:true and applied:0" '"dry_run":true,"applied":0' "$out"
+check_output "T48 CHG-170 fix --dry-run plans deploy_miss and dispatch_labels" 'deploy_miss.*dispatch_labels' "$out"
+report "T48 CHG-170 fix --dry-run leaves 06.5 untouched" 0 "$(grep -c '未命中' docs/changes/CHG-1701/06.5-deployment-config.md || true)"
+out=$(scripts/agent-gate fix CHG-1701 --json 2>&1); rc=$?
+report "T48 CHG-170 fix applies updates cleanly" 0 "$rc"
+report "T48 CHG-170 fix populates 06.5 and 03.5" 2 "$(( $(grep -c '未命中' docs/changes/CHG-1701/06.5-deployment-config.md || true) + $(grep -c '^- 项目背景：' docs/changes/CHG-1701/03.5-tasks.md || true) ))"
+out=$(scripts/agent-gate fix CHG-1701 --only deploy_miss --json 2>&1)
+check_output "T48 CHG-170 fix --only deploy_miss is idempotent" '"applied":0' "$out"
+out=$(scripts/agent-gate fix CHG-1701 --only invalid_rule 2>&1); rc=$?
+report "T48 CHG-170 fix --only invalid exits 2" 2 "$rc"
+printf 'CFG-001: real production port = 8443\n' > docs/changes/CHG-1701/06.5-deployment-config.md
+out=$(scripts/agent-gate fix CHG-1701 --only deploy_miss --json 2>&1)
+report "T48 CHG-170 fix skips non-empty 06.5" 0 "$(grep -c '未命中' docs/changes/CHG-1701/06.5-deployment-config.md || true)"
+
+hint_e17=$(bash -c '. scripts/lib-gate-staged.sh; gate_hint GATE-E17')
+check_output "T48 CHG-170 gate_hint E17 suggests agent-gate fix" 'agent-gate fix' "$hint_e17"
+hint_e150=$(bash -c '. scripts/lib-gate-staged.sh; gate_hint GATE-E150')
+check_output "T48 CHG-170 gate_hint E150 carries expected" 'expected:' "$hint_e150"
+check_output "T48 CHG-170 gate_hint E150 carries fix" 'fix:' "$hint_e150"
+
+printf 'governance_profile: solo-fast\nprofile:\n  schema_version: 1\n  language: python\n' > .agent-governance.yml
+out=$(scripts/agent-gate status --json 2>&1)
+check_output "T48 CHG-170 solo-fast resolves advisory mode" '"enforcement_mode":"advisory","profile":"solo-fast"' "$out"
+mkdir -p src
+_t48_sec="AKIAIOSFODNN7""EXAMPLEKEY"
+printf 'AWS_SECRET_KEY = "%s"\n' "$_t48_sec" > src/leak.py
+git add src/leak.py
+rc=0
+out=$(scripts/agent-gate --stage pre-commit 2>&1) || rc=$?
+report "T48 CHG-170 GATE-E164 still blocks under solo-fast" 2 "$rc"
+git reset -q HEAD src/leak.py && rm -f src/leak.py
+printf 'governance_profile: solo-fast\nenforcement:\n  mode: strict\n' > .agent-governance.yml
+out=$(scripts/agent-gate status --json 2>&1)
+check_output "T48 CHG-170 explicit enforcement.mode overrides profile" '"enforcement_mode":"strict","profile":"solo-fast"' "$out"
+printf 'governance_profile: bogus_mode\n' > .agent-governance.yml
+out=$(scripts/agent-gate status 2>&1)
+check_output "T48 CHG-170 invalid profile warns" 'WARN invalid profile' "$out"
+check_output "T48 CHG-170 invalid profile falls back to strict" 'enforcement_mode=strict' "$out"
+
 }
 

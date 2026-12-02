@@ -2,6 +2,14 @@
 # NOTE: this is a team-reviewable SUMMARY. The authoritative artifact set is what
 # scripts/agent-gate begin enforces (7 non-empty files below); keep both in sync.
 
+# ── 场景化预设 Profile（v4.18.2，CHG-170）─────────────────────────────────────
+# 可选顶层键 governance_profile: solo-fast | startup | enterprise-audit（亦支持 enforcement.profile）
+#   - solo-fast        -> 默认 enforcement.mode = advisory（非安全门仅告警并记入摩擦日志）
+#   - startup          -> 默认 enforcement.mode = ratchet（存量变更 advisory，新变更 strict）
+#   - enterprise-audit -> 默认 enforcement.mode = strict（与未配置时逐字节一致）
+# 优先级：AGENT_GUARD_ENFORCEMENT_MODE > enforcement.mode > governance_profile > strict
+# governance_profile: enterprise-audit
+
 # ── 路径配置（v3.15.0）────────────────────────────────────────────────────────
 # 只配置**目录根**。每个键的默认值 = 历史写死值，因此**不写这一段与写默认值
 # 完全等价**——未配置的仓库行为与升级前逐字节一致（零回归）。
