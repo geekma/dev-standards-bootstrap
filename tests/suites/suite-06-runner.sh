@@ -391,7 +391,7 @@ section_T53() {
 # 捕捉中途锚点腐烂）；complete_valid_change_exists 的结构探测经 AGENT_GUARD_DIM_PROBE=1 豁免
 # 本门（探测只回答"件齐与否"，不回答"锚点新鲜否"——否则 E100 会被 E66 兜底掩盖）。
 # 注意 T52 已被 CHG-090 UX 条件门占用，本节顺延为 T53。
-EXTRACT_SRC="$ROOT/resources/templates/behavior-extract.sh"
+EXTRACT_SRC="$ROOT/extras/behavior-extract.sh"
 [[ -f "$EXTRACT_SRC" ]] || EXTRACT_SRC="$ROOT/scripts/behavior-extract.sh"
 new_repo
 seed_artifacts CHG-1020 L1 claude/s-1
@@ -2424,14 +2424,14 @@ cat > .agent-state/eval-cases.tsv <<'EOF'
 case_id	source	bug_id	captured_layer	landing	regression_ref
 EC-1	manual	BUG-1	review	TC-1	TC-1
 EOF
-out=$(bash "$ROOT/resources/templates/eval-rescore.sh" --cases .agent-state/eval-cases.tsv --face "$REPO" --dry-run 2>&1)
+out=$(bash "$ROOT/extras/eval-rescore.sh" --cases .agent-state/eval-cases.tsv --face "$REPO" --dry-run 2>&1)
 check_output "T53 TC-1674a G-8 eval-rescore marks <10 cases insufficient" '"sample_status":"insufficient"' "$out"
 mkdir -p .agent-state/recall-rev docs/bugs/BUG-R1 docs/bugs/BUG-R2
 printf '# BUG-R1\n- anchor: FN-ALPHA\n' > docs/bugs/BUG-R1/01-diagnosis.md
 printf '# BUG-R2\n- anchor: FN-BETA\n' > docs/bugs/BUG-R2/01-diagnosis.md
 printf '# rev1\n- caught FN-ALPHA\n' > .agent-state/recall-rev/r1.md
 printf '# rev2\n- also FN-ALPHA\n' > .agent-state/recall-rev/r2.md
-out=$(bash "$ROOT/resources/templates/eval-rescore.sh" --cases .agent-state/eval-cases.tsv --recall-eval .agent-state/recall-rev --min-cases 10 2>&1)
+out=$(bash "$ROOT/extras/eval-rescore.sh" --cases .agent-state/eval-cases.tsv --recall-eval .agent-state/recall-rev --min-cases 10 2>&1)
 check_output "T53 TC-1674a G-8 recall-eval flags insufficient status when cases<10" '"status":"insufficient"' "$out"
 check_output "T53 TC-1674a G-8 recall-eval deduplicates BUG-R1 and counts miss BUG-R2" '"recalled":1,"missed":1' "$out"
 out=$(scripts/agent-gate metrics --summary --json 2>&1)
@@ -2698,7 +2698,7 @@ rm -rf "$_r69_a" "$_win_sk"
 # TC-1691a: uninstall-standards completeness (Tier1/Tier2/Tier3) + bootstrap custom paths transform_src + usage manifest
 _r69_b=$(mktemp -d "${TMPDIR:-/tmp}/chg169-b.XXXXXX")
 ( cd "$_r69_b" && git init -q && git config user.email t@t && git config user.name t && echo x>x && git add x && git commit -qm i )
-bash "$ROOT/scripts/bootstrap.sh" --all --docs-dir docs_c --scripts-dir tools_c --tests-dir qa_c "$_r69_b" >/dev/null 2>&1
+bash "$ROOT/scripts/bootstrap.sh" --all --extras --docs-dir docs_c --scripts-dir tools_c --tests-dir qa_c "$_r69_b" >/dev/null 2>&1
 report "T53 TC-1691a bootstrap --all custom dirs lands ui-probe & fresh-clone-check" 0 "$([[ -f "$_r69_b/tools_c/ui-probe.sh" && -f "$_r69_b/qa_c/fresh-clone-check.sh" ]] && echo 0 || echo 1)"
 check_output "T53 TC-1691a custom --scripts-dir rewrites eval-cases in github-reviewer-rescore.yml" 'tools_c/eval-cases' "$(cat "$_r69_b/.github/workflows/github-reviewer-rescore.yml" 2>/dev/null || true)"
 check_output "T53 TC-1691a custom --tests-dir rewrites fresh-clone-check in pre-push" 'qa_c/fresh-clone-check\.sh' "$(cat "$_r69_b/.githooks/pre-push" 2>/dev/null || true)"
@@ -2751,7 +2751,7 @@ section_T54() {
 # 逗号列表批量接线 → 登记簿豁免传递（00.5）。词表唯一权威 = resources/templates/
 # behavior-extract.sh 头注释（audit A43 单源执法），本节只持行为断言，禁止复制词表。
 # CHG-044 01-spec REQ 尚为占位，REQ 映射待其填实后补记。
-EXTRACT_SRC="$ROOT/resources/templates/behavior-extract.sh"
+EXTRACT_SRC="$ROOT/extras/behavior-extract.sh"
 [[ -f "$EXTRACT_SRC" ]] || EXTRACT_SRC="$ROOT/scripts/behavior-extract.sh"
 new_repo
 seed_artifacts CHG-1060 L0 claude/s-1
@@ -3436,9 +3436,9 @@ section_T60() {
 # TC-1326/1327→REQ-1110；TC-1329/1330/1331/1332→REQ-1111；TC-1334→全量回归；TC-1335→安全面。
 # 夹具纪律：new_repo 自带 scripts/agent-gate；本节自拷 eval-cases/eval-rescore，治理面一律用
 # `--face` 指向自建 fixture 目录（不读本仓真实治理面，避免自指漂移与跨平台哈希耦合）。
-CASES_SRC="$ROOT/resources/templates/eval-cases.sh"
+CASES_SRC="$ROOT/extras/eval-cases.sh"
 [[ -f "$CASES_SRC" ]] || CASES_SRC="$ROOT/scripts/eval-cases"
-SCORE_SRC="$ROOT/resources/templates/eval-rescore.sh"
+SCORE_SRC="$ROOT/extras/eval-rescore.sh"
 [[ -f "$SCORE_SRC" ]] || SCORE_SRC="$ROOT/scripts/eval-rescore"
 new_repo
 cp "$CASES_SRC" scripts/eval-cases
@@ -3643,11 +3643,11 @@ check_output "T60 TC-1332 legacy shape reports null provenance, not zero" '"find
 # TC-1333（REQ-1109）：工作流模板形状（schedule + 调用本地脚本）
 # v3.75.0 收尾整改（独立评审 F-14）：原断言只数 `schedule:` 关键词（注释里也有），改钉
 # **锚定行**（`^\s+schedule:` + `^\s+cron:` 同现），注释掉/空格错位即红。
-t60_wf="$ROOT/resources/templates/github-reviewer-rescore.yml"
+t60_wf="$ROOT/extras/github-reviewer-rescore.yml"
 t60_sched=$(grep -cE '^[[:space:]]+schedule:' "$t60_wf" || true)
 t60_cron=$(grep -cE '^[[:space:]]+(-[[:space:]]+)?cron:' "$t60_wf" || true)
 report "T60 TC-1333 rescore workflow declares an anchored schedule + cron" 1 "$([[ "$t60_sched" -ge 1 && "$t60_cron" -ge 1 ]] && echo 1 || echo 0)"
-report "T60 TC-1333 rescore workflow calls scripts/eval-rescore" 0 "$([[ "$(grep -c 'scripts/eval-rescore' "$ROOT/resources/templates/github-reviewer-rescore.yml")" -ge 1 ]] && echo 0 || echo 1)"
+report "T60 TC-1333 rescore workflow calls scripts/eval-rescore" 0 "$([[ "$(grep -c 'scripts/eval-rescore' "$ROOT/extras/github-reviewer-rescore.yml")" -ge 1 ]] && echo 0 || echo 1)"
 }
 
 section_T61() {

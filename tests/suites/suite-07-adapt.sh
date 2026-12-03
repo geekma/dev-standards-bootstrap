@@ -47,7 +47,7 @@ else
 fi
 
 # ---- ② 评测面取样口径（TC-1358~1360，含 1359b 引号化取值）--------------------
-t63_score="$ROOT/resources/templates/eval-rescore.sh"
+t63_score="$ROOT/extras/eval-rescore.sh"
 [[ -f "$t63_score" ]] || t63_score="$ROOT/scripts/eval-rescore"
 if [[ -f "$t63_score" ]]; then
   # 最小目标仓布局：装点治理文本 + 评测集（case 引用存在性由 eval-cases 派生，此处直接给）

@@ -76,6 +76,10 @@ resolve_loc() { # <basename-or-path> -> absolute file or empty
   for cand in "$ROOT" "$ROOT/resources" "$ROOT/docs"; do
     [[ -f "$cand/$p" && -s "$cand/$p" ]] && { printf '%s' "$cand/$p"; return 0; }
   done
+  if [[ "$p" == templates/project/* ]]; then
+    cand="$ROOT/packs/enterprise-masters/${p#templates/project/}"
+    [[ -f "$cand" && -s "$cand" ]] && { printf '%s' "$cand"; return 0; }
+  fi
   return 1
 }
 

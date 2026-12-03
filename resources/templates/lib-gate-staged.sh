@@ -2,7 +2,6 @@
 # lib-gate-staged.sh — warm-path subcommands & heavy validators lazy-loaded by agent-gate (v4.13.0, CHG-158)
 if [[ "${_LIB_GATE_STAGED_LOADED:-0}" != "1" ]]; then
 _LIB_GATE_STAGED_LOADED=1
-
 gate_hint() { # <GATE-Exxx> -> four-element hint block
   case "$1" in
     GATE-E01) printf 'expected: command runs inside a valid Git repository\nallowed: a directory with .git / git rev-parse --show-toplevel\nfix: cd to your git repository root (or run git init) and re-run\nref: standards §2.17.1' ;;
@@ -58,7 +57,6 @@ gate_hint() { # <GATE-Exxx> -> four-element hint block
     *) printf 'expected: the condition named on the line above holds\nallowed: see the clause in ref; the command is idempotent and safe to re-run\nfix: address the named condition, then run the same command again\nref: standards §2.17 / this change 09-changelog' ;;
   esac
 }
-
 gate_epoch() { # <iso8601Z> — GNU then BSD, 0 on failure (v3.63.0 GATE-E89 helper)
   date -u -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null || echo 0
 }
@@ -69,7 +67,6 @@ gate_mtime() { # <file> — GNU then BSD stat, 0 on failure (v3.67.0 erratum CHG
   # fallback never fires. GNU-first works on both: BSD stat has no -c.)
   stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
-
 # --- review convergence & finding disposition (v3.74.0, CHG-098) ------------
 # Review rounds are DERIVED from disk, never self-reported: the ledger keeps one
 # row per distinct content revision of a change's 07-review-report.md observed
@@ -81,7 +78,6 @@ review_round_limit() { # AGENT_GUARD_REVIEW_ROUND_LIMIT, invalid => 3
   [[ "$l" =~ ^[0-9]+$ ]] || l=3
   printf '%s' "$l"
 }
-
 review_round_hash() { # <file> — shasum (macOS) then sha256sum (Linux), cksum last
   if [[ ! -s "$1" ]]; then printf ''; return 0; fi
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}'
@@ -89,14 +85,12 @@ review_round_hash() { # <file> — shasum (macOS) then sha256sum (Linux), cksum 
   else cksum "$1" | awk '{print $1"-"$2}'
   fi
 }
-
 review_rounds_of() { # <change-id> — distinct recorded hashes (0 when absent)
   local id="$1"
   [[ -f ".agent-state/review-rounds.tsv" ]] || { printf '0'; return 0; }
   awk -F'\t' -v k="$id" '$1==k && $2!="" {c++} END{print c+0}' \
     .agent-state/review-rounds.tsv 2>/dev/null || printf '0'
 }
-
 track_review_round() { # <dir> <change-id> <report-file>
   local d="$1" id="$2" f="$3" hash rounds limit
   [[ -s "$f" ]] || return 0
@@ -125,7 +119,6 @@ track_review_round() { # <dir> <change-id> <report-file>
   fi
   return 0
 }
-
 assert_finding_disposition() { # <dir> <report-file>
   local d="$1" f="$2" bad rows dhead ddecl e115
   [[ -s "$f" ]] || return 0
@@ -182,7 +175,6 @@ assert_finding_disposition() { # <dir> <report-file>
   [[ -z "$bad" ]] || die "GATE-E114: $d/07-review-report.md has an undisposed finding — an empty / 待处置 disposition, or a 严重 or security-nature finding marked 「不处理」; fix it or dismiss it with a reason (standards §2.5 stage 8, v3.74.0 CHG-098)"
   return 0
 }
-
 finding_source_counts() { # <report-file> — prints "<introduced> <pre_existing> <none>" (none=1 when no 来源 column)
   local f=$1 has col
   has=$(awk -F'|' '
@@ -211,7 +203,6 @@ finding_source_counts() { # <report-file> — prints "<introduced> <pre_existing
       else if (src == "既有存量") b++
     } END { printf "%d %d 0", a + 0, b + 0 }' "$f" 2>/dev/null || printf '0 0 0'
 }
-
 assert_finding_source() { # <dir> <report-file> — v3.75.0 (CHG-099, REQ-1111, GATE-E117)
   local d=$1 f=$2 counts bad
   [[ -s "$f" ]] || return 0
@@ -251,7 +242,6 @@ record_delivery() { # <stage> — v3.63.0 (REQ-1033, DES-1822): delivery marker 
     || echo "agent-gate: note — could not write .agent-state/last-delivery.json (shift gate degrades fail-open)" >&2
   return 0
 }
-
 # --- v3.71.0 (CHG-046, REQ-1088) + v3.71.0 erratum (CHG-093, REQ-1093/1094): -
 # infra/config smoke gate (fail-closed). Trigger face: a changed path matching
 # SMOKE_INFRA_RE (overridable via the .agent-governance.yml flat key
@@ -350,7 +340,6 @@ check_smoke_gate() { # <files...> -> dies GATE-E111 on violation; empty input = 
   [[ -z "$e111" ]] \
     || smoke_abort "$e111"
 }
-
 ratchet_is_legacy() {
   local since="${AGENT_GUARD_RATCHET_SINCE:-}" cid d c_ts c_date="" uid
   if [[ -z "$since" && -f "$repo_root/.agent-governance.yml" ]]; then
@@ -376,7 +365,6 @@ ratchet_is_legacy() {
   [[ "$c_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
   [[ "$c_date" < "$since" ]]
 }
-
 change_dir() { # <change-id> -> directory
   # NOTE (bash 3.2): `local` expands every word BEFORE assigning any of them, so
   # a second assignment may not reference the first. Keep declarations split.
@@ -394,17 +382,14 @@ change_dir() { # <change-id> -> directory
   done
   printf '%s' "$d"
 }
-
 is_batch_dir() { # <dir> -> 0 if it is a BATCH-YYYYMMDD directory
   [[ "$(basename "$1")" =~ ^BATCH-[0-9]{8}$ ]]
 }
-
 # Section anchor pattern: `## <change-id>` (optionally followed by more words).
 # Requires a separator after the id so a heading like `## 00-intent.md` is not
 # mistaken for a change. Shared by change_dir() and anchors_in_file() so the
 # resolver and the scanners can never disagree about what an anchor is.
 anchor_re() { printf '^##[[:space:]]+%s([[:space:]]|$)' "$1"; }
-
 # v3.80.0 (CHG-107, REQ-1152, DES-1917): scaffold — batch-artifact skeleton
 # generator. One command emits the eight begin-stage artifacts with every gate
 # shape contract baked in (placement declaration, five-element 00.5, expected-
@@ -427,7 +412,6 @@ next_id() { # <prefix> -> <prefix>-<max+1>
     | grep -oE '[0-9]+' | sort -n | tail -1)
   printf '%s-%d' "$p" "$(( ${m:-0} + 1 ))"
 }
-
 scaffold_body() { # <doc> <id> <risk> <placement>
   local doc="$1" id="$2" risk="$3" placement="$4" cuid
   case "$id" in
@@ -448,9 +432,7 @@ scaffold_body() { # <doc> <id> <risk> <placement>
       printf '# %s Spec\n\n> 交付触发点：spec 阶段交付；下游输入：design（02/03）与 testplan（04）\n> 背景输入：待填（已读 P01 需求册 / P12 业务上下文，写结论与依据）\n\n## %s <标题：一句话>\n\n- **DES**：%s\n- **规则**：<!-- FILL -->\n- **理由**：<!-- FILL -->\n- **验收**：<!-- FILL: TC 绑定，编号顺延 -->\n' "$id" "$nxt_req" "$nxt_des" ;;
     02-code-impact-analysis.md)
       printf '# %s Code Impact Analysis\n\n> 交付触发点：design 阶段交付；下游输入：03（选型）与 04（测试计划）\n> 背景输入：待填（01-spec 的 REQ-xxx + P12 业务上下文）\n\n### 改动面\n\n| 文件 | 层 | 影响 |\n|---|---|---|\n| <!-- FILL --> | <!-- FILL: payload/源层 --> | <!-- FILL --> |\n\n### 业务影响\n\n<!-- FILL: 目标仓/源仓/治理链 -->\n\n### 历史相似检索\n\n- 检索词：<!-- FILL -->——命中：<!-- FILL -->\n\n### 风险
-
 <!-- FILL: 行为风险/回归风险/等级（L0~L3） -->
-
 ### 延伸发现\n\n- <!-- FILL: 无 或 发现 -->\n\n### 回滚策略\n\n- <!-- FILL: revert 面/触发条件/版本链回退 -->\n' "$id" ;;
     03-modification-plan.md)
       printf '# %s Modification Plan\n\n> 交付触发点：design 阶段交付；下游输入：03.5（任务拆解）与 04（测试计划）\n> 背景输入：待填（01-spec 的 REQ-xxx + 02 的业务影响/风险/回滚）\n\n### 改动清单\n\n| # | 文件 | 改动 | REQ |\n|---|---|---|---|\n| 1 | <!-- FILL --> | <!-- FILL --> | %s |\n\n### 设计决策\n\n- **%s <名>**：<!-- FILL -->；备选 <!-- FILL --> 被否——<!-- FILL: 为何 -->\n\n### 既有范式关系（v3.84.0，gate E122）\n\n- <!-- FILL: 复用的既有实现/范式 + 落点（文件:行）或差异化理由；纯新增无同族写：未命中（纯新增无同族实现） -->\n\n### 顺序\n\n1. <!-- FILL -->\n' "$id" "$nxt_req" "$nxt_des" ;;
@@ -464,7 +446,6 @@ scaffold_body() { # <doc> <id> <risk> <placement>
       printf '# %s Test Scripts\n\n> 交付触发点：testplan 阶段交付；下游输入：开发（TDD）与 05/07\n> 背景输入：待填（02 业务影响 + 03 的 DES-xxx + 01.5 的 DES/T 行）\n\n场景：%s <!-- FILL: 场景名 -->。\n\n| 编号 | TC | SC | 覆盖维度 | 命令 | 期望 | REQ | 来源 |\n|---|---|---|---|---|---|---|---|\n| T1 | %s | %s | <!-- FILL --> | <!-- FILL --> | <!-- FILL --> | %s | 本次引入 |\n\n## TC 落点清单（REQ-1091，v3.71.0）\n\n- %s → <!-- FILL: 文件/节 -->\n' "$id" "$nxt_sc" "$nxt_tc" "$nxt_sc" "$nxt_req" "$nxt_tc" ;;
   esac
 }
-
 scaffold_change() { # <id> <risk> — generate the eight begin-stage artifacts
   local id="$1" risk="$2" d doc body target anchor
   local nxt_req nxt_des nxt_tc nxt_sc
@@ -510,14 +491,11 @@ scaffold_change() { # <id> <risk> — generate the eight begin-stage artifacts
   printf 'agent-gate: scaffolded %s → %s (created %s, member-appended %s); fill every <!-- FILL --> then re-run begin\n' \
     "$id" "$d" "$created" "$appended" >&2
 }
-
-
 # §2.1.7 signature regex head, shared by GATE-E85 (07-review-report) and
 # GATE-E82 (专家评审记录): `platform / model / <trailing id>` with spaced
 # slashes. Second real use case extracted (CHG-071, CHG-068 single-source
 # precedent); the trailing id pattern and the die strings stay per-gate.
 sig_head='[A-Za-z0-9][A-Za-z0-9 ._()-]* / [A-Za-z0-9._-]+ / '
-
 # v3.69.0 (CHG-044): 证据行格式（唯一权威）——E103/E104 机校 grep 形态的唯一叙事源；
 # STAGE_PLAYBOOK 阶段 7 只留指针（A43 单源纪律：格式细节不入叙事层）。
 #   E104 逐 UJ 运行痕迹行（落 05「运行时证据」节，ui_change: true 时强制）：
@@ -530,13 +508,11 @@ sig_head='[A-Za-z0-9][A-Za-z0-9 ._()-]* / [A-Za-z0-9._-]+ / '
 #   E103 剧本回放行（落 05，01-spec demo_script: <N> 时强制）：
 #     REPLAY: 句N → <结果> → <证据片段>
 #     裁判=原始工件（批准者已把正确答案写进工件）。
-
 # The one place that parses anchors out of a file (see anchor_re for the shape).
 anchors_in_file() { # <file> -> ids, one per line
   [[ -f "$1" ]] || return 0
   sed -nE 's/^##[[:space:]]+([A-Za-z0-9][A-Za-z0-9_-]*)([[:space:]].*)?$/\1/p' "$1" 2>/dev/null | sort -u
 }
-
 # The AUTHORITATIVE roster of a batch: the change ids declared in its
 # 00-governance.json — never the `## <heading>` scan (v3.19.0: structural
 # headings like `## Observation` would phantom-change ids and reject valid
@@ -546,7 +522,6 @@ gov_ids() { # <governance-file> -> declared change ids, one per line
   grep -oE '"change_id"[[:space:]]*:[[:space:]]*"[A-Za-z0-9._-]+"' "$1" 2>/dev/null \
     | sed -E 's/.*"([A-Za-z0-9._-]+)"$/\1/' | sort -u || true
 }
-
 # Which change ids does a directory address? A dedicated <CHG>/ directory names
 # exactly one (its basename); a batch names every change its roster declares.
 # The diff and metrics scans walk DIRECTORIES rather than starting from an id,
@@ -1251,9 +1226,31 @@ _hol_no_comments() { # <file> -> stdout without HTML comments (single/multi-line
   awk '{ l=$0; while(1){ if(c){p=index(l,"-->"); if(!p){l="";break}; l=substr(l,p+3); c=0} p=index(l,"<!--"); if(!p) break; q=index(substr(l,p+4),"-->"); if(q) l=substr(l,1,p-1) substr(l,p+4+q+2); else {l=substr(l,1,p-1); c=1; break} } print l }' "$1" 2>/dev/null
 }
 
+is_l1_spec_delta() { # <dir> <id> -> 0 when L0/L1 lightweight spec-delta 3-artifact mode
+  local d="$1" id="$2" rec rk
+  [[ -s "$d/spec-delta.md" && ! -f "$d/01-spec.md" ]] || return 1
+  rec=$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)
+  rk=$(json_field "$rec" risk_level 2>/dev/null || true)
+  [[ "$rk" == "L0" || "$rk" == "L1" ]]
+}
+
+die_e03() { die "GATE-E03: $*"; }
+die_e04() { die "GATE-E04: $*"; }
+die_e05() { die "GATE-E05: $*"; }
+die_e06() { die "GATE-E06: $*"; }
+
+validate_l1_spec_delta() { # <spec-delta.md>
+  local f="$1"
+  [[ -s "$f" ]] || die_e03 "missing required artifact: $f"
+  ! grep -q '^<!-- TEMPLATE-MARKER' "$f" 2>/dev/null || die_e06 "$f still contains TEMPLATE-MARKER"
+  grep -q "目标" "$f" 2>/dev/null || die_e04 "$f missing 目标 section (L1 spec-delta)"
+  grep -q "验证" "$f" 2>/dev/null || die_e05 "$f missing 验证 section (L1 spec-delta)"
+}
+
 holistic_gate_check() { # <id> — Batch G (v4.17.0): arm the cold verifier only for >=4.17.0 changes or explicit G-blocks
   local id="$1" d rec risk sv _act=0 _explicit=0
   d=$(change_dir "$id")
+  is_l1_spec_delta "$d" "$id" && return 0
   rec=$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)
   risk=$(json_field "$rec" risk_level 2>/dev/null || echo L1)
   sv=$(json_field "$rec" standards_version_at_begin 2>/dev/null || true)
@@ -1603,25 +1600,24 @@ confirmation_gate_reason() { # <id> <dir>
 }
 
 required_docs_present() { # <id> [entry]
-  local id="$1" scope="${2:-full}" doc d  # FU-023: ids must start alphanumeric, then alnum/_/- only — no dots at all
+  local id="$1" scope="${2:-full}" doc d
   local docs=("${required_docs[@]}")
-  # v3.89.0 (CHG-117, DES-1960): "entry" = the narrowed begin face (three
-  # entry docs + entry content checks); default = the legacy full eight.
   [[ "$scope" == "entry" ]] && docs=(00-intent.md 00-governance.json 00.5-communication.md)
-  # (kills "-foo", "foo.", "a..b"; existing CHG-xxx / BUG-<ts> forms all pass).
   [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "GATE-E02: invalid change id '$id' (start with [A-Za-z0-9], then alnum/_/-; no dots)"
   d=$(change_dir "$id")
+  if is_l1_spec_delta "$d" "$id"; then
+    docs=(00-governance.json spec-delta.md)
+  fi
   for doc in "${docs[@]}"; do
     if [[ "$doc" == "00.5-communication.md" && "${AGENT_GUARD_ALLOW_UNCONFIRMED:-}" == "1" ]]; then
-      # explicit bypass (§2.17.2d) — v3.60.0: append to the friction ledger so
-      # bypass use is visible to metrics/review, not silent; 09 justification
-      # duty stays (standards §2.17.2d).
       friction_append "GATE-E83BYPASS" BYPASS "AGENT_GUARD_ALLOW_UNCONFIRMED=1"
       continue
     fi
-    [[ -s "$d/$doc" ]] || die "GATE-E03: missing required artifact: $d/$doc"
+    [[ -s "$d/$doc" ]] || die_e03 "missing required artifact: $d/$doc"
   done
-  if [[ "$scope" == "entry" ]]; then
+  if is_l1_spec_delta "$d" "$id"; then
+    validate_l1_spec_delta "$d/spec-delta.md"
+  elif [[ "$scope" == "entry" ]]; then
     validate_entry_content "$id"
   else
     validate_artifact_content "$id"
@@ -1636,9 +1632,9 @@ validate_entry_content() { # <id> — shared by the entry gate and the full gate
   local id="$1" d
   d=$(change_dir "$id")
   grep -q "预期结果" "$d/00-intent.md" \
-    || die "GATE-E04: $d/00-intent.md missing expected-outcome section (A-layer acceptance, standards §2.5)"
+    || die_e04 "$d/00-intent.md missing expected-outcome section (A-layer acceptance, standards §2.5)"
   grep -q "开放问题" "$d/00-intent.md" \
-    || die "GATE-E05: $d/00-intent.md missing open-questions section (A-layer acceptance, standards §2.5)"
+    || die_e05 "$d/00-intent.md missing open-questions section (A-layer acceptance, standards §2.5)"
   # v3.52.0 communication-first gate (standards §2.17.2d): 00.5 must exist and
   # carry a non-empty user-overall-confirmation record before any batch doc
   # body or source edit. Semantics live in confirmation_gate_reason (single
@@ -1657,7 +1653,7 @@ validate_artifact_content() {
   d=$(change_dir "$id")
   validate_entry_content "$id"
   grep -qE "REQ-[0-9]+" "$d/01-spec.md" \
-    || die "GATE-E06: $d/01-spec.md has no REQ- numbering (A-layer acceptance, standards §2.5)"
+    || die_e06 "$d/01-spec.md has no REQ- numbering (A-layer acceptance, standards §2.5)"
   grep -qE "DES-[0-9]+" "$d/03-modification-plan.md" \
     || die "GATE-E07: $d/03-modification-plan.md has no DES- numbering (A-layer acceptance, standards §2.5)"
   # v3.84.0 (CHG-111, REQ-1165, N4): every new write path must declare its
@@ -1948,14 +1944,9 @@ validate_governance_state() {
   if is_batch_dir "$d" && [[ "$risk" != L0 && "$risk" != L1 ]]; then
     die "GATE-E28: $d is a change batch but '$id' declares risk_level $risk — batches are L0/L1 only; move '$id' to $change_root/$id/ (standards §1.1)"
   fi
-  # v3.60.0 (REQ-1009, TC-1063/1064): directory-placement declaration
-  # (GATE-E86) — the BATCH-vs-independent decision must be recorded in
-  # 00-intent (batch members: inside the change's own anchor section) and must
-  # agree with the actual directory form and the declared risk (§1.1). Without
-  # the declaration the placement choice is unauditable: a compliant choice
-  # (e.g. an L2 sibling forcing an L1 change independent) is indistinguishable
-  # from a violated default, which read as "feature removed / rule ignored"
-  # (CHG-076 incident, 2026-09-26).
+  if is_l1_spec_delta "$d" "$id"; then
+    reason86=""
+  else
   local intent_f="$d/00-intent.md" scope_i decl86 others_i reason86="" scope_resolved=0
   if [[ ! -s "$intent_f" ]]; then
     reason86="missing $intent_f (placement declaration carrier)"
@@ -2016,6 +2007,7 @@ validate_governance_state() {
   fi
   fi
   [[ -z "$reason86" ]] || die "GATE-E86: $reason86 (standards §1.1, v3.60.0)"
+  fi
   implementation=$(json_field "$rec" implementation_owner)
   [[ -n "$implementation" ]] || die "GATE-E29: $file must declare implementation_owner"
   reject_placeholder_owner "$file" implementation_owner "$implementation"
@@ -2224,43 +2216,26 @@ validate_delivery() { # change-id
 }
 
 validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side effects)
-  local id="$1" d
-  d=$(change_dir "$id")
-  # REQ-962 (v3.44.0): L0 minimal-set carve-out — 04.5/05 may be satisfied by a
-  # §1.1 lightweight-channel single-line declaration. risk_level comes from the
-  # same governance record begin validated; a missing record stays on the hard
-  # path (fail-closed: the carve-out is the exception, never the default).
-  # Die codes stay LITERAL (T30 static Exx check): the stub rule is factored
-  # into stub_guard below, the missing-file dies stay inline.
-  local rec risk="" \
+  local id="$1" d rec risk="" l1sd=0 \
     dcl='^[[:space:]]*-[[:space:]]*\*\*.*\*\*(：|:)[[:space:]]*未命中，不适用（.+）'
+  d=$(change_dir "$id")
   rec=$(gov_record "$d/00-governance.json" "$id")
   [[ -n "$rec" ]] && risk=$(json_field "$rec" risk_level)
-  if [[ "$risk" == "L0" ]] && grep -qE "$dcl" "$d/04.5-coding-record.md" 2>/dev/null; then
-    : # L0 declaration satisfies the coding-record bar (standards §1.1, REQ-962)
+  is_l1_spec_delta "$d" "$id" && l1sd=1
+  if [[ "$l1sd" -eq 1 ]] || { [[ "$risk" == "L0" ]] && grep -qE "$dcl" "$d/04.5-coding-record.md" 2>/dev/null; }; then
+    :
   else
     [[ -s "$d/04.5-coding-record.md" ]] || die "GATE-E47: cannot finish: missing coding record $d/04.5-coding-record.md"
     stub_guard "$d/04.5-coding-record.md" "$risk" "$id"
   fi
   if [[ "$risk" == "L0" ]] && grep -qE "$dcl" "$d/05-test-results.md" 2>/dev/null; then
-    : # L0 declaration satisfies the test-evidence bar (standards §1.1, REQ-962)
+    :
   else
     [[ -s "$d/05-test-results.md" ]] || die "GATE-E48: cannot finish: missing test evidence $d/05-test-results.md"
     stub_guard "$d/05-test-results.md" "$risk" "$id"
   fi
   [[ -s "$d/09-changelog.md" ]] || die "GATE-E49: cannot finish: missing changelog $d/09-changelog.md"
-  # v3.56.0 (CHG-069, REQ-1005): when a review report exists it must carry a
-  # §2.1.7 signature line whose third token is a traceable subtask id
-  # (`task-…` or `ses-…`/`ses_…` session id — DS §2.1 rule 7 allows either).
-  # A report without one is a self-review posing as an independent review
-  # (BATCH-20260925 execution deviation, closed by the backfill review).
-  # Absent report: legitimate at any risk level (not just L0 minimal set).
-  # Single die point keeps the die-code domain unique (T41).
   if [[ -e "$d/07-review-report.md" ]] && [[ -s "$d/07-review-report.md" ]]; then
-    # Not line-anchored on purpose: signature lines carry CJK prefixes
-    # (`- 评审主体：…`), which an ASCII-anchored pattern cannot match. The
-    # quote-citation false-positive surface is accepted at the E82 precedent
-    # (low risk; B-layer 评审结论 + provenance backstop).
     grep -Eq "${sig_head}(task[-_][A-Za-z0-9_-]+|ses[-_][A-Za-z0-9_-]+)" "$d/07-review-report.md" \
       || die_e85 "$d/07-review-report.md lacks an independent-review signature with a traceable subtask/session id (§2.1.7 'platform / model / task-… or ses-…') — self-reviews posing as reviews are a gate-5 violation (standards §2.5 stage 8, v3.56.0 CHG-069)"
   fi
@@ -2269,64 +2244,31 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
 validate_delivery_shape_back() { # change-id — probe-safe face 2 (no side effects)
   local id="$1" d
   d=$(change_dir "$id")
-  # v3.74.0 (CHG-098, REQ-1104/1105): finding disposition (E114/E115) and review
-  # convergence (E116). Both are no-ops without a review report; the round
-  # ledger stays fail-open when .agent-state is absent.
-  # v3.82.0 (CHG-109, REQ-1160): the round-ledger WRITE moved to the
-  # validate_delivery wrapper (stop lane only) — this face is probe-safe; the
-  # disposition assertions keep their exact stop-lane position.
   if [[ -s "$d/07-review-report.md" ]]; then
     assert_finding_disposition "$d" "$d/07-review-report.md"
     assert_finding_source "$d" "$d/07-review-report.md"
   fi
-  # Every executed stage must leave an Observation record (verification
-  # command + actual output) in the changelog.
   grep -q "Observation" "$d/09-changelog.md" \
     || die "GATE-E50: cannot finish: changelog missing ReAct Observation records (standards §2.16.2)"
-  # Gate 4 (v3.7.0): every REQ id referenced by the changelog must be backfilled
-  # as a row in some docs/<feature>/01.5-rtvm-matrix.md. Changelogs without REQ
-  # references (pure fixes / docs changes) are exempt — same semantics as the
-  # consistency audit's G5. Updating the changelog alone never closes the loop.
   local req hit
   for req in $(grep -oE 'REQ-[0-9]+' "$d/09-changelog.md" | sort -u); do
     hit=0
-    # FU-019: the standards source repo keeps its matrix nested at
-    # <change_root>/<CHG>/01.5 (two levels) — a single-level glob would report
-    # every REQ as unbackfilled there (fail-closed but unusable).
     for m in "$docs_dir"/*/01.5-rtvm-matrix.md "$change_root"/*/01.5-rtvm-matrix.md; do
       [[ -f "$m" ]] || continue
       grep -qE "^\| \`?${req}\`?" "$m" && { hit=1; break; }
     done
     [[ "$hit" == 1 ]] || die "GATE-E51: cannot finish: REQ $req referenced in changelog but not backfilled in $docs_dir/<feature>/01.5-rtvm-matrix.md (gate 4)"
   done
-  # CHG-004 / REQ-022: the remaining two of the eight-category minimum doc set.
-  check_delivery_doc "$d" 06.5-deployment-config.md '^([#>-][[:space:]]*)*未命中|^[|].*(未命中|(CFG|DB)-[0-9]+)|(CFG|DB)-[0-9]+' 'config/DB record'
-  check_delivery_doc "$d" 06-delivery-summary.md '^[|].*FU-[0-9]+|^[-*][[:space:]]+.*FU-[0-9]+|^(#{1,6}[[:space:]]*).*遗留' 'delivery summary / FU ledger'
-  # v3.35.0 (standards §1.3): project-master backfill checklist — P00..P12
-  # rows present, each [x] or 未命中 with reason.
+  if ! is_l1_spec_delta "$d" "$id"; then
+    check_delivery_doc "$d" 06.5-deployment-config.md '^([#>-][[:space:]]*)*未命中|^[|].*(未命中|(CFG|DB)-[0-9]+)|(CFG|DB)-[0-9]+' 'config/DB record'
+    check_delivery_doc "$d" 06-delivery-summary.md '^[|].*FU-[0-9]+|^[-*][[:space:]]+.*FU-[0-9]+|^(#{1,6}[[:space:]]*).*遗留' 'delivery summary / FU ledger'
+  fi
   validate_master_backfill "$d"
-  # v3.17.0 provenance, scope widened v3.26.0 (CHG-026): EVERY *.md artifact in
-  # the change dir must carry a script-generated block — the author / committer
-  # / host / UTC-time header is the delivery traceability bar, not a
-  # coding-record extra. Checked LAST so earlier structural failures name their
-  # own check; 00-governance.json stays excluded (HTML comments would break the
-  # flat-JSON readers — v3.22.0 decision, unchanged). Run
-  # `scripts/stamp-provenance.sh --all <CHG-id>` at delivery time.
-  # v3.33.0 (FU-039, CHG-033): an 「专家评审记录」 section (heading-form only —
-  # inline mentions in prose must NOT trigger this) in the requirement or plan
-  # artifact must carry a §2.1.7-style agent signature (platform/model/task,
-  # three slash-separated tokens). A missing section is legitimate N/A
-  # (L0/L1 lightweight channel); a section without a signature is a
-  # self-signed review and blocks delivery.
   local sigf sigsec
   for sigf in 01-spec.md 03-modification-plan.md; do
     [[ -s "$d/$sigf" ]] || continue
     sigsec=$(awk '/^#{1,6}.*专家评审记录/{flag=1;next} flag && /^#{1,6}[[:space:]]/{flag=0} flag' "$d/$sigf")
     [[ -n "$sigsec" ]] || continue
-    # §2.1.7 canonical shape only: `platform / model / task` with spaced
-    # slashes — paths (docs/x/y.md), URLs (https://...) and compact a/b/c
-    # strings do NOT match (review finding: evidence paths inside the section
-    # must not satisfy the signature check).
     echo "$sigsec" | grep -Eq "${sig_head}[A-Za-z0-9_-]+" \
       || die "GATE-E82: $d/$sigf 专家评审记录 section lacks an agent signature (§2.1.7 'platform / model / task') — standards §2.2 two-batch rule; renumbered from E52 in v3.48.1, CHG-060 (E52 stays with the declaration-only stub check, whose code is pinned by T30/T37)"
   done
@@ -2780,14 +2722,20 @@ validate_bug_ref_provenance() {
 # project-master backfill checklist — one row per master P00..P12, each either
 # `[x]` (backfilled) or explicitly `未命中（理由）`. An unchecked `[ ]` row
 # without a reason is an open loop, not a completion.
+enterprise_masters_active() {
+  [[ -f ".agent-governance.yml" ]] && grep -qE '^[[:space:]]*governance_profile:[[:space:]]*enterprise-audit([[:space:]]|$)' ".agent-governance.yml" 2>/dev/null && return 0
+  [[ -f "$docs_dir/project/P00-project-charter.md" ]] && return 0
+  return 1
+}
+
 validate_master_backfill() { # change-dir
-  local d="$1" p row
+  local d="$1" p row masters=(P02 P10 P11)
   grep -q "项目总册回填清单" "$d/09-changelog.md" \
     || die "GATE-E59: cannot finish: 09-changelog.md missing 「项目总册回填清单」 section (standards §1.3)"
-  for p in P00 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12; do
-    # v3.66.0 (CHG-089): guard grep no-match — under set -euo pipefail a bare
-    # `grep | head` assignment exits 1 and set -e kills the script before the
-    # GATE-E60 die() below fires (silent death, friction ledger bypassed).
+  if enterprise_masters_active || grep -qE '^- \[[ x]\] P00([^0-9]|$)' "$d/09-changelog.md" 2>/dev/null; then
+    masters=(P00 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12)
+  fi
+  for p in "${masters[@]}"; do
     row=$(grep -m1 -E "^- \[[ x]\] ${p}([^0-9]|$)" "$d/09-changelog.md" || true)
     [[ -n "$row" ]] || die "GATE-E60: cannot finish: 项目总册回填清单 missing row for $p (standards §1.3)"
     echo "$row" | grep -qE "^- \[x\]|未命中" \
@@ -2795,19 +2743,16 @@ validate_master_backfill() { # change-dir
   done
 }
 
-# v3.35.0 (standards §1.3): begin refuses to start work in a repo whose
-# project masters are not initialized. Filling the skeletons is the FIRST
-# change's job (docs edits precede begin); the gate only demands the thirteen
-# files exist. Escape hatch is explicit: AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1
-# with the justification recorded in 09 重要上下文 — fail-closed, never silent.
-# v3.67.0 (CHG-090, REQ-1054): P12 产品上下文册 joins the set — thirteen files.
 validate_project_masters() {
-  local f missing=""
+  local f missing="" mfiles=(P02-architecture-master.md P10-change-ledger.md P11-decision-log.md)
   [[ -d "$docs_dir/project" ]] || die "GATE-E62: project masters not initialized: $docs_dir/project/ missing — copy <docs>/templates/project/ (skill resources/templates/project/) first (standards §1.3); set AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1 only with a recorded justification"
-  for f in P00-project-charter.md P01-requirements-master.md P02-architecture-master.md P03-interface-registry.md P04-data-dictionary.md P05-task-plan.md P06-test-master.md P07-test-verdicts.md P08-deployment-master.md P09-risk-register.md P10-change-ledger.md P11-decision-log.md P12-product-context.md; do
+  if enterprise_masters_active; then
+    mfiles=(P00-project-charter.md P01-requirements-master.md P02-architecture-master.md P03-interface-registry.md P04-data-dictionary.md P05-task-plan.md P06-test-master.md P07-test-verdicts.md P08-deployment-master.md P09-risk-register.md P10-change-ledger.md P11-decision-log.md P12-product-context.md)
+  fi
+  for f in "${mfiles[@]}"; do
     [[ -s "$docs_dir/project/$f" ]] || missing="$missing $f"
   done
-  [[ -z "$missing" ]] || die "GATE-E63: project masters incomplete:$missing — initialize all thirteen under $docs_dir/project/ (standards §1.3; P12 产品上下文册 v3.67.0)"
+  [[ -z "$missing" ]] || die "GATE-E63: project masters incomplete:$missing — initialize required masters under $docs_dir/project/ (standards §1.3; default 3-core P02/P10/P11, or all 13 with --pack enterprise-masters / P12 产品上下文册)"
 }
 
 # v3.76.0 (CHG-100, REQ-1115~1116): 验证通道标量读取器——**唯一解析权威**（旧 sed
@@ -4922,14 +4867,19 @@ complete_valid_change_exists() {
   for dir in "$change_root"/*/; do
     [[ -d "$dir" ]] || continue
     complete=true
+    if [[ -s "$dir/spec-delta.md" && ! -f "$dir/01-spec.md" ]]; then
+      for id in $(change_ids_in_dir "${dir%/}"); do
+        [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || continue
+        if is_l1_spec_delta "${dir%/}" "$id" && ( validate_governance_state "$id" ) >/dev/null 2>&1 && ( validate_l1_spec_delta "$dir/spec-delta.md" ) >/dev/null 2>&1; then
+          return 0
+        fi
+      done
+    fi
     for doc in "${required_docs[@]}"; do
-      # communication-first gate bypass (§2.17.2d): same key as required_docs_present
       [[ "$doc" == "00.5-communication.md" && "${AGENT_GUARD_ALLOW_UNCONFIRMED:-}" == "1" ]] && continue
       [[ -s "$dir/$doc" ]] || { complete=false; break; }
     done
     [[ "$complete" == true ]] || continue
-    # A dedicated dir names one change; a batch names every change it anchors.
-    # No-dot id rule (FU-023/GATE-E02) — dot ids here would dodge the E02 gate.
     for id in $(change_ids_in_dir "${dir%/}"); do
       [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || continue
       if ( validate_governance_state "$id" ) >/dev/null 2>&1 \

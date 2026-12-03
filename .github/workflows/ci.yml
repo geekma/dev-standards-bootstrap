@@ -111,6 +111,35 @@ jobs:
           echo "source-audit: ${{ needs.source-audit.result }}"
           [[ "${{ needs.golden-case.result }}" == "success" && "${{ needs.source-audit.result }}" == "success" ]]
 
+  shell-lint:
+    name: Shell syntax & path matrix (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Bash syntax check across all shipped & dev scripts
+        run: |
+          for f in scripts/*.sh scripts/dev/*.sh resources/templates/*.sh; do
+            [ -f "$f" ] && bash -n "$f"
+          done
+      - name: Run shellcheck on new P1-1 libraries (when installed)
+        run: |
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -S error resources/templates/lib-gov-paths.sh scripts/dev/complexity-budget.sh
+          fi
+      - name: Smoke test lib-gov-paths precedence
+        run: |
+          tmp=$(mktemp -d)
+          printf 'paths:\n  docs: specs\nprofile:\n  tests: ignore-me\n' > "$tmp/.agent-governance.yml"
+          d=$(bash -c '. "$1"; gov_path_resolve docs docs "$2"' _ resources/templates/lib-gov-paths.sh "$tmp/.agent-governance.yml")
+          t=$(bash -c '. "$1"; gov_path_resolve tests tests "$2"' _ resources/templates/lib-gov-paths.sh "$tmp/.agent-governance.yml")
+          [ "$d" = "specs" ] && [ "$t" = "tests" ]
+          rm -rf "$tmp"
+
   windows-smoke:
     name: Windows Git Bash smoke
     runs-on: windows-latest

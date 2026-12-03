@@ -87,22 +87,17 @@ CHANGED_FILES=$(git diff --name-only "$BASE_REF"...HEAD)
 
 # 路径根可配置（v3.15.0）：默认值 = 历史写死值 docs，未配置即行为不变。
 # 解析优先级：环境变量 AGENT_GUARD_DOCS_DIR > .agent-governance.yml paths.docs > 默认。
+_CC_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for _gp in "$_CC_SELF_DIR/lib-gov-paths.sh" "$_CC_SELF_DIR/../resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_gp" ]] && { . "$_gp"; break; }
+done
 cfg_path() { # key default
-  local k="$1" d="$2" v=""
-  if [[ -f ".agent-governance.yml" ]]; then
-    case "$k" in
-      docs|scripts|tests|githooks)
-        # v3.92.3 fix: path roots live ONLY under paths: (profile.tests is
-        # scenario metadata, not a directory root).
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*${k}:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+  if command -v gov_path_yml >/dev/null 2>&1; then
+    local v; v=$(gov_path_yml ".agent-governance.yml" "$1")
+    [[ -n "$v" ]] && printf '%s' "$v" || printf '%s' "$2"
+  else
+    printf '%s' "$2"
   fi
-  [[ -n "$v" ]] || v="$d"
-  printf '%s' "$v"
 }
 DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs docs)}"
 # 变更轨根（默认由 paths.docs 派生，可用 change_root 单独覆盖，如 specs/changes）。
@@ -120,7 +115,7 @@ SCRIPTS_RE=$(printf '%s' "$SCRIPTS_DIR" | sed 's/[.[\*^$]/\\&/g')
 TESTS_RE=$(printf '%s' "$TESTS_DIR" | sed 's/[.[\*^$]/\\&/g')
 GITHOOKS_RE=$(printf '%s' "$GITHOOKS_DIR" | sed 's/[.[\*^$]/\\&/g')
 
-_CC_GOV_RE="^(${DOCS_RE}/|\\.github/|\\.agent-governance/|README|AGENTS\\.md|CLAUDE\\.md|GEMINI\\.md|${GITHOOKS_RE}/|\\.agents/|\\.claude/|\\.cursor/|\\.gemini/|\\.opencode/|\\.agent-state/|\\.agent-governance\\.yml$|${SCRIPTS_RE}/agent-gate$|${SCRIPTS_RE}/lib-json\\.sh$|${SCRIPTS_RE}/lib-gate-staged\\.sh$|${SCRIPTS_RE}/lib-gate-cold\\.sh$|${SCRIPTS_RE}/session-gate\\.sh$|${SCRIPTS_RE}/install-hook-adapter$|${SCRIPTS_RE}/install-ci-adapter$|${SCRIPTS_RE}/check-standards-compliance\\.sh$|${SCRIPTS_RE}/stamp-provenance\\.sh$|${SCRIPTS_RE}/generate-reading-pack\\.sh$|${SCRIPTS_RE}/behavior-extract\\.sh$|${SCRIPTS_RE}/ui-probe\\.sh$|${SCRIPTS_RE}/lib-suite-tree-fingerprint\\.sh$|${SCRIPTS_RE}/lib-suite-lock\\.sh$|${SCRIPTS_RE}/shard-sum\\.sh$|${SCRIPTS_RE}/evidence-round\\.sh$|${TESTS_RE}/run-tests\\.sh$|${TESTS_RE}/governance-smoke\\.sh$|${TESTS_RE}/audit-docs-consistency\\.sh$|${TESTS_RE}/fresh-clone-check\\.sh$|${TESTS_RE}/lib/test-harness\\.sh$|${TESTS_RE}/suites/suite-0[1-8]-[a-z]+\\.sh$)"
+_CC_GOV_RE="^(${DOCS_RE}/|\\.github/|\\.agent-governance/|README|AGENTS\\.md|CLAUDE\\.md|GEMINI\\.md|${GITHOOKS_RE}/|\\.agents/|\\.claude/|\\.cursor/|\\.gemini/|\\.opencode/|\\.agent-state/|\\.agent-governance\\.yml$|${SCRIPTS_RE}/agent-gate$|${SCRIPTS_RE}/lib-json\\.sh$|${SCRIPTS_RE}/lib-gov-paths\\.sh$|${SCRIPTS_RE}/lib-gate-staged\\.sh$|${SCRIPTS_RE}/lib-gate-cold\\.sh$|${SCRIPTS_RE}/session-gate\\.sh$|${SCRIPTS_RE}/install-hook-adapter$|${SCRIPTS_RE}/install-ci-adapter$|${SCRIPTS_RE}/check-standards-compliance\\.sh$|${SCRIPTS_RE}/stamp-provenance\\.sh$|${SCRIPTS_RE}/generate-reading-pack\\.sh$|${SCRIPTS_RE}/behavior-extract\\.sh$|${SCRIPTS_RE}/ui-probe\\.sh$|${SCRIPTS_RE}/mcp-governance-server\\.sh$|${SCRIPTS_RE}/lib-suite-tree-fingerprint\\.sh$|${SCRIPTS_RE}/lib-suite-lock\\.sh$|${SCRIPTS_RE}/shard-sum\\.sh$|${SCRIPTS_RE}/evidence-round\\.sh$|${TESTS_RE}/run-tests\\.sh$|${TESTS_RE}/governance-smoke\\.sh$|${TESTS_RE}/audit-docs-consistency\\.sh$|${TESTS_RE}/fresh-clone-check\\.sh$|${TESTS_RE}/lib/test-harness\\.sh$|${TESTS_RE}/suites/suite-0[1-8]-[a-z]+\\.sh$)"
 _APP_CHANGED_FILES=$(echo "$CHANGED_FILES" | grep -vE "$_CC_GOV_RE" || true)
 
 # 代码路径定义必须与 agent-gate.sh is_code_path() 保持一致（同层守卫，单一口径）：

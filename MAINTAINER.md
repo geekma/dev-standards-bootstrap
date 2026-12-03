@@ -16,7 +16,8 @@
 | `resources/DEVELOPMENT_STANDARDS.md` | **规范正文，版本号唯一权威源**（页脚） | ✅ → `<docs>/` |
 | `resources/STANDARDS_CHANGELOG.md` | 规范升级日志唯一落点（v3.8.0 起） | ✅ → `<docs>/` |
 | `resources/AGENTS.md` / `METHODOLOGY.md` / `methodologies/` | 上下文层与方法论层 | ✅ → `<docs>/` |
-| `resources/templates/project/`（13 册 + 评审模板，v3.67.0） | 项目级总册骨架（§1.3） | ✅ → `<docs>/templates/project/`（目标仓首次变更复制为 `<docs>/project/` 并回填） |
+| `resources/templates/project/`（3 核：`P02`/`P10`/`P11` + 评审模板；其余 10 册在 `packs/enterprise-masters/`） | 项目级总册骨架（§1.3） | ✅ → `<docs>/templates/project/`（默认 3 核；`--pack enterprise-masters` 或 `--profile enterprise-audit` 带全 13 册） |
+| `extras/`（`eval-cases.sh`、`eval-rescore.sh`、`behavior-extract.sh`、`github-reviewer-rescore.yml`、`mcp-governance-server.sh`） | 可选实验工具与评测/MCP 扩展 | 仅传 `--extras` 时安装（默认 `--all` 不含） |
 | `resources/templates/**` | 落到目标仓库的模板与脚本 | ✅（按清单逐项） |
 | `resources/templates/uninstall-standards.sh`（v3.41.0） | 一键卸载器：三层分类（运行时直删 / 标记核验删 / 共享资产备份移动永不 rm）；随 `--guard` 安装为 `<scripts>/uninstall-standards`；清单与安装器同源，改动须同步 bootstrap usage 与双 README FAQ | ✅ → `<scripts>/` |
 | `scripts/bootstrap.sh` | 清单驱动安装器（**清单即单一权威源**） | ✅ |
@@ -42,7 +43,7 @@
 
 | 改动 | 必须同步 |
 |---|---|
-| 规范正文条款 | 页脚版本号 + 上下文/方法论层页脚同步（`resources/AGENTS.md`、`resources/METHODOLOGY.md`、`resources/methodologies/*.md`）+ `STANDARDS_CHANGELOG.md` 顶部新行 + `SKILL.md` 三载体版本 + 双 README 版本 |
+| 规范正文条款 | 页脚版本号 + 上下文/方法论层页脚同步（`resources/AGENTS.md`、`resources/METHODOLOGY.md`、`resources/methodologies/*.md`）+ `STANDARDS_CHANGELOG.md` 顶部新行 + `SKILL.md` 三载体版本 + 双 README 版本（**D3 发布列车规则**：停止按单批次做 minor bump；除安全/阻塞 hotfix 外，版本递增随双周 Release Train 窗口统一汇总） |
 | `resources/templates/agent-gate.sh` | 先跑通 `tests/run-tests.sh`（§2.17.4），再发布；`tests/audit-standards-src.sh` 的 A 层断言 |
 | `resources/templates/agent-governance.yml` 的 `paths:` | **全部读取点同步**（`agent-gate` / `lib-gate-staged` / `lib-gate-cold` / `new-change` / `check-standards-compliance` / `audit-docs-consistency` / `stamp-provenance` / `session-gate` / `uninstall-standards` / `eval-rescore` / `evidence-round` / `fresh-clone-check` + 安装器 `bootstrap.sh` / `install.sh`）——只改其一即"门禁按默认根找、文件在自定义根"的静默错位。四个根键**只在 `paths:` 块内解析**（扁平扫描会命中 `profile.tests`），A58m 逐一钉死 |
 | `scripts/bootstrap.sh` 复制清单 | `SKILL.md` 步骤 3–4 + `--help` 文本 |

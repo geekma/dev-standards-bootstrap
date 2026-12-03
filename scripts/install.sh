@@ -318,6 +318,8 @@ if [[ -n "$as_skill" ]]; then
       mkdir -p "$dest" || return 2
       cp -R "$skill_dir/SKILL.md" "$skill_dir/resources" "$skill_dir/scripts" "$dest/" || return 2
       [[ -d "$skill_dir/tests" ]] && { cp -R "$skill_dir/tests" "$dest/" || return 2; }
+      [[ -d "$skill_dir/packs" ]] && { cp -R "$skill_dir/packs" "$dest/" || return 2; }
+      [[ -d "$skill_dir/extras" ]] && { cp -R "$skill_dir/extras" "$dest/" || return 2; }
       [[ -d "$skill_dir/archive" ]] && { cp -R "$skill_dir/archive" "$dest/" || return 2; }
       [[ -d "$skill_dir/.claude-plugin" ]] && { cp -R "$skill_dir/.claude-plugin" "$dest/" || return 2; }
       [[ -f "$skill_dir/SHA256SUMS" ]] && { cp "$skill_dir/SHA256SUMS" "$dest/" || return 2; }
@@ -402,10 +404,13 @@ if [[ "$mode" == "auto" ]]; then
   # path (diff + --force hint), never a silent overwrite.
   # v3.92.3 fix: paths.docs lives ONLY under paths: (a flat `docs:` scan can hit
   # an unrelated key); AGENT_GUARD_DOCS_DIR is the documented highest priority.
+  if [[ -f "$skill_dir/resources/templates/lib-gov-paths.sh" ]]; then
+    # shellcheck source=/dev/null
+    . "$skill_dir/resources/templates/lib-gov-paths.sh"
+  fi
   tgt_docs="${opt_docs:-${AGENT_GUARD_DOCS_DIR:-docs}}"
-  if [[ -z "${opt_docs:-}" && -z "${AGENT_GUARD_DOCS_DIR:-}" && -f "$target/.agent-governance.yml" ]]; then
-    yml_docs=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+docs:[[:space:]]*([^#]*).*$/\1/p' "$target/.agent-governance.yml" 2>/dev/null \
-      | head -n 1 | tr -d "[:space:]\"'" || true)
+  if [[ -z "${opt_docs:-}" && -z "${AGENT_GUARD_DOCS_DIR:-}" ]] && command -v gov_path_yml >/dev/null 2>&1; then
+    yml_docs=$(gov_path_yml "$target/.agent-governance.yml" docs)
     [[ -z "$yml_docs" ]] || tgt_docs="$yml_docs"
   fi
   if [[ -f "$target/$tgt_docs/DEVELOPMENT_STANDARDS.md" ]]; then

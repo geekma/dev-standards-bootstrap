@@ -52,7 +52,6 @@ A18 standards documents the changelog ownership
 A18 standards documents the self-evolution contract
 A18 upgrade preserves an explicit layer selection (D4)
 A18 upgrade refuses to clobber local changelog rows (D5)
-A19 SKILL.md tells the agent to stamp provenance
 A19 coding-record template carries the placeholder block
 A19 coding-record template placeholder is stamped PENDING
 A19 gate checks the ISO shape of generated_at
@@ -83,7 +82,6 @@ A20 G7 checks change ids are unique across batches
 A20 G7 checks every declared change has an entry section
 A20 G7 checks records are a subset of the anchors
 A20 G7 re-checks the L0/L1 ceiling
-A20 SKILL.md documents the batch layout
 A20 audit and gate share one anchor shape
 A20 audit documents WHY the reverse direction was dropped
 A20 audit reads the roster as the batch's authoritative id set
@@ -113,7 +111,6 @@ A20 standards documents the change batch
 A20 template audit grew a G7 batch group
 A20 template audit offers --only-fail with skip-line exemption
 A21 MAINTAINER documents the record-reader coupling
-A21 SKILL.md documents the format-agnostic record reader
 A21 changelog carries the v3.20.0 entry
 A21 gate flattens a governance record before matching
 A21 gate splits sibling records on top-level object boundaries
@@ -171,7 +168,7 @@ A25 claude adapter forwards telemetry hooks
 A25 docs map shipped by bootstrap core
 A25 docs map template exists
 A25 entry 03.5 template carries the input contract
-A25 entry templates exist (8 core + conditional 03.6 + shape 4, CHG-045)
+A25 entry templates exist (8 core + spec-delta + conditional 03.6 + shape 4, CHG-045/P1-2)
 A25 entry templates shipped by bootstrap core
 A25 gate begin blocks on unresolved session red
 A25 gate begin checks the thirteen masters
@@ -257,8 +254,8 @@ A27 standards define registry clause (REQ-971)
 A27 uninstall covers generator (REQ-969)
 A27 uninstall covers registry (REQ-971)
 A28 maintainer 5.1 bound sentence matches A11
-A29 SKILL core layer lists clause registry
-A29 SKILL guard layer lists reading-pack generator
+A29 bootstrap ships clause registry
+A29 bootstrap ships reading-pack generator
 A3 README assertion-count claims are a single consistent number
 A3 claimed assertion count == generator runtime count (CHG-019)
 A30 discover-register-now clause
@@ -269,7 +266,6 @@ A30 stage-2 延伸发现 clause
 A30 stage-6 dual clause
 A31 EN README points at the single audit-group index
 A31 G10 enumerated in the AGENTS index
-A31 audit-group enumeration in SKILL (G1-G16)
 A31 bugfix-log template history field
 A31 zh README points at the single audit-group index
 A32 carrier full-chain clause present
@@ -332,7 +328,6 @@ A46 AGENTS block forbids a second authority (CHG-099)
 A46 AGENTS carries the per-repo review-focus block (CHG-099)
 A46 README (EN) names the eval layer (CHG-099)
 A46 README (zh) names the eval layer (CHG-099)
-A46 SKILL names the eval layer (CHG-099)
 A46 bootstrap guard installs the eval layer (CHG-099)
 A46 bug template requires the capture layer (CHG-099)
 A46 eval-cases declares the --verify contract (CHG-099)
@@ -680,14 +675,14 @@ A73 sync-local-wrappers --check passes in source repo (CHG-154)
 A74 SHA256SUMS checksums --check passes and install supports --verify-sha256 (CHG-155)
 A74 agent-gate supports enforcement_mode with E164 never downgraded (CHG-155)
 A74 bootstrap supports --dry-run preview (CHG-155)
+A74 extras/mcp-governance-server.sh passes --self-test (CHG-155)
 A74 lib-gate-cold emit_metrics supports --summary aggregation (CHG-155)
 A74 lib-gate-cold provides doctor_cmd diagnostics (CHG-155)
 A74 scripts/friction-report.sh is executable and parses cleanly (CHG-155)
-A74 scripts/mcp-governance-server.sh passes --self-test (CHG-155)
 A75 .gitignore excludes .screenshots/ (CHG-156)
 A75 CAPABILITY-COMPARISON en/zh include v4.5-v4.10 evolution note (CHG-156)
+A75 READMEs and DS document v4.7..v4.10 capabilities (CHG-156)
 A75 READMEs no longer claim no checksums published (CHG-156)
-A75 SKILL, READMEs and DS document v4.7..v4.10 capabilities (CHG-156)
 A75 release/update-assertion-count/shard-sum enforce 0644 on generated files (CHG-156)
 A75 sync-local-wrappers manages tests/audit-docs-consistency.sh (CHG-156)
 A76 .gitattributes enforces LF on shell scripts and hooks (CHG-157)
@@ -706,7 +701,7 @@ A78 divergence_guard reads archive/ and install.sh skill copy carries it (CHG-16
 A78 every scripts/-sourced bootstrap install_file stays in the scripts/ root (CHG-160)
 A78 no non-history file still names a migrated script at its old scripts/ path (CHG-160)
 A78 plugin.json and marketplace.json carry the SKILL.md version (CHG-160)
-A78 scripts/ root holds exactly the 12 expected entries (11 files plus dev/) (CHG-160)
+A78 scripts/ root holds exactly the 11 expected entries (10 files plus dev/) (CHG-160/P1-8)
 A78 scripts/dev holds exactly the 15 source-only scripts (CHG-160/CHG-170)
 A78 scripts/dev scripts compute ROOT two levels up, none one level (CHG-160)
 A79 a stale-footer fixture is told apart from the changelog date (CHG-161)
@@ -721,6 +716,11 @@ A80 shipped resources do not point at source-only scripts/dev/ paths, changelog 
 A81 bootstrap divergence_guard and its refusal-text branch name the same real archive file, and install.sh carries archive/ (CHG-161)
 A81b changelog archive-boundary note names the newest archived version (CHG-161)
 A82 core GATE-E codes have explicit gate_hint() branches and E17 points to agent-gate fix (CHG-170)
+A83 SKILL.md size <= 4096 bytes (P1-3)
+A83 bootstrap --manifest emits shipped paths (P1-3)
+A83 lib-gov-paths.sh ships and is sourced by core entrypoints (P1-1)
+A84 default manifest keeps 3 core masters + spec-delta and isolates extras/ (P1-2/P1-8)
+A85 plan-check, DORA metrics, md/html report, and friction Top-3 share wired (P1-5/P1-6)
 A9 change-id occupancy-verification clause present (FU-016)
 DS carries the stage input contract (CHG-127)
 DS pointer to playbook present
@@ -746,7 +746,6 @@ README zh mentions methodologies/project-masters.md
 README zh mentions methodologies/review-intelligence.md
 README zh mentions methodologies/state-trigger-audit.md
 README zh tree lists audit
-SKILL.md wires audit script
 agent-gate enforces the marker contract (CHG-127)
 agent-gate names missing defect document
 all template md files declare 交付触发点 (CHG-127)
@@ -756,15 +755,11 @@ governance-state template declares empty bug_ref
 keyword 04.5-coding-record in DEVELOPMENT_STANDARDS
 keyword 04.5-coding-record in README en
 keyword 04.5-coding-record in README zh
-keyword 04.5-coding-record in SKILL
 keyword 04.5-coding-record in agent-gate
 keyword 04.5-coding-record in run-tests
 keyword 06-tasks in agent-gate
-keyword bug-matrix.md in SKILL
-keyword coding-record template in SKILL
 keyword commit-msg attribution gate in README.md
 keyword commit-msg attribution gate in README.zh-CN.md
-keyword commit-msg attribution gate in SKILL.md
 keyword eight-category in README en
 keyword release_authorized_by in DEVELOPMENT_STANDARDS.md
 keyword release_authorized_by in README.md
@@ -774,7 +769,6 @@ keyword 一次变更一组文档 in DEVELOPMENT_STANDARDS.md
 keyword 一次变更一组文档 in README.md
 keyword 一次变更一组文档 in README.zh-CN.md
 keyword 六件套 in DEVELOPMENT_STANDARDS
-keyword 六件套 in SKILL
 keyword 同族推演 in AGENTS.md
 keyword 同族推演 in DEVELOPMENT_STANDARDS.md
 keyword 同族推演 in METHODOLOGY.md
@@ -783,7 +777,6 @@ keyword 同族推演 in bugfix-log.md
 keyword 同族推演 in state-trigger-audit.md
 keyword 最低文档集八类映射 in DEVELOPMENT_STANDARDS
 keyword 缺陷文档组 in DEVELOPMENT_STANDARDS.md
-keyword 缺陷文档组 in SKILL.md
 keyword 缺陷文档组 in bugfix-log.md
 keyword 隐式链路三向遍历 in AGENTS.md
 keyword 隐式链路三向遍历 in DEVELOPMENT_STANDARDS.md
@@ -807,7 +800,6 @@ route state-trigger-audit in DEVELOPMENT_STANDARDS.md
 route state-trigger-audit in METHODOLOGY.md
 route state-trigger-audit in README.md
 route state-trigger-audit in README.zh-CN.md
-route state-trigger-audit in SKILL.md
 route state-trigger-audit in github-artifact-pipeline.yml
 scaffold emits delivery markers (CHG-127)
 section3 checklist extraction non-empty (防恒真空转)

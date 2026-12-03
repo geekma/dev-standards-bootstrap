@@ -26,9 +26,10 @@ fi
 
 if [[ ! -s "$FILE" ]]; then
   if [[ "$JSON" -eq 1 ]]; then
-    printf '{"total":0,"by_kind":{},"by_code":[],"by_change":[]}\n'
+    printf '{"total":0,"top3_share_pct":0.0,"by_kind":{},"by_code":[],"by_change":[]}\n'
   else
     echo "friction-report: no friction events ($FILE missing or empty)"
+    echo "  Top-3 blocker share: 0.0%"
   fi
   exit 0
 fi
@@ -59,8 +60,11 @@ awk -F'\t' -v top="$TOP" -v jmode="$JSON" '
         t = gv[i]; gv[i] = gv[j]; gv[j] = t; t = gk[i]; gk[i] = gk[j]; gk[j] = t
       }
     }
+    top3_n = 0
+    for (i = 1; i <= nc && i <= 3; i++) top3_n += cv[i]
+    top3_pct = (tot > 0 ? (top3_n * 100.0) / tot : 0.0)
     if (jmode == 1) {
-      printf "{\"total\":%d,\"by_kind\":{", tot+0
+      printf "{\"total\":%d,\"top3_share_pct\":%.1f,\"by_kind\":{", tot+0, top3_pct
       kf = 1
       for (k in bk) {
         if (!kf) printf ","
@@ -82,6 +86,7 @@ awk -F'\t' -v top="$TOP" -v jmode="$JSON" '
       printf "]}\n"
     } else {
       printf "friction-report: total=%d\n", tot+0
+      printf "  Top-3 blocker share: %.1f%%\n", top3_pct
       printf "  by_kind:"
       for (k in bk) printf " %s=%d", k, bk[k]+0
       printf "\n  top_codes:\n"

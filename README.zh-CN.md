@@ -204,7 +204,7 @@ scripts/uninstall-standards             # 正式卸载
 
 ## 仓库结构
 
-**三层边界，刻意不混（CHG-113）**：**A. 公共能力**（`SKILL.md`、`resources/**`、安装器与 `--guard` 测试套）随安装进入目标仓；**B. 源仓公开件**（本 README、`MAINTAINER.md`、`scripts/dev/**`、`SHA256SUMS` 等）仅服务本仓与 CI；**C. 仓库私有件**（`docs/**` 按 CHG-017 忽略、`.agent-state/**`）绝不入库。
+**三层边界，刻意不混（CHG-113）**：**A. 公共能力**（`SKILL.md`、`resources/**`、安装器与 `--guard` 测试套，精确下发清单见 `bash scripts/bootstrap.sh --manifest`）随安装进入目标仓；**B. 源仓公开件**（本 README、`MAINTAINER.md`、`scripts/dev/**`、`SHA256SUMS` 等）仅服务本仓与 CI；**C. 仓库私有件**（`docs/**` 按 CHG-017 忽略、`.agent-state/**`）绝不入库。
 
 ```
 dev-standards-bootstrap/
@@ -241,15 +241,18 @@ dev-standards-bootstrap/
 │   │   ├── sync-local-wrappers.sh          # 源层专用（不下发）：维护 7 份单源 3 行 exec 包装器 -> resources/templates/*
 │   │   └── setup-branch-protection.sh      # 源层专用（不下发）：打印必需检查的 gh api 载荷（默认 dry-run）；`--apply` 才改远端
 │   ├── release.sh                          # 源层专用（不下发）：发布载体核对 / 机械升版 / 本地附注 tag；不生成 CHANGELOG 正文
-│   ├── friction-report.sh                  # 零依赖摩擦账本趋势分析工具（5/2 列 gate-friction.tsv -> 报表 / --json）
-│   ├── mcp-governance-server.sh            # 可选零依赖只读 stdio JSON-RPC 2.0 MCP 包装器（status/next/doctor/preflight）
+│   ├── friction-report.sh                  # 零依赖摩擦账本趋势分析工具（5/2 列 gate-friction.tsv + Top-3 占比 -> 报表 / --json）
 │   ├── lib-suite-tree-fingerprint.sh       # 共享库：套件树指纹，收据键控用（由 --guard 随 tests/run-tests.sh 安装）
 │   ├── lib-suite-lock.sh                   # 共享库：工作区套件锁——同一时刻只允许一次全量运行，死锁主可回收（随 --guard 安装）
 │   ├── shard-sum.sh                        # 共享库：汇总多分片日志与收据为统一 PASS/FAIL 计数（随 --guard 安装）
 │   ├── evidence-round.sh                   # 并行 6 分片证据轮执行器：带冻结写保护与树指纹收据（随 --guard 安装）
-│   ├── eval-cases                          # 评测用例派生执行器（实验性；源层包装 resources/templates/eval-cases.sh）
-│   └── eval-rescore                        # 评测重打分执行器（实验性；源层包装 resources/templates/eval-rescore.sh）
-├── archive/                                # 源层专用（不下发）：规范升级历史归档 v1.0.0–v4.5.0（ITEM-40；CHG-160 起移出 resources/）
+│   ├── eval-cases                          # 评测用例派生执行器（实验性；源层包装 extras/eval-cases.sh）
+│   └── eval-rescore                        # 评测重打分执行器（实验性；源层包装 extras/eval-rescore.sh）
+├── packs/                                  # 可选扩展包（传 --pack enterprise-masters 或 --profile enterprise-audit 安装）
+│   └── enterprise-masters/                 # 扩展 10 册总册（P00/P01/P03–P09/P12），补齐默认 3 核总册
+├── extras/                                 # 可选实验资产（仅传 --extras 安装；默认 --all 不含）
+│   ├── behavior-extract.sh, eval-cases.sh, eval-rescore.sh, github-reviewer-rescore.yml, mcp-governance-server.sh
+├── archive/                                # 源层专用（不下发）：规范升级历史归档 v1.0.0–v4.13.1（ITEM-40；CHG-160 起移出 resources/）
 │   └── STANDARDS_CHANGELOG_ARCHIVE.md
 ├── screenshots/                            # README 截图（动机、门禁拦截、产物、门禁5评审）
 ├── tests/
@@ -278,20 +281,20 @@ dev-standards-bootstrap/
     └── templates/
         ├── docs-readme.md                  # 一页文档地图（v3.37.0）：五层职责+更新时机（→ <docs>/README.md）
         ├── communication.md                 # 沟通先行门产物（v3.52.0）：Round-1 沟通稿+用户整体确认记录（→ docs/changes/<id>/00.5-communication.md）
-        ├── project                           # 项目级总册（v3.67.0）：SDLC 13 册 P00–P12 + 评审记录模板（→ docs/templates/project/）
-        ├── entry                             # 变更入口骨架（v3.67.0）：入口八件模板（begin 只校验入口三件；01–04 由阶段门校验）+ 条件件 03.6-ui-spec.md + 形状件 01.5/05/07/09（v3.70.0 CHG-045，→ docs/templates/entry/）
-        ├── new-change.sh                   # 变更入口脚手架（v3.43.0）：专用目录/当日批次自动判定（→ scripts/new-change）
+        ├── project                           # 核心 3 册活总册（P02/P10/P11）+ 评审记录模板（v3.67.0+；全量 13 册见 --pack enterprise-masters，→ docs/templates/project/）
+        ├── entry                             # 变更入口骨架（v3.67.0+）：八件入口模板 + L1 spec-delta.md + 条件件 03.6-ui-spec.md + 形状件 01.5/05/07/09（→ docs/templates/entry/）
+        ├── new-change.sh                   # 变更入口脚手架（支持 --spec-delta 生成 L1 三件套，→ scripts/new-change）
         ├── CLAUDE.md                       # Claude Code 一行导入
         ├── AGENTS.lite.md                  # 极简（<3KB）与客户端无关的轻量入口模板
         ├── PULL_REQUEST_TEMPLATE.md        # 带门禁自检的 GitHub PR 模板
         ├── PULL_REQUEST_SUMMARY_LITE.md    # 一屏式人类 PR 摘要模板
         ├── check-standards-compliance.sh   # CI 合规检查脚本
-        ├── agent-gate.sh                   # pre-write / commit-msg / Git / CI 共享校验器（+ metrics、+ 变更批次解析）
+        ├── agent-gate.sh                   # pre-write / commit-msg / Git / CI 共享校验器（+ metrics、+ plan-check、+ 变更批次解析）
         ├── lib-json.sh                     # 零依赖 JSON 与标量 YAML 共享助手库（ITEM-44，由 gate/bootstrap/ci-adapter 加载）
+        ├── lib-gov-paths.sh                # 单一真源 .agent-governance.yml paths.* 路径解析共享库（P1-1，由 gate/bootstrap/适配器/审计加载）
         ├── lib-gate-staged.sh              # agent-gate 温路径校验与阶段处理懒加载模块（CHG-158）
         ├── lib-gate-cold.sh                # agent-gate 冷路径子命令懒加载模块（ITEM-45）
         ├── governance-smoke.sh             # 目标仓治理配置轻量冒烟自检（ITEM-41，→ tests/）
-        ├── behavior-extract.sh             # HTML/JS 原型行为抽取器 → JSONL 行为清单（G13/G14 源维数据源，v3.68.0）
         ├── ui-probe.sh                     # 可选 Node+Playwright DOM 几何探针（批 F，缺依赖退出码 3，CHG-166）
         ├── uninstall-standards.sh          # 一键卸载：三层分类 + 标记核验删除 + 共享资产备份移动（v3.43.0）
         ├── coding-record.md                # docs/changes/<CHG>/04.5-coding-record.md 的编码记录模板（不下发——由 Agent 按变更生成）
@@ -307,12 +310,9 @@ dev-standards-bootstrap/
         ├── pre-commit、pre-push、commit-msg  # Git Hook 模板（commit-msg：归因闸门）
         ├── install-hook-adapter.sh         # 探测本地 AI 客户端（进程环境 > 仓配置 > PATH），输出动态/全局路由契约（支持 --offline / --reprobe 与探测缓存）并自证接线（--verify-wiring）
         ├── install-ci-adapter.sh           # 非 GitHub 平台 CI 与分支保护动态适配器（--detect / --print-contract / --print-branch-protection-contract / --verify-wiring）
-        ├── session-gate.sh                  # 会话内执法：start [--full]=默认增量审计亮红灯+缺陷信号交互三选项，idle=stop 等价检查
+        ├── session-gate.sh                  # 会话内执法：start [--full]=默认增量审计亮红灯+缺陷信号交互三选项，idle=stop 等价检查 + SHIFT-GUARD
         ├── bug-autointent.sh               # 缺陷发现入口：信号 -> 完整六件套骨架 + 指纹频控（v3.43.0）
         ├── generate-reading-pack.sh        # 阅读包生成器：条款注册表 -> 按类型切片，锚点 fail-closed 防漂移（v3.46.0）
-        ├── eval-cases.sh                   # 评测资产派生视图：缺陷组 -> 可复跑评测用例（实验性，运行时生成物，v3.75.0）
-        ├── eval-rescore.sh                 # 评测重打分：覆盖比 + 收据绑定治理面哈希，漂移即重跑基线（实验性，v3.75.0）
-        ├── github-reviewer-rescore.yml     # 评测重打分回路：每日 + 治理面变更触发，漂移告警（v3.75.0）
         ├── github-agent-governance.yml     # 必需检查 workflow 模板（动态默认分支 + 基线分支 verify 回退）
         ├── github-artifact-pipeline.yml    # 产物管线：spec 合入 -> 单源复制 templates/entry/ 开骨架 PR；changelog 合入 -> 发布检查单 issue
         ├── github-incident-to-intent.yml   # 事故回路：告警派发 -> BUG-<ts> 意图骨架 PR
@@ -338,8 +338,8 @@ dev-standards-bootstrap/
 
 | Job | 命令与职责 |
 |---|---|
-| **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：849） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2484 条 golden-case 断言，bash + git 零依赖） |
+| **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：841） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2515 条 golden-case 断言，bash + git 零依赖） |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` —— 只减不增复杂度棘轮 |
 
 ```bash

@@ -35,6 +35,10 @@ if [[ -f "$SKILL_ROOT/resources/templates/lib-json.sh" ]]; then
   # shellcheck source=/dev/null
   . "$SKILL_ROOT/resources/templates/lib-json.sh"
 fi
+if [[ -f "$SKILL_ROOT/resources/templates/lib-gov-paths.sh" ]]; then
+  # shellcheck source=/dev/null
+  . "$SKILL_ROOT/resources/templates/lib-gov-paths.sh"
+fi
 
 usage() {
   cat <<'EOF'
@@ -45,19 +49,17 @@ Flags (layers; default --core when none given):
                <docs>/STAGE_PLAYBOOK.md (阶段执行手册, v3.61.0),
                methodologies/ (6: development / data-structures / state-trigger-audit / expert-capabilities / project-masters / review-intelligence),
                bugfix-log.md, <docs>/bugs/_templates/ (6),
-               <docs>/templates/project/ (总册 13 册 + 评审模板, v3.67.0),
-               <docs>/templates/entry/ (变更入口骨架 8 件 + 条件件 03.6-ui-spec.md, v3.67.0; v3.52.0 起 8 件含 00.5; v3.70.0 CHG-045 增形状件 4: 01.5/05/07/09),
+               <docs>/templates/project/ (3 核总册 P02/P10/P11 + 评审模板; 全量 13 册见 --pack enterprise-masters),
+               <docs>/templates/entry/ (变更入口骨架 8 件 + spec-delta.md + 条件件 03.6-ui-spec.md + 形状件 4: 01.5/05/07/09),
                <docs>/README.md (一页文档地图, v3.37.0),
                <docs>/06.5-deployment-config.md, <docs>/06-delivery-summary.md
                (八类最低文档集里原先无模板的两类，CHG-004),
                <tests>/audit-docs-consistency.sh (通用层审计)
   --claude     CLAUDE.md 一行导入
   --ci         工程化兜底: PULL_REQUEST_TEMPLATE.md, <scripts>/check-standards-compliance.sh
-  --guard      强制执行包: <scripts>/agent-gate (+ lib-json.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0),
-               <scripts>/behavior-extract.sh (HTML/JS 原型行为抽取器, v3.68.0), <scripts>/ui-probe.sh (可选 UI 几何探针, v4.16.0),
+  --guard      强制执行包: <scripts>/agent-gate (+ lib-json.sh + lib-gov-paths.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0),
+               <scripts>/ui-probe.sh (可选 UI 几何探针, v4.16.0),
                <scripts>/new-change (变更入口骨架脚手架, v3.38.0),
-               <scripts>/eval-cases + <scripts>/eval-rescore (评测资产派生与重打分, v3.75.0),
-               <github>/workflows/github-reviewer-rescore.yml (评测集重打分回路, v3.75.0),
                <scripts>/session-gate.sh + <scripts>/install-hook-adapter + <scripts>/install-ci-adapter (会话/CI动态适配, v4.7.0),
                <scripts>/bug-autointent (缺陷发现入口, v3.28.0),
                <scripts>/generate-reading-pack.sh (阅读包生成, v3.46.0),
@@ -73,7 +75,9 @@ Flags (layers; default --core when none given):
                <scripts>/evidence-round.sh (分片证据轮编排, v3.96.0)
   --pipeline   管线自动化: artifact-pipeline.yml (按默认分支动态适配 + 单源复制 entry 骨架),
                incident-to-intent.yml, regression-to-bug.yml
-  --all        以上全部
+  --pack <name>                      安装扩展总册包（目前支持 enterprise-masters，补齐 P00/P01/P03..P09/P12 共 10 册）
+  --extras                           安装实验/可选扩展包（extras/: eval-cases/eval-rescore/behavior-extract/github-reviewer-rescore.yml/mcp-governance-server.sh；默认 --all 不含）
+  --all        core + claude + ci + guard + pipeline（不含 --extras；需实验资产请显式加 --extras）
   --upgrade    升级已接入仓库：治理自有文件（规范/方法论/模板/脚本/hooks/workflows/tests）
                更新到本 Skill 携带版本；跳过 live/用户文件（bugfix-log、06-delivery-summary、
                06.5、.agent-governance.yml、<docs>/changes/**、<docs>/bugs/BUG-*/）；随后重跑自动接线。
@@ -93,6 +97,7 @@ Flags (layers; default --core when none given):
   --print-profile-contract [TARGET]  只读探测目标仓后缀/Monorepo/测试目录并输出画像 JSON 契约（ITEM-15）。
   --verify-profile [TARGET]          只读校验 .agent-governance.yml 中 code_extensions 与 scopes 合法性（ITEM-15）。
   --recommend-profile [TARGET]       只读评估目标仓场景（新项目/存量/升级）并推荐预设 profile（solo-fast|startup|enterprise-audit）。
+  --manifest                         只读输出随包下发的规范/模板/脚本相对路径清单（每行一条，exit 0）。
   --json                             与 --recommend-profile 联用时输出单行 JSON。
   --dry-run                          预览安装/升级变更（打印 [dry-run] 计划与统计，不改动目标仓磁盘）。
   --profile <solo-fast|startup|enterprise-audit|auto>
@@ -145,6 +150,7 @@ derived_report=false
 print_profile_contract=false
 verify_profile=false
 recommend_profile=false
+manifest_mode=false
 json_out=false
 layers=""
 layers_explicit=false
@@ -154,6 +160,7 @@ opt_scripts=""
 opt_tests=""
 opt_githooks=""
 opt_profile=""
+opt_pack=""
 opt_entry_files=()
 pending=""
 for arg in "$@"; do
@@ -166,6 +173,7 @@ for arg in "$@"; do
       githooks)   opt_githooks="$arg" ;;
       snapshot)   opt_snapshot="$arg" ;;
       profile)    opt_profile="$arg" ;;
+      pack)       opt_pack="$arg" ;;
       entry-file) opt_entry_files+=("$arg") ;;
     esac
     pending=""
@@ -177,6 +185,7 @@ for arg in "$@"; do
     --ci)       layers="$layers ci";       layers_explicit=true ;;
     --guard)    layers="$layers guard";    layers_explicit=true ;;
     --pipeline) layers="$layers pipeline"; layers_explicit=true ;;
+    --extras)   layers="$layers extras";   layers_explicit=true ;;
     --all)      layers="core claude ci guard pipeline"; layers_explicit=true ;;
     # D4 (v3.16.0): --upgrade must NOT clobber an explicit layer selection.
     # It used to rewrite `layers` unconditionally, so `--core --upgrade` silently
@@ -193,6 +202,7 @@ for arg in "$@"; do
     --print-profile-contract) print_profile_contract=true ;;
     --verify-profile) verify_profile=true ;;
     --recommend-profile) recommend_profile=true ;;
+    --manifest)       manifest_mode=true ;;
     --json)           json_out=true ;;
     --force)    force=true ;;
     --docs-dir)     pending=docs ;;
@@ -205,6 +215,8 @@ for arg in "$@"; do
     --githooks-dir=*) opt_githooks="${arg#*=}" ;;
     --profile)        pending=profile ;;
     --profile=*)      opt_profile="${arg#*=}" ;;
+    --pack)           pending=pack ;;
+    --pack=*)         opt_pack="${arg#*=}" ;;
     --entry-file)     pending=entry-file ;;
     --entry-file=*)   opt_entry_files+=("${arg#*=}") ;;
     -h|--help)  usage; exit 0 ;;
@@ -223,6 +235,12 @@ if [[ -n "$opt_profile" ]]; then
   case "$opt_profile" in
     solo-fast|startup|enterprise-audit|auto) ;;
     *) echo "bootstrap: invalid --profile '$opt_profile' (allowed: solo-fast|startup|enterprise-audit|auto)" >&2; exit 2 ;;
+  esac
+fi
+if [[ -n "$opt_pack" ]]; then
+  case "$opt_pack" in
+    enterprise-masters) ;;
+    *) echo "bootstrap: invalid --pack '$opt_pack' (allowed: enterprise-masters)" >&2; exit 2 ;;
   esac
 fi
 if [[ "$upgrade" == true && "$layers_explicit" != true ]]; then
@@ -383,7 +401,7 @@ if [[ "$upgrade" == true && "$dry_run" != true ]]; then
   fi
 fi
 
-[[ -d "$target" ]] || { echo "bootstrap: target is not a directory: $target" >&2; exit 2; }
+[[ "$manifest_mode" == true || -d "$target" ]] || { echo "bootstrap: target is not a directory: $target" >&2; exit 2; }
 
 # --- path roots (v3.15.0) ---------------------------------------------------
 # Directory ROOTS are configurable. Each built-in default IS the historical
@@ -392,18 +410,8 @@ fi
 #             > built-in default.
 cfg_path() { # key default yml-file
   local k="$1" d="$2" f="${3:-}" v=""
-  if [[ -n "$f" && -f "$f" ]]; then
-    case "$k" in
-      docs|scripts|tests|githooks)
-        # v3.92.3 fix: path roots live ONLY under paths:. A flat scan also
-        # matches profile.tests (scenario metadata, e.g. present-no-command)
-        # and silently retargets installs into a directory named after it.
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" "$f" 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*${k}:[[:space:]]*([^#]*).*$/\1/p" "$f" 2>/dev/null \
-            | head -n 1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+  if [[ -n "$f" && -f "$f" ]] && command -v gov_path_yml >/dev/null 2>&1; then
+    v=$(gov_path_yml "$f" "$k")
   fi
   [[ -n "$v" ]] || v="$d"
   printf '%s' "$v"
@@ -758,6 +766,7 @@ transform_src() { # src -> stdout
   sed ${_br_expr:+-e "$_br_expr"} \
       -e "s|scripts/install-hook-adapter|$e_scripts/install-hook-adapter|g" \
       -e "s|scripts/install-ci-adapter|$e_scripts/install-ci-adapter|g" \
+      -e "s|scripts/lib-gov-paths\.sh|$e_scripts/lib-gov-paths.sh|g" \
       -e "s|scripts/session-gate\.sh|$e_scripts/session-gate.sh|g" \
       -e "s|scripts/check-standards-compliance\.sh|$e_scripts/check-standards-compliance.sh|g" \
       -e "s|scripts/stamp-provenance\.sh|$e_scripts/stamp-provenance.sh|g" \
@@ -1122,30 +1131,19 @@ run_layer() {
       # every parent dir under $target. A bare "$DOCS_DIR/..." mkdir wrote docs/
       # into the CALLER'S cwd (relative DOCS_DIR), which made a source-repo audit
       # "see" a docs/ tree it did not have and hard-failed A6a/b/c in CI.
-      for p in P00-project-charter.md P01-requirements-master.md P02-architecture-master.md P03-interface-registry.md P04-data-dictionary.md P05-task-plan.md P06-test-master.md P07-test-verdicts.md P08-deployment-master.md P09-risk-register.md P10-change-ledger.md P11-decision-log.md P12-product-context.md reviews/_template.review.md; do
+      for p in P02-architecture-master.md P10-change-ledger.md P11-decision-log.md reviews/_template.review.md; do
         install_file - "$DOCS_DIR/templates/project/$p" "resources/templates/project/$p"
       done
       install_file bugfix-log "$DOCS_DIR/bugfix-log.md" resources/templates/bugfix-log.md
       for b in bug-diagnosis.md bug-impact.md bug-test-plan.md bug-matrix.md bug-config.md bug-tasks.md; do
         install_file - "$DOCS_DIR/bugs/_templates/$b" "resources/templates/$b"
       done
-      # v3.38.0（CHG-038）：变更管线入口骨架（begin 必检模板）+ 脚手架脚本。
-      # v3.52.0（CHG-064）：八件——00.5-communication.md 为沟通先行门产物（§2.17.2d）；
-      # v3.67.0（CHG-090）：另发条件件 03.6-ui-spec.md（01-spec ui_change: true 时必需，
-      # 不计入八件基数；new-change 仅在命中 UI 变更时复制）；正式沟通稿模板随 --core 下发。
-      # v3.70.0（CHG-045）：形状件 4——01.5-rtvm-matrix/05-test-results/07-review-report/
-      # 09-changelog（DS 形状移出法的承接点；new-change 不默认脚手架，作者按需复制）。
-      # v3.91.9 (CHG-127): see the project/ note above — install_file owns the dirs.
-      for e in 00-intent.md 00-governance.json 00.5-communication.md 01-spec.md 02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md 03.6-ui-spec.md 04-test-scripts.md 01.5-rtvm-matrix.md 05-test-results.md 07-review-report.md 09-changelog.md; do
+      for e in 00-intent.md 00-governance.json 00.5-communication.md 01-spec.md spec-delta.md 02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md 03.6-ui-spec.md 04-test-scripts.md 01.5-rtvm-matrix.md 05-test-results.md 07-review-report.md 09-changelog.md; do
         install_file - "$DOCS_DIR/templates/entry/$e" "resources/templates/entry/$e"
       done
       install_file - "$DOCS_DIR/templates/communication.md" resources/templates/communication.md
-      # 八类最低文档集（规范 §1.1）中此前既无模板、也无门禁的两类（CHG-004 / BUG-002）：
-      # 未命中时也必须存在并显式声明"未命中，不适用"——不能靠"不建文件"来表达不适用。
       install_file deployment-config "$DOCS_DIR/06.5-deployment-config.md" resources/templates/06.5-deployment-config.md
       install_file delivery-summary  "$DOCS_DIR/06-delivery-summary.md"     resources/templates/06-delivery-summary.md
-      # v3.90.4：评审模型清单示例（复制为 .agent-review-models.json 后生效；
-      # 不复制即默认 economy，无需用户确认）。
       install_file review-models .agent-review-models.example.json resources/templates/review-models.json
       install_file - "$TESTS_DIR/audit-docs-consistency.sh" resources/templates/audit-docs-consistency.sh 755
       ;;
@@ -1159,16 +1157,13 @@ run_layer() {
     guard)
       install_file - "$SCRIPTS_DIR/agent-gate" resources/templates/agent-gate.sh 755
       install_file - "$SCRIPTS_DIR/lib-json.sh" resources/templates/lib-json.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gov-paths.sh" resources/templates/lib-gov-paths.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-staged.sh" resources/templates/lib-gate-staged.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-cold.sh" resources/templates/lib-gate-cold.sh 644
       install_file - "$TESTS_DIR/governance-smoke.sh" resources/templates/governance-smoke.sh 755
-      install_file - "$SCRIPTS_DIR/behavior-extract.sh" resources/templates/behavior-extract.sh 755
       install_file - "$SCRIPTS_DIR/ui-probe.sh" resources/templates/ui-probe.sh 755
       install_file - "$SCRIPTS_DIR/stamp-provenance.sh" resources/templates/stamp-provenance.sh 755
       install_file - "$SCRIPTS_DIR/new-change" resources/templates/new-change.sh 755
-      install_file - "$SCRIPTS_DIR/eval-cases" resources/templates/eval-cases.sh 755
-      install_file - "$SCRIPTS_DIR/eval-rescore" resources/templates/eval-rescore.sh 755
-      install_file - ".github/workflows/github-reviewer-rescore.yml" resources/templates/github-reviewer-rescore.yml
       install_file - "$GITHOOKS_DIR/pre-commit" resources/templates/pre-commit 755
       install_file - "$GITHOOKS_DIR/pre-push" resources/templates/pre-push 755
       install_file - "$GITHOOKS_DIR/commit-msg" resources/templates/commit-msg 755
@@ -1180,7 +1175,6 @@ run_layer() {
       install_file - "$SCRIPTS_DIR/generate-reading-pack.sh" resources/templates/generate-reading-pack.sh 755
       install_file - "$SCRIPTS_DIR/uninstall-standards" resources/templates/uninstall-standards.sh 755
       install_file agent-governance-yml .agent-governance.yml resources/templates/agent-governance.yml
-      # 治理自测试随强制包（打包错位修复）：改 agent-gate/hooks 前必须能跑 golden cases
       install_file - "$TESTS_DIR/run-tests.sh" tests/run-tests.sh 755
       install_file - "$TESTS_DIR/lib/test-harness.sh" tests/lib/test-harness.sh 644
       install_file - "$TESTS_DIR/suites/suite-01-core.sh" tests/suites/suite-01-core.sh 644
@@ -1191,23 +1185,18 @@ run_layer() {
       install_file - "$TESTS_DIR/suites/suite-06-runner.sh" tests/suites/suite-06-runner.sh 644
       install_file - "$TESTS_DIR/suites/suite-07-adapt.sh" tests/suites/suite-07-adapt.sh 644
       install_file - "$TESTS_DIR/suites/suite-08-infra.sh" tests/suites/suite-08-infra.sh 644
-      # v3.92.3 (CHG-128 fix): G-ENV 的执行件。E153 的 fix 提示与 pre-push 都指向
-      # tests/fresh-clone-check.sh；只下发门禁不下发执行件 = 门永远无法满足（v3.92.0
-      # 起三个批次漏装）。与 run-tests.sh 同层同源，不再另建模板副本防双份漂移。
       install_file - "$TESTS_DIR/fresh-clone-check.sh" tests/fresh-clone-check.sh 755
-      # v3.79.0 (CHG-103, REQ-1144): 树指纹 lib 随 run-tests.sh 同包下发——run-tests.sh
-      # 收据块 source "$ROOT/scripts/lib-…"，缺文件 = 收据指纹恒空（降级安全但 emitter
-      # 半失效）。声明文件排除清单（README×2/tests/.audit-baseline/tests/.suite-baseline）为源仓收口工具
-      # 改写面；目标仓无这些面时 reset pathspec 宽容放行（rc=0），配方原样可用。
       install_file - "$SCRIPTS_DIR/lib-suite-tree-fingerprint.sh" scripts/lib-suite-tree-fingerprint.sh 755
-      # v3.86.0 (CHG-113): full-run workspace lock (receipt/red path isolation).
       install_file - "$SCRIPTS_DIR/lib-suite-lock.sh" scripts/lib-suite-lock.sh 755
-      # v3.95.0 (CHG-132, REQ-1322): shard-sum 随 run-tests.sh 同包下发——目标仓
-      # 分片证据轮求和收口用（target 安装为 sum-only，--write 需生成器时具名拒绝）。
       install_file - "$SCRIPTS_DIR/shard-sum.sh" scripts/shard-sum.sh 755
-      # v3.96.0 (CHG-133, REQ-1330): 证据轮编排随同包下发——round 目录 +
-      # 追加式 ledger + 默认 5 快照 + 1 非快照；目标仓同样需要可复查的分片证据。
       install_file - "$SCRIPTS_DIR/evidence-round.sh" scripts/evidence-round.sh 755
+      ;;
+    extras)
+      install_file - "$SCRIPTS_DIR/behavior-extract.sh" extras/behavior-extract.sh 755
+      install_file - "$SCRIPTS_DIR/eval-cases" extras/eval-cases.sh 755
+      install_file - "$SCRIPTS_DIR/eval-rescore" extras/eval-rescore.sh 755
+      install_file - ".github/workflows/github-reviewer-rescore.yml" extras/github-reviewer-rescore.yml
+      install_file - "$SCRIPTS_DIR/mcp-governance-server.sh" extras/mcp-governance-server.sh 755
       ;;
     pipeline)
       install_file - ".github/workflows/artifact-pipeline.yml" resources/templates/github-artifact-pipeline.yml
@@ -1216,6 +1205,29 @@ run_layer() {
       ;;
   esac
 }
+
+install_enterprise_masters() {
+  local p
+  for p in P00-project-charter.md P01-requirements-master.md P03-interface-registry.md P04-data-dictionary.md P05-task-plan.md P06-test-master.md P07-test-verdicts.md P08-deployment-master.md P09-risk-register.md P12-product-context.md; do
+    install_file - "$DOCS_DIR/templates/project/$p" "packs/enterprise-masters/$p"
+  done
+}
+
+should_install_enterprise_masters() {
+  [[ "$opt_pack" == "enterprise-masters" || "$opt_profile" == "enterprise-audit" ]] && return 0
+  [[ "$upgrade" == true && -f "$target/$DOCS_DIR/templates/project/P00-project-charter.md" ]] && return 0
+  return 1
+}
+
+if [[ "$manifest_mode" == true ]]; then
+  DOCS_DIR="${opt_docs:-docs}"; SCRIPTS_DIR="${opt_scripts:-scripts}"
+  TESTS_DIR="${opt_tests:-tests}"; GITHOOKS_DIR="${opt_githooks:-.githooks}"
+  [[ "$layers_explicit" == true ]] || layers="core claude ci guard pipeline"
+  install_file() { printf '%s\n' "$2"; }
+  for _ml in $layers; do run_layer "$_ml"; done
+  if should_install_enterprise_masters; then install_enterprise_masters; fi
+  exit 0
+fi
 
 echo "bootstrap: applying layers [$(echo $layers | tr ' ' ',')] -> $target"
 echo "bootstrap: roots docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR" 
@@ -1252,6 +1264,9 @@ fi
 for l in $layers; do
   run_layer "$l"
 done
+if should_install_enterprise_masters; then
+  install_enterprise_masters
+fi
 
 apply_profile_yml() {
   [[ -n "$opt_profile" ]] || return 0
@@ -1584,8 +1599,7 @@ yml_key_value() { # file key
 yml_paths_value() { # file key
   local f="$1" k="$2"
   [[ -f "$f" ]] || return 0
-  sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" "$f" 2>/dev/null \
-    | head -n 1 | tr -d "[:space:]\"'" || true
+  command -v gov_path_yml >/dev/null 2>&1 && gov_path_yml "$f" "$k" || true
   return 0
 }
 

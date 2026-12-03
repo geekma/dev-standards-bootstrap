@@ -28,20 +28,17 @@ done
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "uninstall-standards: run inside a Git repository" >&2; exit 2; }
 cd "$repo_root"
 
-cfg_path() { # key default
-  local k="$1" d="$2" v=""
-  if [[ -f ".agent-governance.yml" ]]; then
-    case "$k" in
-      docs|scripts|tests|githooks)
-        # v3.92.3 fix: path roots live ONLY under paths: (profile.tests is
-        # scenario metadata, not a directory root).
-        v=$(sed -nE "/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+${k}:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null | head -1 | tr -d "[:space:]\"'" || true) ;;
-      *)
-        v=$(sed -nE "s/^[[:space:]]*${k}:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null | head -1 | tr -d "[:space:]\"'" || true) ;;
-    esac
+_US_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for _gp in "$_US_SELF_DIR/lib-gov-paths.sh" "$_US_SELF_DIR/../resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_gp" ]] && { . "$_gp"; break; }
+done
+cfg_path() {
+  if command -v gov_path_yml >/dev/null 2>&1; then
+    local v; v=$(gov_path_yml ".agent-governance.yml" "$1")
+    [[ -n "$v" ]] && printf '%s' "$v" || printf '%s' "$2"
+  else
+    printf '%s' "$2"
   fi
-  [[ -n "$v" ]] || v="$d"
-  printf '%s' "$v"
 }
 DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs docs)}"
 SCRIPTS_DIR="${AGENT_GUARD_SCRIPTS_DIR:-$(cfg_path scripts scripts)}"
@@ -74,10 +71,10 @@ if [[ "$FORCE" == 1 ]]; then echo "uninstall-standards: --force ON — Tier3 ass
 # NOTE: tests/run-tests.sh and tests/audit-docs-consistency.sh are deliberately
 # NOT here — run-tests is a MERGED extension point (user projects append their
 # own T-sections), so both live in Tier3 (keep & report; --force backup-moves).
-for f in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/lib-gate-staged.sh" "$SCRIPTS_DIR/lib-gate-cold.sh" "$SCRIPTS_DIR/stamp-provenance.sh" "$SCRIPTS_DIR/new-change" \
+for f in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/lib-gov-paths.sh" "$SCRIPTS_DIR/lib-gate-staged.sh" "$SCRIPTS_DIR/lib-gate-cold.sh" "$SCRIPTS_DIR/stamp-provenance.sh" "$SCRIPTS_DIR/new-change" \
          "$SCRIPTS_DIR/session-gate.sh" "$SCRIPTS_DIR/install-hook-adapter" "$SCRIPTS_DIR/install-ci-adapter" \
          "$SCRIPTS_DIR/bug-autointent" "$SCRIPTS_DIR/generate-reading-pack.sh" "$SCRIPTS_DIR/behavior-extract.sh" "$SCRIPTS_DIR/ui-probe.sh" \
-         "$SCRIPTS_DIR/eval-cases" "$SCRIPTS_DIR/eval-rescore" \
+         "$SCRIPTS_DIR/eval-cases" "$SCRIPTS_DIR/eval-rescore" "$SCRIPTS_DIR/mcp-governance-server.sh" \
          "$SCRIPTS_DIR/lib-suite-tree-fingerprint.sh" "$SCRIPTS_DIR/lib-suite-lock.sh" "$SCRIPTS_DIR/shard-sum.sh" "$SCRIPTS_DIR/evidence-round.sh" \
          "$SCRIPTS_DIR/check-standards-compliance.sh"; do
   act_rm "$f"

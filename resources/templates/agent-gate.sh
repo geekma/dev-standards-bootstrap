@@ -11,6 +11,9 @@ _AG_SELF_BIN="${BASH_SOURCE[0]}"
 for _ag_jlib in "$_AG_SELF_DIR/lib-json.sh" "$_AG_SELF_DIR/../resources/templates/lib-json.sh"; do
   [[ -f "$_ag_jlib" ]] && { . "$_ag_jlib"; break; }
 done
+for _ag_plib in "$_AG_SELF_DIR/lib-gov-paths.sh" "$_AG_SELF_DIR/../resources/templates/lib-gov-paths.sh"; do
+  [[ -f "$_ag_plib" ]] && { . "$_ag_plib"; break; }
+done
 command -v has_real_python3 >/dev/null 2>&1 || has_real_python3() { command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; }
 command -v json_escape >/dev/null 2>&1 || json_escape() { printf '%s' "$1" | tr '\t' ' ' | tr '\n' ' ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 
@@ -124,13 +127,11 @@ _AG_YML_CHANGE_ROOT="" _AG_YML_BUGS_ROOT="" _AG_YML_EXT=""
 _AG_YML_ENF_MODE="" _AG_YML_RATCHET_SINCE="" _AG_YML_PROFILE="" _AG_YML_LOADED=0
 
 _ag_clean_yml_val() {
+  if command -v _gov_clean_val >/dev/null 2>&1; then
+    _gov_clean_val "$1"; _AG_YML_CLEAN="${_GOV_CLEAN_VAL// /}"; return 0
+  fi
   local s="$1"
-  s="${s%%#*}"
-  s="${s// /}"
-  s="${s//$'\t'/}"
-  s="${s//$'\r'/}"
-  s="${s//\"/}"
-  s="${s//\'/}"
+  s="${s%%#*}"; s="${s// /}"; s="${s//$'\t'/}"; s="${s//$'\r'/}"; s="${s//\"/}"; s="${s//\'/}"
   _AG_YML_CLEAN="$s"
 }
 
@@ -140,12 +141,13 @@ _load_gov_yml() {
   if [[ -f ".agent-governance.yml" ]]; then yf=".agent-governance.yml"
   elif [[ -f "$repo_root/.agent-governance.yml" ]]; then yf="$repo_root/.agent-governance.yml"
   else return 0; fi
+  if command -v gov_load_paths >/dev/null 2>&1; then
+    gov_load_paths "$repo_root"
+    _AG_YML_DOCS="${_GOV_Y_DOCS:-}"; _AG_YML_SCRIPTS="${_GOV_Y_SCRIPTS:-}"
+    _AG_YML_TESTS="${_GOV_Y_TESTS:-}"; _AG_YML_GITHOOKS="${_GOV_Y_GITHOOKS:-}"
+  fi
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in
-      paths:*)
-        k="${line#paths:}"; _ag_clean_yml_val "$k"
-        if [[ -z "$_AG_YML_CLEAN" ]]; then sec="paths"; else sec=""; fi
-        continue ;;
       enforcement:*)
         k="${line#enforcement:}"; _ag_clean_yml_val "$k"
         if [[ -z "$_AG_YML_CLEAN" ]]; then sec="enforcement"; else sec=""; fi
@@ -157,14 +159,7 @@ _load_gov_yml() {
     k="${line%%:*}"
     k="${k// /}"; k="${k//$'\t'/}"
     v="${line#*:}"
-    if [[ "$sec" == "paths" ]]; then
-      case "$k" in
-        docs) [[ -z "$_AG_YML_DOCS" ]] && { _ag_clean_yml_val "$v"; _AG_YML_DOCS="$_AG_YML_CLEAN"; } ;;
-        scripts) [[ -z "$_AG_YML_SCRIPTS" ]] && { _ag_clean_yml_val "$v"; _AG_YML_SCRIPTS="$_AG_YML_CLEAN"; } ;;
-        tests) [[ -z "$_AG_YML_TESTS" ]] && { _ag_clean_yml_val "$v"; _AG_YML_TESTS="$_AG_YML_CLEAN"; } ;;
-        githooks) [[ -z "$_AG_YML_GITHOOKS" ]] && { _ag_clean_yml_val "$v"; _AG_YML_GITHOOKS="$_AG_YML_CLEAN"; } ;;
-      esac
-    elif [[ "$sec" == "enforcement" ]]; then
+    if [[ "$sec" == "enforcement" ]]; then
       case "$k" in
         mode) [[ -z "$_AG_YML_ENF_MODE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_ENF_MODE="$_AG_YML_CLEAN"; } ;;
         ratchet_since) [[ -z "$_AG_YML_RATCHET_SINCE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_RATCHET_SINCE="$_AG_YML_CLEAN"; } ;;
@@ -257,7 +252,7 @@ required_docs=(00-intent.md 00-governance.json 00.5-communication.md 01-spec.md 
 is_code_path() {
   local path="$1"
   [[ "$path" =~ ^(${docs_re}/|\.github/|\.agent-governance/|README|AGENTS\.md|CLAUDE\.md|GEMINI\.md) ]] && return 1
-  [[ "$path" =~ ^(${githooks_re}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${scripts_re}/agent-gate$|${scripts_re}/lib-json\.sh$|${scripts_re}/lib-gate-staged\.sh$|${scripts_re}/lib-gate-cold\.sh$|${scripts_re}/session-gate\.sh$|${scripts_re}/install-hook-adapter$|${scripts_re}/install-ci-adapter$|${scripts_re}/check-standards-compliance\.sh$|${scripts_re}/stamp-provenance\.sh$|${scripts_re}/generate-reading-pack\.sh$|${scripts_re}/behavior-extract\.sh$|${scripts_re}/ui-probe\.sh$|${scripts_re}/lib-suite-tree-fingerprint\.sh$|${scripts_re}/lib-suite-lock\.sh$|${scripts_re}/shard-sum\.sh$|${scripts_re}/evidence-round\.sh$|${tests_re}/run-tests\.sh$|${tests_re}/governance-smoke\.sh$|${tests_re}/audit-docs-consistency\.sh$|${tests_re}/fresh-clone-check\.sh$|${tests_re}/lib/test-harness\.sh$|${tests_re}/suites/suite-01-core\.sh$|${tests_re}/suites/suite-02-install\.sh$|${tests_re}/suites/suite-03-session\.sh$|${tests_re}/suites/suite-04-gates\.sh$|${tests_re}/suites/suite-05-adapter\.sh$|${tests_re}/suites/suite-06-runner\.sh$|${tests_re}/suites/suite-07-adapt\.sh$|${tests_re}/suites/suite-08-infra\.sh$) ]] && return 1
+  [[ "$path" =~ ^(${githooks_re}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${scripts_re}/agent-gate$|${scripts_re}/lib-json\.sh$|${scripts_re}/lib-gov-paths\.sh$|${scripts_re}/lib-gate-staged\.sh$|${scripts_re}/lib-gate-cold\.sh$|${scripts_re}/session-gate\.sh$|${scripts_re}/install-hook-adapter$|${scripts_re}/install-ci-adapter$|${scripts_re}/check-standards-compliance\.sh$|${scripts_re}/stamp-provenance\.sh$|${scripts_re}/generate-reading-pack\.sh$|${scripts_re}/behavior-extract\.sh$|${scripts_re}/ui-probe\.sh$|${scripts_re}/mcp-governance-server\.sh$|${scripts_re}/lib-suite-tree-fingerprint\.sh$|${scripts_re}/lib-suite-lock\.sh$|${scripts_re}/shard-sum\.sh$|${scripts_re}/evidence-round\.sh$|${tests_re}/run-tests\.sh$|${tests_re}/governance-smoke\.sh$|${tests_re}/audit-docs-consistency\.sh$|${tests_re}/fresh-clone-check\.sh$|${tests_re}/lib/test-harness\.sh$|${tests_re}/suites/suite-01-core\.sh$|${tests_re}/suites/suite-02-install\.sh$|${tests_re}/suites/suite-03-session\.sh$|${tests_re}/suites/suite-04-gates\.sh$|${tests_re}/suites/suite-05-adapter\.sh$|${tests_re}/suites/suite-06-runner\.sh$|${tests_re}/suites/suite-07-adapt\.sh$|${tests_re}/suites/suite-08-infra\.sh$) ]] && return 1
   [[ "$path" =~ \.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$ ]] && return 0
   if [[ "${_AG_EXT_LOADED:-0}" != "1" ]]; then
     local _ag_ext="${_AG_YML_EXT:-}"
@@ -421,6 +416,7 @@ case "$command" in
   advance)       shift; load_gate_cold; advance_cmd "$@" ;;
   next)          shift; load_gate_cold; next_cmd "$@" ;;
   fix)           shift; load_gate_cold; fix_cmd "$@" ;;
+  plan-check)    shift; load_gate_cold; plan_check_cmd "$@" ;;
   metrics)       shift; load_gate_cold; emit_metrics "$@" ;;
   doctor)        shift; load_gate_cold; doctor_cmd "$@" ;;
   --stage)
