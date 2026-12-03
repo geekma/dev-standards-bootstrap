@@ -57,7 +57,7 @@ Flags (layers; default --core when none given):
                <tests>/audit-docs-consistency.sh (通用层审计)
   --claude     CLAUDE.md 一行导入
   --ci         工程化兜底: PULL_REQUEST_TEMPLATE.md, <scripts>/check-standards-compliance.sh
-  --guard      强制执行包: <scripts>/agent-gate (+ lib-json.sh + lib-gov-paths.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0),
+  --guard      强制执行包: <scripts>/agent-gate (+ gate-policy.tsv + lib-json.sh + lib-gov-paths.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0),
                <scripts>/ui-probe.sh (可选 UI 几何探针, v4.16.0),
                <scripts>/new-change (变更入口骨架脚手架, v3.38.0),
                <scripts>/session-gate.sh + <scripts>/install-hook-adapter + <scripts>/install-ci-adapter (会话/CI动态适配, v4.7.0),
@@ -1160,6 +1160,7 @@ run_layer() {
       install_file - "$SCRIPTS_DIR/lib-gov-paths.sh" resources/templates/lib-gov-paths.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-staged.sh" resources/templates/lib-gate-staged.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-cold.sh" resources/templates/lib-gate-cold.sh 644
+      install_file - "$SCRIPTS_DIR/gate-policy.tsv" resources/templates/gate-policy.tsv 644
       install_file - "$TESTS_DIR/governance-smoke.sh" resources/templates/governance-smoke.sh 755
       install_file - "$SCRIPTS_DIR/ui-probe.sh" resources/templates/ui-probe.sh 755
       install_file - "$SCRIPTS_DIR/stamp-provenance.sh" resources/templates/stamp-provenance.sh 755

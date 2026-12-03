@@ -294,6 +294,7 @@ dev-standards-bootstrap/
         ├── lib-gov-paths.sh                # 单一真源 .agent-governance.yml paths.* 路径解析共享库（P1-1，由 gate/bootstrap/适配器/审计加载）
         ├── lib-gate-staged.sh              # agent-gate 温路径校验与阶段处理懒加载模块（CHG-158）
         ├── lib-gate-cold.sh                # agent-gate 冷路径子命令懒加载模块（ITEM-45）
+        ├── gate-policy.tsv                 # 162 条 GATE-E 规则与 12 域族单一声明式策略表（P2-1）
         ├── governance-smoke.sh             # 目标仓治理配置轻量冒烟自检（ITEM-41，→ tests/）
         ├── ui-probe.sh                     # 可选 Node+Playwright DOM 几何探针（批 F，缺依赖退出码 3，CHG-166）
         ├── uninstall-standards.sh          # 一键卸载：三层分类 + 标记核验删除 + 共享资产备份移动（v3.43.0）

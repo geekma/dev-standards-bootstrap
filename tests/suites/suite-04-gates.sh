@@ -3,13 +3,8 @@
 
 section_T38() {
 # ------------------------------------------------ T38 断言预算制静态 pin（v3.45.0，REQ-965/967）
-# audit 源层脚本 ROOT 绑定真仓——soft 行为面由交付实跑承载（对齐 T35/REQ-964 偏离先例）；
-# 此处 pin 机制存在性与接线，防静默移除。
 report "T38 audit soft bucket defined" 1 "$(grep -c 'report_soft()' "$ROOT/tests/audit-standards-src.sh")"
 report "T38 audit soft env switch" 1 "$(grep -c 'SOFT="${AGENT_GUARD_AUDIT_SOFT:-}"' "$ROOT/tests/audit-standards-src.sh")"
-# v3.86.0 (CHG-113): CI must run the source audit hard. The old pin counted any
-# mention of the variable — including the ci.yml comment — so it stayed green
-# even if a future edit added `AGENT_GUARD_AUDIT_SOFT: 1` back.
 report "T38 CI does not set soft mode" 0 "$(grep -cE '^[[:space:]]*AGENT_GUARD_AUDIT_SOFT:' "$ROOT/.github/workflows/ci.yml")"
 report "T38 CI runs the source audit hard" 1 "$(grep -cF 'bash tests/audit-standards-src.sh' "$ROOT/.github/workflows/ci.yml")"
 report "T38 assertion lifecycle section" 1 "$(grep -c '^### 5.3 断言生命周期' "$ROOT/MAINTAINER.md")"
@@ -450,21 +445,10 @@ fi
 section_T48() {
 # ------------------------------------------------ T48 版本链同源 + 批次时序措辞（v3.62.0，REQ-1018/1020）
 # TC-1073: four-chain version sameness (SKILL/AGENTS/DS/CHANGELOG) + wording
-# "first-of-day creates the batch" present, old "same-day-many" trigger gone
-# CHG-096: TC-1073 version pins recalibrated v3.72.0→v3.73.0 (four-chain bump).
-# CHG-098: TC-1073 pins recalibrated v3.73.0→v3.74.0 (four-chain bump).
-# CHG-100: TC-1073 pins recalibrated v3.75.0→v3.76.0 (four-chain bump).
-# CHG-101: TC-1073 pins recalibrated v3.76.0→v3.77.0 (four-chain bump).
-# CHG-102: TC-1073 pins recalibrated v3.77.0→v3.78.0 (four-chain bump). The two
-# footer labels no longer spell a version literal — a label carrying a stale
-# number was itself a drift source (renamed to "carries the current version").
 report "T48 TC-1073 SKILL version line bumped" 1 "$(grep -cF "version: $CURRENT_VERSION" "$ROOT/SKILL.md")"
 report "T48 TC-1073 SKILL carries current version in 3 carriers (P1-3 slimmed)" 3 "$(grep -cF "v$CURRENT_VERSION" "$ROOT/SKILL.md")"
 report "T48 TC-1073 DS footer carries the current version" 1 "$(grep -cF "规范版本：v$CURRENT_VERSION" "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
 report "T48 TC-1073 AGENTS footer carries the current version" 1 "$(grep -cF "当前对应规范版本：v$CURRENT_VERSION" "$ROOT/resources/AGENTS.md")"
-# v3.72.0 erratum (CHG-095, TC-1275): v3.70.0 is no longer the top row (v3.72.0
-# is), but its history row must stay present — grep pattern unchanged, label now
-# states the superseded-row semantics.
 report "T48 TC-1073 CHANGELOG v3.70.0 row exists (superseded by current top)" 1 "$(cat "$ROOT/resources/STANDARDS_CHANGELOG.md" "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" | grep -c '^| v3.70.0 ')"
 report "T48 TC-1073 DS §1.1 first-of-day creates batch" 2 "$(grep -cF '当天 L0/L1 变更/缺陷首个即建' "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
 report "T48 TC-1073 DS wording spots updated" 3 "$(grep -cF '首个即建' "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
@@ -544,5 +528,18 @@ scripts/agent-gate plan-check docs/changes/CHG-1710/t_cyc.md >/dev/null 2>&1; re
 printf '%s\n' '| 任务 | 依赖 |' '|---|---|' '| T-1 | T-99 |' > docs/changes/CHG-1710/t_unk.md
 scripts/agent-gate plan-check docs/changes/CHG-1710/t_unk.md >/dev/null 2>&1; _r1=$?; scripts/agent-gate plan-check CHG-NONEXISTENT >/dev/null 2>&1; _r2=$?
 report "T48 P1-5 plan-check rejects unknown dep (rc1) & missing arg (rc2)" 1 "$([[ "$_r1" -eq 1 && "$_r2" -eq 2 ]] && echo 1 || echo 0)"
+out=$(scripts/agent-gate policy --check 2>&1); report "T48 P2-1 policy --check exits 0" 0 $?
+out=$(scripts/agent-gate policy --json 2>&1)
+check_output "T48 P2-1 policy --json counts 12 families and 10 core env" '"families":12,"total_codes":162,"core_env_vars":10' "$out"
+out=$(scripts/agent-gate policy --code GATE-E17 2>&1)
+check_output "T48 P2-1 policy --code E17 shows family and fix" 'family: spec-design' "$out"
+check_output "T48 P2-1 policy --code E17 mentions agent-gate fix" 'agent-gate fix' "$out"
+scripts/agent-gate policy --family invalid_fam >/dev/null 2>&1; report "T48 P2-1 policy --family invalid exits 2" 2 $?
+printf 'code\tfamily\tseverity\tmin_risk\tevidence\texemption\texpected\tallowed\tfix\tref\nGATE-E17\tspec-design\tgate\tall\tev\tnone\ta\tb\tc\td\nGATE-E17\tspec-design\tgate\tall\tev\tnone\ta\tb\tc\td\n' > docs/changes/CHG-1710/bad_pol.tsv
+scripts/agent-gate policy --check --file docs/changes/CHG-1710/bad_pol.tsv >/dev/null 2>&1
+report "T48 P2-1 policy --check rejects duplicate code (rc1)" 1 $?
+printf 'overrides:\n  review_round_limit: 5\n' > .agent-governance.yml
+report "T48 P2-1 overrides.review_round_limit resolves from yaml" 5 "$(bash -c '. scripts/lib-gov-paths.sh; . scripts/lib-gate-staged.sh; review_round_limit')"
+report "T48 P2-1 env overrides yaml review_round_limit" 7 "$(AGENT_GUARD_REVIEW_ROUND_LIMIT=7 bash -c '. scripts/lib-gov-paths.sh; . scripts/lib-gate-staged.sh; review_round_limit')"
 }
 

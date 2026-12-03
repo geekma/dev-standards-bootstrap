@@ -294,6 +294,7 @@ dev-standards-bootstrap/
         ├── lib-gov-paths.sh                # Shared single-source .agent-governance.yml paths.* resolver (P1-1, sourced by gate/bootstrap/adapters/audits)
         ├── lib-gate-staged.sh              # Lazy-loaded warm staged/stop/begin/preflight tier for agent-gate (CHG-158)
         ├── lib-gate-cold.sh                # Lazy-loaded cold subcommand handlers for agent-gate (ITEM-45)
+        ├── gate-policy.tsv                 # Single declarative policy table for 162 GATE-E rules across 12 families (P2-1)
         ├── governance-smoke.sh             # Lightweight target-repo governance smoke self-check (ITEM-41, -> tests/)
         ├── ui-probe.sh                     # Optional Node+Playwright DOM geometry probe (Batch F, exits 3 when unavailable, CHG-166)
         ├── uninstall-standards.sh          # One-step uninstall: tiered removal + marker-verified delete + backup-move for shared assets (v3.43.0)

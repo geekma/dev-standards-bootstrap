@@ -2726,6 +2726,44 @@ plan_check_cmd() { # [<chg>|<file>] [--json] — P1-5 task DAG cycle, critical-p
       else printf "plan-check: ok tasks=%d completed=%d blocked=%d critical_path=%s bottleneck=%s avg_est_ratio=%s\n", n, done_c, blk_c, (cp==""?"none":cp), (bn==""?"none":bn), ratio
     }' "$tgt"
 }
+policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]] — P2-1 declarative policy
+  local mode="summary" arg="" pf="" fams="env-cli|artifact-layout|governance-schema|spec-design|confirmation-auth|provenance-identity|defect-track|delivery-masters|verification-ci|review-quality|ui-behavior|accountability-security"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --code) shift; [[ $# -gt 0 && -n "${1:-}" ]] || { echo "agent-gate: policy --code requires a GATE-E code" >&2; exit 2; }; mode="code"; arg="$1" ;;
+      --family) shift; [[ $# -gt 0 && -n "${1:-}" ]] || { echo "agent-gate: policy --family requires a family name" >&2; exit 2; }; mode="family"; arg="$1" ;;
+      --json) mode="json" ;;
+      --check) mode="check" ;;
+      --file) shift; [[ $# -gt 0 && -n "${1:-}" ]] || { echo "agent-gate: policy --file requires a path" >&2; exit 2; }; pf="$1" ;;
+      *) echo "agent-gate: policy unknown arg '$1'" >&2; exit 2 ;;
+    esac; shift
+  done
+  [[ -n "$pf" ]] || pf=$(_gate_policy_file 2>/dev/null) || { echo "agent-gate: cannot locate gate-policy.tsv" >&2; exit 2; }
+  [[ -f "$pf" ]] || { echo "agent-gate: policy file not found: $pf" >&2; exit 2; }
+  case "$mode" in
+    check)
+      awk -F'\t' -v fams="$fams" 'BEGIN{split(fams,a,"|"); for(i in a) okf[a[i]]=1}
+        {gsub(/\r/,"")} NR==1{if(NF!=10||$1!="code"){print "bad header" > "/dev/stderr"; e=1}; next}
+        {if(NF!=10){printf "line %d: expected 10 fields, got %d\n",NR,NF > "/dev/stderr"; e=1; next}
+         if($1!~/^GATE-E[0-9]+$/){printf "line %d: bad code %s\n",NR,$1 > "/dev/stderr"; e=1}
+         if(seen[$1]++){printf "line %d: duplicate %s\n",NR,$1 > "/dev/stderr"; e=1}
+         if(!($2 in okf)){printf "line %d: unknown family %s\n",NR,$2 > "/dev/stderr"; e=1}
+         if($3!="hard"&&$3!="gate"){printf "line %d: bad severity %s\n",NR,$3 > "/dev/stderr"; e=1}
+         for(i=1;i<=10;i++) if($i==""){printf "line %d: empty col %d\n",NR,i > "/dev/stderr"; e=1}}
+        END{if(NR<2){print "empty policy" > "/dev/stderr"; e=1}; exit (e?1:0)}' "$pf" || exit 1
+      echo "policy: OK ($pf)" ;;
+    json)
+      awk -F'\t' -v pf="$pf" 'NR>1{gsub(/\r/,""); f[$2]=1; n++} END{for(k in f) nf++; printf "{\"families\":%d,\"total_codes\":%d,\"core_env_vars\":10,\"policy_file\":\"%s\"}\n",nf+0,n+0,pf}' "$pf" ;;
+    code)
+      awk -F'\t' -v c="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $1==c {printf "code: %s\nfamily: %s\nseverity: %s\nmin_risk: %s\nevidence: %s\nexemption: %s\nexpected: %s\nallowed: %s\nfix: %s\nref: %s\n",$1,$2,$3,$4,$5,$6,$7,$8,$9,$10; ok=1; exit} END{exit (ok?0:2)}' "$pf" || { echo "agent-gate: unknown policy code '$arg'" >&2; exit 2; } ;;
+    family)
+      [[ "|$fams|" == *"|$arg|"* ]] || { echo "agent-gate: unknown policy family '$arg'" >&2; exit 2; }
+      awk -F'\t' -v fam="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $2==fam {printf "%s\t%s\t%s\t%s\n",$1,$3,$4,$5}' "$pf" ;;
+    summary)
+      printf 'family\tcount\thard\tgate\n'
+      awk -F'\t' 'NR>1{gsub(/\r/,""); tot[$2]++; if($3=="hard") h[$2]++; else g[$2]++} END{for(k in tot) printf "%s\t%d\t%d\t%d\n",k,tot[k],h[k]+0,g[k]+0}' "$pf" | LC_ALL=C sort ;;
+  esac
+}
 print_help_cmd() {
   cat <<'EOF'
 Usage:
@@ -2744,6 +2782,7 @@ Usage:
   scripts/agent-gate advance [change-id]                     # v4.8.0: auto-advance next unpassed stage gate (ITEM-26)
   scripts/agent-gate next [change-id] [--json]               # v4.8.0: read-only state-machine wizard (ITEM-27)
   scripts/agent-gate fix [change-id]                         # v4.8.0: mechanical P00-P12 / RTVM / provenance fix (ITEM-28)
+  scripts/agent-gate policy [--code <GATE-E>|--family <name>|--json|--check]  # P2-1: declarative gate policy table
   scripts/agent-gate record-red <change-id> [--layer unit|api|e2e|manual] [--target-tests <spec>] [--accept-unclassified <reason>] -- <cmd> # v4.8.0/v4.15.0: record classified red-first receipt
   scripts/agent-gate record-green <change-id> -- <cmd>       # v4.15.0: record matching green receipt after tree change
   scripts/agent-gate escape <BUG-id> --should-catch <layer>  # v4.15.0: register post-claim defect escape + eval case

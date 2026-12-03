@@ -359,7 +359,7 @@ _new_repo_prewarm() {
     seed_project_masters
     cp "$GATE_SRC" scripts/agent-gate
     chmod +x scripts/agent-gate
-    for _nr_lib in lib-json.sh lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh ui-probe.sh; do
+    for _nr_lib in gate-policy.tsv lib-json.sh lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh ui-probe.sh; do
       if [[ -f "$ROOT/resources/templates/$_nr_lib" ]]; then
         cp "$ROOT/resources/templates/$_nr_lib" "scripts/$_nr_lib"
         [[ -x "$ROOT/resources/templates/$_nr_lib" ]] && chmod +x "scripts/$_nr_lib"
