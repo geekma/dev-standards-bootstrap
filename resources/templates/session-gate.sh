@@ -333,9 +333,9 @@ sg_cost_line() { # one human-readable cost line for status/idle (never fails)
   # v3.91.0 (CHG-127, G19): cost-driven switch — H2/H3 must name the handoff action.
   case "$lvl" in
     H2|H3)
-      printf -- '- handoff：水位 %s（%s%%）——在阶段边界写 docs/changes/<CHG>/handoff.md 并换新会话（§2.9.6/§17.3）；AGENT_GUARD_ALLOW_OVER_WATER=1 须在 09 登记\n' "$lvl" "$pct" ;;
+      printf -- '- handoff：水位 %s（%s%%）——在阶段边界写 docs/changes/<CHG>/handoff.md 并换新会话（§2.9.6/§17.3）；输出 handoff 文件信息 + 独立代码块可复制换挡话术；AGENT_GUARD_ALLOW_OVER_WATER=1 须在 09 登记\n' "$lvl" "$pct" ;;
     H1)
-      printf -- '- handoff：水位 %s（%s%%）——准备 handoff 文档，下个阶段边界换挡（§2.9.6/§17.3）\n' "$lvl" "$pct" ;;
+      printf -- '- handoff：水位 %s（%s%%）——准备 handoff 文档（含 handoff 文件信息 + 可复制换挡话术），下个阶段边界换挡（§2.9.6/§17.3）\n' "$lvl" "$pct" ;;
   esac
 }
 
@@ -443,7 +443,7 @@ stats_warnings() { # 软执法黄灯：idle/status 时提示，不阻断（硬�
     report_add "- YELLOW: bash 调用 ${b} 次超勘探预算（20）——合并/下放，超标原因登记 09"
   fi
   if [[ "${t:-0}" -gt "$limit" ]]; then
-    emit "session-gate: YELLOW — ${t} turns > ${limit} (§2.9.6)——handoff 换挡，gate begin 已拒开新变更"
+    emit "session-gate: YELLOW — ${t} turns > ${limit} (§2.9.6)——handoff 换挡（输出 handoff 文件信息 + 独立代码块可复制换挡话术），gate begin 已拒开新变更"
     report_add "- YELLOW: 会话 ${t} 轮超 ${limit} 换挡线（§2.9.6）——handoff"
   fi
   # v3.73.0（CHG-096，REQ-1100/1102）：长任务等待 + 全量回归两盏黄灯（软执法）
@@ -483,9 +483,9 @@ stats_warnings() { # 软执法黄灯：idle/status 时提示，不阻断（硬�
     _hc=$(stat_get_s change); [[ -n "$_hc" ]] || _hc="none"
     _hs=$(stat_get_s stage); [[ -n "$_hs" ]] || _hs="unknown"
     [[ "$_hc" != "none" && "$_hc" != "-" ]] && _hn="scripts/agent-gate resume $_hc" || _hn="scripts/agent-gate next"
-    sg_write_atomic "$STATE_DIR/handoff.md" '# Session Shift Handoff (P1-9)\n- generated_at: %s\n- change: %s\n- stage: %s\n- turns: %s/%s\n- state_bytes: %s/%s\n- next: %s\n' \
-      "$(now_iso)" "$_hc" "$_hs" "${t:-0}" "$shift_turns" "$state_bytes" "$state_max" "$_hn"
-    emit "session-gate: SHIFT-GUARD — turns=${t:-0}/${shift_turns} state_bytes=${state_bytes}/${state_max}; wrote ${STATE_DIR}/handoff.md — start a fresh session"
+    sg_write_atomic "$STATE_DIR/handoff.md" '# Session Shift Handoff (P1-9)\n- generated_at: %s\n- change: %s\n- stage: %s\n- turns: %s/%s\n- state_bytes: %s/%s\n- next: %s\n- shift_prompt: 请阅读 %s 重建上下文（变更：%s，阶段：%s），继续执行：%s\n' \
+      "$(now_iso)" "$_hc" "$_hs" "${t:-0}" "$shift_turns" "$state_bytes" "$state_max" "$_hn" "$STATE_DIR/handoff.md" "$_hc" "$_hs" "$_hn"
+    emit "session-gate: SHIFT-GUARD — turns=${t:-0}/${shift_turns} state_bytes=${state_bytes}/${state_max}; wrote ${STATE_DIR}/handoff.md — copy to new session: 请阅读 ${STATE_DIR}/handoff.md 重建上下文（变更：${_hc}，阶段：${_hs}），继续执行：${_hn}"
     report_add "- SHIFT-GUARD: turns=${t:-0}/${shift_turns} state_bytes=${state_bytes}/${state_max} -> wrote ${STATE_DIR}/handoff.md"
   fi
 }
@@ -619,7 +619,7 @@ if [[ "$mode" == "count" ]]; then
       water_write "$t"
       limit="${AGENT_GUARD_SESSION_TURN_LIMIT:-50}"
       if [[ "$t" -ge "$limit" && $(( (t - limit) % 10 )) -eq 0 ]]; then
-        emit "session-gate: TURN LIMIT — ${t} turns >= ${limit} (§2.9.6)——handoff 换挡；gate begin 拒开新变更（AGENT_GUARD_ALLOW_OVER_WATER=1 豁免须登记 09）"
+        emit "session-gate: TURN LIMIT — ${t} turns >= ${limit} (§2.9.6)——handoff 换挡（输出 handoff 文件信息 + 独立代码块可复制换挡话术）；gate begin 拒开新变更（AGENT_GUARD_ALLOW_OVER_WATER=1 豁免须登记 09）"
       fi
       ;;
     tool)
@@ -683,7 +683,7 @@ if [[ "$mode" == "check" ]]; then
     t=$(sed -nE 's/.*"turns"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$WATER_FILE" | head -1)
     limit="${AGENT_GUARD_SESSION_TURN_LIMIT:-50}"
     if [[ "${t:-0}" -ge "$limit" ]]; then
-      echo "session-gate: HARD STOP — ${t} turns >= ${limit} (§2.9.6): run /handoff, write the handoff doc, continue in a new session; AGENT_GUARD_SESSION_TURN_LIMIT=<n> re-arms (justification goes in 09 重要上下文)." >&2
+      echo "session-gate: HARD STOP — ${t} turns >= ${limit} (§2.9.6): run /handoff, write the handoff doc, output handoff file path + copyable shift prompt block for the user, continue in a new session; AGENT_GUARD_SESSION_TURN_LIMIT=<n> re-arms (justification goes in 09 重要上下文)." >&2
       exit 2
     fi
   fi
