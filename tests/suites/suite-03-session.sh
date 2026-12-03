@@ -275,8 +275,8 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
   report "T26 P1-9 under threshold creates no handoff.md" 0 "$([[ -e .agent-state/handoff.md ]] && echo 1 || echo 0)"
   AGENT_GUARD_SESSION_SHIFT_TURNS=60 AGENT_GUARD_STATE_MAX_BYTES=65536 bash scripts/session-gate.sh count turn >/dev/null 2>&1
   out=$(AGENT_GUARD_SESSION_SHIFT_TURNS=2 AGENT_GUARD_STATE_MAX_BYTES=65536 bash scripts/session-gate.sh status 2>&1)
-  check_output "T26 P1-9 over turns emits SHIFT-GUARD" 'SHIFT-GUARD' "$out"
-  report "T26 P1-9 writes handoff.md <= 15 lines" 1 "$([[ -s .agent-state/handoff.md && "$(wc -l < .agent-state/handoff.md | tr -d ' ')" -le 15 ]] && echo 1 || echo 0)"
+  check_output "T26 P1-9 over turns emits SHIFT-GUARD + copy prompt" 'SHIFT-GUARD.*copy to new session:' "$out"
+  report "T26 P1-9 writes handoff.md <= 15 lines with shift_prompt" 1 "$([[ -s .agent-state/handoff.md && "$(wc -l < .agent-state/handoff.md | tr -d ' ')" -le 15 ]] && grep -q '^- shift_prompt:' .agent-state/handoff.md && echo 1 || echo 0)"
   rm -f .agent-state/handoff.md
   rm -f .agent-governance.yml
 else

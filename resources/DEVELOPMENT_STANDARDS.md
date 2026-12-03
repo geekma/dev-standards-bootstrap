@@ -610,11 +610,11 @@ RTVM（§1.2）在此场景**扩展第五维度**。以下映射表与 RTVM 并�
 > 管会话形态的 token 成本（§2.9.5 管调用单价；量纲：cache_read = 上下文水位 × 轮数，单会话不换挡即成本乘数失控）。
 
 - **单会话单主题**：只做一个变更/主题；禁止混排 bugfix 与 CHG 工作（串行拆会话）。
-- **换挡阈值**：超过 50 轮、主题切换、或上下文长期高位（窗口逼近上限 / cache_read 异常）时，必须 handoff 后开新会话，从磁盘重建状态（§2.16.1）；**同一阈值经 §2.2 subagent 硬预算（v3.98.0）覆盖子代理**——主会话按本条 handoff，子代理由 orchestrator 重派切片；每次交付前在 09「重要上下文」做**换挡检查登记**（轮数/换挡/理由）。水位线未 handoff 时 `gate begin` 以 **GATE-E74** 拒开新变更；**会话红灯未清同样禁开新变更（GATE-E75，v3.41.0）**——红灯报告**新于最后交付的 09-changelog** 时 `begin` 拒绝。豁免 env（OVER_WATER/OVER_RED/NO_SHIFT）、阈值与证据形态机制**唯一权威 = `resources/templates/agent-gate.sh`（水位/红灯/交付判定）与 `resources/templates/session-gate.sh` 头注释（计数/pattern）**。
-- **事件型换挡触发（v3.63.0，REQ-1032）**：任一变更 **commit 完成 / 交付宣言之后**，收尾动作必须包含 ①handoff 文档落盘（写 `docs/changes/<变更号>/handoff.md` 或活跃 BATCH 目录）②显式换挡声明（本会话终结、后开新会话）。不换挡继续在同会话开新变更：`gate begin` 以 **GATE-E89** 硬拦（E112 为 stop 侧镜像；豁免 `AGENT_GUARD_ALLOW_NO_SHIFT=1` 须 09 登记；同批次连续变更/用户明示继续方可豁免）。机制细节唯一权威 = `resources/templates/agent-gate.sh`。**豁免边界**：豁免不是默许，连续三次同会话免换挡按 §5 反模式登记。
-- **水位与遥测机校（v3.38.0；沿革见 STANDARDS_CHANGELOG）**：`scripts/session-gate.sh` 是 harness 无关计数通用层（bash 零依赖）。三条不变量与全部机制细节**唯一权威 = `resources/templates/session-gate.sh` 与 `resources/templates/install-hook-adapter.sh` 头注释「机制细节（唯一权威）」块**（v3.70.0，CHG-045 形状移出）。
-- **勘探预算机校（v3.39.0；v3.60.0 分级，FU-909）**：`session-gate idle/status` 单会话 `bash` >20 亮黄灯（软执法），超标原因登记 09；编码/落点类硬约束与验证调用单列台账的分级口径**唯一权威=AGENTS.md 纪律节**。
-- **调用批处理、增量读与分阶段最小读集（v3.77.0/v3.80.0，CHG-101/107，REQ-1124/1125/1153）**：独立命令合并单调用；同文件一次多段 edit 禁高频小步写（重付全前缀）；追加定点写；按阶段定点读永不整读（begin=§1.1/§2.5、测试=§2.13/§2.17.4、stop=§2.13/§1.3、编码=R 行锚点）。细则唯一权威=AGENTS.md 纪律 12/13/15；机校=session-gate edits 黄灯。
+- **换挡阈值**：超过 50 轮、主题切换或上下文高位（逼近上限/cache_read 异常）即 handoff 开新会话，从磁盘重建状态（§2.16.1）；**§2.2 subagent 预算同适用**（子代理由 orchestrator 重派）；交付前在 09「重要上下文」登记**换挡检查**。未 handoff 时 `begin` 以 **GATE-E74** 拒开；**红灯新于末次 09-changelog 亦以 GATE-E75 拒开**。豁免（OVER_WATER/OVER_RED/NO_SHIFT）、阈值与证据机制**唯一权威=`resources/templates/agent-gate.sh`（水位/红灯/交付）与 `resources/templates/session-gate.sh` 头注释**。
+- **事件型换挡与输出规范（v3.63.0，REQ-1032）**：**commit 完成 / 交付宣言或触发换挡时**，必须 ①写 `docs/changes/<变更号>/handoff.md`（或 BATCH/状态 `handoff.md`）②显式换挡声明，并**向用户同时给出：handoff 文件信息（路径、变更、阶段与下一步）+ 独立代码块的一键可复制换挡话术（复制进新会话即可续接）**。不换挡同会话开新单：`begin` 以 **GATE-E89** 硬拦（stop 侧镜像 **E112**；豁免 `AGENT_GUARD_ALLOW_NO_SHIFT=1` 须 09 登记；连三次免换挡按 §5 反模式）。机制权威=`resources/templates/agent-gate.sh`。
+- **水位与遥测机校（v3.38.0；见 STANDARDS_CHANGELOG）**：`scripts/session-gate.sh` 为 harness 无关计数层，全部细节**唯一权威=`resources/templates/session-gate.sh` 与 `resources/templates/install-hook-adapter.sh` 头注释「机制细节（唯一权威）」块**。
+- **勘探预算机校（v3.39.0）**：`session-gate idle/status` `bash`>20 亮黄灯登记 09；分级口径**唯一权威=AGENTS.md 纪律节**。
+- **调用批处理、增量读与分阶段最小读集（v3.77.0/v3.80.0，CHG-101/107，REQ-1124/1125/1153）**：独立命令合并单调用，同文件多 edit 合并、追加定点写、按阶段定点读（begin=§1.1/§2.5、测试=§2.13/§2.17.4、stop=§2.13/§1.3、编码=R 行锚点）。权威=AGENTS.md 纪律 12/13/15；机校=session-gate edits 黄灯。
 - **过程违规**：明知超标续用同一会话按 §5 反模式登记（证据落 09）。
 - **定向验证优先（v3.25.0；v3.98.0 修复批场景扩充）**：模块/单测级验证命令先行，全量回归仅由门禁（stop/staged/CI）统一触发；评审修复批后仅重跑受影响面（§2.5 阶段 8，REQ-1354）。细则唯一权威=AGENTS.md 纪律 7。
 

@@ -136,7 +136,24 @@ batch_put() { # <doc>
   fi
 }
 
+today=$(date -u +%Y%m%d)
+batch="$change_root/BATCH-$today"
 if [[ "$spec_delta" -eq 1 ]]; then
+  if [[ -d "$batch" && "${AGENT_GUARD_ALLOW_INDEPENDENT:-}" != "1" ]]; then
+    if grep -qE "^##[[:space:]]+$id([[:space:]]|$)" "$batch/spec-delta.md" 2>/dev/null; then
+      die "NC-E08: $batch/spec-delta.md already contains $id — open a new change id"
+    fi
+    batch_put 00-governance.json
+    if [[ -s "$tmpl_dir/spec-delta.md" ]]; then
+      batch_put spec-delta.md
+    elif [[ ! -e "$batch/spec-delta.md" ]]; then
+      { printf '# BATCH-%s spec-delta.md\n\n## %s\n\n## 目标\n- 待填\n\n## 改动范围与验证\n- 待填\n' "$today" "$id"; } > "$batch/spec-delta.md" || write_fail "$batch/spec-delta.md"
+    else
+      { printf '\n## %s\n\n## 目标\n- 待填\n\n## 改动范围与验证\n- 待填\n' "$id"; } >> "$batch/spec-delta.md" || write_fail "$batch/spec-delta.md"
+    fi
+    echo "new-change: batch-joined L1 spec-delta in $batch (## $id)"
+    exit 0
+  fi
   d="$change_root/$id"
   [[ ! -e "$d" ]] || die "NC-E08: $d already exists — open a new change id"
   mkdir -p "$d" 2>/dev/null || write_fail "$d"
@@ -148,12 +165,13 @@ if [[ "$spec_delta" -eq 1 ]]; then
       printf '# L1 Spec Delta：%s\n\n## 目标\n- 待填\n\n## 改动范围与验证\n- 待填\n' "$id" > "$d/$doc" || write_fail "$d/$doc"
     fi
   done
+  if [[ "$id" != BATCH-* && "${AGENT_GUARD_ALLOW_INDEPENDENT:-}" != "1" ]]; then
+    echo "new-change: NOTE — §1.1 当日首个 L0/L1 变更/缺陷（含 BUG-xxx）建议建批目录 BATCH-$today（例: scripts/new-change BATCH-$today --risk $risk --spec-delta）" >&2
+  fi
   echo "new-change: scaffolded L1 spec-delta set in $d"
   exit 0
 fi
 
-today=$(date -u +%Y%m%d)
-batch="$change_root/BATCH-$today"
 use_batch=0
 if [[ -d "$batch" ]]; then
   case "$risk" in
@@ -166,6 +184,8 @@ if [[ -d "$batch" ]]; then
       ;;
     *) echo "new-change: L2/L3 never join a batch (standards §1.1) — dedicated dir" ;;
   esac
+elif [[ ( "$risk" == "L0" || "$risk" == "L1" ) && "$id" != BATCH-* && "${AGENT_GUARD_ALLOW_INDEPENDENT:-}" != "1" ]]; then
+  echo "new-change: NOTE — §1.1 当日首个 L0/L1 变更/缺陷（含 BUG-xxx）建议直接建批目录 BATCH-$today（独立目录须在 begin 过 GATE-E86 或设 AGENT_GUARD_ALLOW_INDEPENDENT=1）" >&2
 fi
 
 if [[ "$use_batch" == 1 ]]; then
