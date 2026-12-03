@@ -417,6 +417,7 @@ case "$command" in
   next)          shift; load_gate_cold; next_cmd "$@" ;;
   fix)           shift; load_gate_cold; fix_cmd "$@" ;;
   policy)        shift; load_gate_cold; policy_cmd "$@" ;;
+  rtvm)          shift; load_gate_cold; rtvm_cmd "$@" ;;
   plan-check)    shift; load_gate_cold; plan_check_cmd "$@" ;;
   metrics)       shift; load_gate_cold; emit_metrics "$@" ;;
   doctor)        shift; load_gate_cold; doctor_cmd "$@" ;;

@@ -865,24 +865,16 @@ require_section_or_decl() { # <file> <keyword> [decl_regex]
 # v3.67.0 (CHG-090, REQ-1056): the UI-change declaration is the switch for the
 # whole UX conditional lane (03.6 artifact + E2E threshold + usability UAT).
 # Anchored to the value right after the colon so a template comment that merely
-# MENTIONS "true" (e.g. `ui_change：false <!-- 改 true -->`) cannot switch it on.
-ui_change_true() { # <spec-file> -> 0 when the spec declares ui_change: true
-  # v3.67.0 (CHG-090): the switch is the DECLARATION BULLET only —
-  # `- **ui_change**: true`. Prose mentions of `ui_change:true` inside REQ
-  # text (CHG-090's own 01-spec tripped this), template comments and the
-  # documented `true|false` literal form must not arm the lane. HTML comments
-  # are stripped first; the value is anchored right after the colon and must
-  # end at a word boundary.
+ui_change_true() { # <spec-file> -> 0 when frontmatter or bullet declares ui_change: true
+  local fm=""; command -v md_frontmatter_get >/dev/null 2>&1 && fm=$(md_frontmatter_get "$1" ui_change 2>/dev/null || true)
+  case "$fm" in true) return 0 ;; false) return 1 ;; esac
   sed 's/<!--[^>]*-->//g' "$1" 2>/dev/null \
     | grep -qE '^[[:space:]]*[-*][[:space:]]*\*\*ui_change\*\*(：|:)[[:space:]]*`?true`?([[:space:]]|$|）|\))'
 }
 
-# v3.68.0 (CHG-043): declaration bullet parser for the G13/G14 lane switches —
-# same family as ui_change_true: bullet form only, HTML comments stripped,
-# 未命中/未声明 (or absent) disarms the lane. Value may be a path with spaces.
-spec_decl() { # <spec-file> <key> -> declared value or "" (lane disarmed)
-  local v
-  v=$(sed 's/<!--[^>]*-->//g' "$1" 2>/dev/null \
+spec_decl() { # <spec-file> <key> -> declared value or "" (frontmatter first, then bullet)
+  local v=""; command -v md_frontmatter_get >/dev/null 2>&1 && v=$(md_frontmatter_get "$1" "$2" 2>/dev/null || true)
+  [[ -n "$v" ]] || v=$(sed 's/<!--[^>]*-->//g' "$1" 2>/dev/null \
     | grep -m1 -E "^[[:space:]]*[-*][[:space:]]*\*\*$2\*\*(：|:)" \
     | sed -E "s/^[[:space:]]*[-*][[:space:]]*\*\*$2\*\*(：|:)[[:space:]]*//" \
     | tr -d '`' || true)
@@ -1033,8 +1025,9 @@ entry_gate_docs_present() { # <id> — narrowed begin face (v3.89.0, DES-1960)
 # A stage gate may only open when the PREVIOUS stage's deliverables are actually
 # on disk — including the RTVM row it owes. Placeholder shapes (<REQ-xxx>) do
 # not count; only numbered ids do.
-rtvm_has() { # <file> <REQ|DES|T|TC> -> 0 when a numbered id of that dimension exists
-  local f="$1" dim="$2"
+rtvm_has() { # <file> <REQ|DES|T|TC> -> 0 when a numbered id exists (rtvm.json preferred)
+  local f="$1" dim="$2" rj="$(dirname "$1")/rtvm.json"
+  if [[ -s "$rj" ]] && command -v rtvm_json_has >/dev/null 2>&1; then rtvm_json_has "$rj" "$dim"; return $?; fi
   [[ -s "$f" ]] || return 1
   case "$dim" in
     REQ) grep -qE '(^|[|`[:space:]])`?REQ-[0-9]+' "$f" 2>/dev/null ;;
@@ -3044,7 +3037,7 @@ review_runtime_raw() { # adapter --detect run INSIDE the target repo (never the 
 }
 
 review_ui_change() { # <change-dir> -> 0 when 01-spec declares ui_change: true
-  grep -qE '^[[:space:]]*ui_change[[:space:]]*:[[:space:]]*true' "$1/01-spec.md" 2>/dev/null
+  ui_change_true "$1/01-spec.md" 2>/dev/null
 }
 
 review_roles_for() { # <change-dir> <id> -> space-separated role names
@@ -4242,41 +4235,29 @@ core_gate_check() { # <change-id> — E149 receipt / E150 red→green / E151 ind
     fi
   fi
 }
-unverified_req_check() { # <id> — E154: unverified RTVM REQs must be declared in 09 (no silent downgrade)
-  local id="$1" d spec rtvm log req row status unverified="" missing="" section e154=""
+unverified_req_check() { # <id> — E154: unverified RTVM REQs must be declared in 09 (rtvm.json preferred)
+  local id="$1" d spec rtvm rj log req row status unverified="" missing="" section e154=""
   d=$(change_dir "$id" 2>/dev/null) || return 0
   [[ -d "$d" ]] || return 0
-  spec="$d/01-spec.md"; rtvm="$d/01.5-rtvm-matrix.md"; log="$d/09-changelog.md"
-  # Review F3 (CHG-131): 01.5 missing while 01-spec exists used to be judged
-  # "rtvm gate green" — the matrix is a spec-stage deliverable (v3.91.5), so a
-  # spec without one is a broken artifact set at ANY stage: judge it
-  # CANNOT-PASS through the same single die site. 09 stays a silent skip when
-  # absent: its existence is the change's closed/delivery marker (begin
-  # REFUSES when 09 exists, CHG-007), so mid-change staged/pre-commit runs
-  # legitimately have no 09 yet — the E154 declaration contract bites at stop,
-  # where the changelog is already mandatory. `-f` not `-s`: only absent
-  # artifacts count here; absent matrix ROWS stay the FU-130-9 "nothing to
-  # verify" case.
+  spec="$d/01-spec.md"; rtvm="$d/01.5-rtvm-matrix.md"; rj="$d/rtvm.json"; log="$d/09-changelog.md"
   e154=""
-  if [[ -f "$spec" && ! -f "$rtvm" ]]; then
+  if [[ -f "$spec" && ! -f "$rtvm" && ! -f "$rj" ]]; then
     e154="cannot judge: 01.5-rtvm-matrix.md is missing while 01-spec exists"
-  fi
-  if [[ -z "$e154" ]]; then
-    [[ -f "$spec" && -f "$rtvm" && -f "$log" ]] || return 0
+  elif [[ -s "$rj" ]] && command -v rtvm_json_validate >/dev/null 2>&1; then
+    if ! rtvm_json_validate "$rj"; then
+      e154="rtvm.json has unparsed/malformed rows"
+    elif [[ -f "$log" ]]; then
+      unverified=$(rtvm_json_unverified "$rj" 2>/dev/null || true)
+    fi
+  elif [[ -f "$spec" && -f "$rtvm" && -f "$log" ]]; then
     for req in $(grep -oE 'REQ-[0-9]+' "$spec" | sort -u); do
-      # FU-130-9 (CHG-131): `grep … | head -1` exits rc=1 under pipefail when the
-      # REQ has no 01.5 row (e.g. 01-spec citing an older change's REQ), and set -e
-      # then aborts the WHOLE gate with zero output. An absent row is a legitimate
-      # "nothing to verify here" — absorb it and continue.
       row=$(grep -m1 -E "^\|[[:space:]]*$req[[:space:]]*\|" "$rtvm" || true)
       [[ -n "$row" ]] || continue
-      # Verification state = LAST non-empty column (the template's 验证状态 column).
       status=$(printf '%s' "$row" | awk -F'|' '{for(i=NF;i>=2;i--){gsub(/^[ \t]+|[ \t]+$/,"",$i); if($i!=""){print $i; exit}}}')
       case "$status" in *✅*|*PASS*|*Pass*|*pass*|*已验*|*通过*) ;; *) unverified="${unverified}${unverified:+ }$req" ;; esac
     done
-    # v3.92.2: the contract only bites when something is actually unverified.
-    # All-✅ changes (and fixtures with no REQ rows) have nothing to declare.
-    [[ -n "$unverified" ]] || return 0
+  fi
+  if [[ -z "$e154" && -f "$spec" && -f "$log" && -n "$unverified" ]]; then
     section=$(awk '/^#{3,4}[[:space:]]*未验证 REQ 清单/{f=1;next} f&&/^#{1,4}[[:space:]]/{exit} f{print}' "$log" 2>/dev/null)
     if [[ -z "$section" ]]; then
       e154="09-changelog.md has no 『未验证 REQ 清单』 section (must list: $unverified)"

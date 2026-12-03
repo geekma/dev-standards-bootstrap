@@ -2764,6 +2764,19 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
       awk -F'\t' 'NR>1{gsub(/\r/,""); tot[$2]++; if($3=="hard") h[$2]++; else g[$2]++} END{for(k in tot) printf "%s\t%d\t%d\t%d\n",k,tot[k],h[k]+0,g[k]+0}' "$pf" | LC_ALL=C sort ;;
   esac
 }
+rtvm_cmd() { # check|render|import|stats <CHG|file> [--json] — P2-2 structured RTVM
+  local sub="${1:-}" tgt="${2:-}" d="" f="" out=""
+  [[ -n "$sub" && -n "$tgt" ]] || { echo "agent-gate: usage: scripts/agent-gate rtvm check|render|import|stats <CHG|file>" >&2; exit 2; }
+  if [[ -f "$tgt" ]]; then f="$tgt"; d=$(dirname "$tgt")
+  else d=$(change_dir "$tgt" 2>/dev/null) || { echo "agent-gate: change not found: $tgt" >&2; exit 2; }; fi
+  case "$sub" in
+    check)  [[ -n "$f" ]] || { [[ -f "$d/rtvm.json" ]] && f="$d/rtvm.json" || f="$d/01.5-rtvm-matrix.md"; }; if [[ "$f" == *.json ]]; then rtvm_json_validate "$f"; else rtvm_md_to_json "$f" "$tgt" >/dev/null; fi ;;
+    render) [[ -n "$f" ]] || f="$d/rtvm.json"; rtvm_json_render_md "$f" ;;
+    import) [[ -n "$f" ]] || f="$d/01.5-rtvm-matrix.md"; out=$(rtvm_md_to_json "$f" "${tgt##*/}") || exit 1; printf '%s\n' "$out" > "$d/rtvm.json"; echo "rtvm: wrote $d/rtvm.json" ;;
+    stats)  [[ -n "$f" ]] || { [[ -f "$d/rtvm.json" ]] && f="$d/rtvm.json" || f="$d/01.5-rtvm-matrix.md"; }; rtvm_stats_json "$f" "$tgt" ;;
+    *) echo "agent-gate: unknown rtvm subcommand '$sub'" >&2; exit 2 ;;
+  esac
+}
 print_help_cmd() {
   cat <<'EOF'
 Usage:
@@ -2783,6 +2796,7 @@ Usage:
   scripts/agent-gate next [change-id] [--json]               # v4.8.0: read-only state-machine wizard (ITEM-27)
   scripts/agent-gate fix [change-id]                         # v4.8.0: mechanical P00-P12 / RTVM / provenance fix (ITEM-28)
   scripts/agent-gate policy [--code <GATE-E>|--family <name>|--json|--check]  # P2-1: declarative gate policy table
+  scripts/agent-gate rtvm check|render|import|stats <CHG|file>  # P2-2: structured rtvm.json validator/renderer
   scripts/agent-gate record-red <change-id> [--layer unit|api|e2e|manual] [--target-tests <spec>] [--accept-unclassified <reason>] -- <cmd> # v4.8.0/v4.15.0: record classified red-first receipt
   scripts/agent-gate record-green <change-id> -- <cmd>       # v4.15.0: record matching green receipt after tree change
   scripts/agent-gate escape <BUG-id> --should-catch <layer>  # v4.15.0: register post-claim defect escape + eval case
