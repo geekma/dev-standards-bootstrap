@@ -300,6 +300,7 @@ dev-standards-bootstrap/
         ├── uninstall-standards.sh          # One-step uninstall: tiered removal + marker-verified delete + backup-move for shared assets (v3.43.0)
         ├── coding-record.md                # Per-change coding record template for docs/changes/<CHG>/04.5-coding-record.md (NOT shipped — the agent writes it per change)
         ├── stamp-provenance.sh             # Provenance stamper: reads author/host/time from the environment (v3.17.0; batch-aware v3.18.0; --all v3.22.0)
+        ├── run-and-stamp.sh                # Runtime evidence signer: executes tests, redacts secrets, binds exit code/UTC/tree/CI SHA (P2-4)
         ├── bugfix-log.md                   # Repo-level bug-fix index template (copied to docs/bugfix-log.md)
         ├── bug-diagnosis.md, bug-impact.md, bug-test-plan.md, bug-matrix.md, bug-config.md, bug-tasks.md  # Six-file defect document set (→ docs/bugs/_templates/)
         ├── 06.5-deployment-config.md       # Deployment/config/DB record template (→ docs/; must declare "未命中，不适用" when not hit)

@@ -57,7 +57,7 @@ Flags (layers; default --core when none given):
                <tests>/audit-docs-consistency.sh (通用层审计)
   --claude     CLAUDE.md 一行导入
   --ci         工程化兜底: PULL_REQUEST_TEMPLATE.md, <scripts>/check-standards-compliance.sh
-  --guard      强制执行包: <scripts>/agent-gate (+ gate-policy.tsv + lib-json.sh + lib-gov-paths.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0),
+  --guard      强制执行包: <scripts>/agent-gate (+ gate-policy.tsv + lib-json.sh + lib-gov-paths.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0), <scripts>/run-and-stamp.sh (运行时证据签名, P2-4),
                <scripts>/ui-probe.sh (可选 UI 几何探针, v4.16.0),
                <scripts>/new-change (变更入口骨架脚手架, v3.38.0),
                <scripts>/session-gate.sh + <scripts>/install-hook-adapter + <scripts>/install-ci-adapter (会话/CI动态适配, v4.7.0),
@@ -770,6 +770,7 @@ transform_src() { # src -> stdout
       -e "s|scripts/session-gate\.sh|$e_scripts/session-gate.sh|g" \
       -e "s|scripts/check-standards-compliance\.sh|$e_scripts/check-standards-compliance.sh|g" \
       -e "s|scripts/stamp-provenance\.sh|$e_scripts/stamp-provenance.sh|g" \
+      -e "s|scripts/run-and-stamp\.sh|$e_scripts/run-and-stamp.sh|g" \
       -e "s|scripts/agent-gate|$e_scripts/agent-gate|g" \
       -e "s|scripts/bug-autointent|$e_scripts/bug-autointent|g" \
       -e "s|scripts/eval-cases|$e_scripts/eval-cases|g" \
@@ -1164,6 +1165,7 @@ run_layer() {
       install_file - "$TESTS_DIR/governance-smoke.sh" resources/templates/governance-smoke.sh 755
       install_file - "$SCRIPTS_DIR/ui-probe.sh" resources/templates/ui-probe.sh 755
       install_file - "$SCRIPTS_DIR/stamp-provenance.sh" resources/templates/stamp-provenance.sh 755
+      install_file - "$SCRIPTS_DIR/run-and-stamp.sh" resources/templates/run-and-stamp.sh 755
       install_file - "$SCRIPTS_DIR/new-change" resources/templates/new-change.sh 755
       install_file - "$GITHOOKS_DIR/pre-commit" resources/templates/pre-commit 755
       install_file - "$GITHOOKS_DIR/pre-push" resources/templates/pre-push 755

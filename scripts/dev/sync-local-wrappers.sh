@@ -17,6 +17,7 @@ scripts/eval-cases:extras/eval-cases.sh
 scripts/eval-rescore:extras/eval-rescore.sh
 scripts/session-gate.sh:resources/templates/session-gate.sh
 scripts/stamp-provenance.sh:resources/templates/stamp-provenance.sh
+scripts/run-and-stamp.sh:resources/templates/run-and-stamp.sh
 .githooks/pre-commit:resources/templates/pre-commit
 tests/audit-docs-consistency.sh:resources/templates/audit-docs-consistency.sh
 "

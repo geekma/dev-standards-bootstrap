@@ -359,7 +359,7 @@ _new_repo_prewarm() {
     seed_project_masters
     cp "$GATE_SRC" scripts/agent-gate
     chmod +x scripts/agent-gate
-    for _nr_lib in gate-policy.tsv lib-json.sh lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh ui-probe.sh; do
+    for _nr_lib in gate-policy.tsv lib-json.sh lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh run-and-stamp.sh ui-probe.sh; do
       if [[ -f "$ROOT/resources/templates/$_nr_lib" ]]; then
         cp "$ROOT/resources/templates/$_nr_lib" "scripts/$_nr_lib"
         [[ -x "$ROOT/resources/templates/$_nr_lib" ]] && chmod +x "scripts/$_nr_lib"
@@ -585,6 +585,7 @@ _auto_map() { # <file> -> sections on stdout; rc1 = unmapped (caller falls back 
     tests/suites/suite-08-infra.sh)    printf 'T79 T80 T81 T82 T83 T84 T85 T86 T87 T88' ;;
     tests/*)                           printf 'T50 T51 T75 T76' ;;
     resources/templates/stamp-provenance.sh)        printf 'T16 T17 T17b' ;;
+    resources/templates/run-and-stamp.sh)           printf 'T88' ;;
     resources/templates/install-hook-adapter.sh)    printf 'T49a T49b T49c' ;;
     resources/templates/*.md)          printf 'T7b T18c T18d T43 T46 T86' ;;
     resources/templates/agent-governance.yml|resources/templates/github-*.yml) printf 'T73b' ;;
@@ -836,7 +837,7 @@ if [[ "$WORKTREE" -eq 1 ]]; then
     exit 2
   fi
   rmdir "$_wt_lock" 2>/dev/null || true
-  for _wt_rt in agent-gate:agent-gate.sh session-gate.sh:session-gate.sh stamp-provenance.sh:stamp-provenance.sh; do
+  for _wt_rt in agent-gate:agent-gate.sh session-gate.sh:session-gate.sh stamp-provenance.sh:stamp-provenance.sh run-and-stamp.sh:run-and-stamp.sh; do
     _wt_dst="$_wt_dir/scripts/${_wt_rt%%:*}"
     _wt_src="$_wt_dir/resources/templates/${_wt_rt##*:}"
     [[ -f "$_wt_dst" || ! -f "$_wt_src" ]] || install -m 755 "$_wt_src" "$_wt_dst"
