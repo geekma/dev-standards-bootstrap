@@ -1938,12 +1938,8 @@ EOT
   report "T87 TC-2351 a dead owner's lock is reclaimed and the round runs" 0 "$_t87_fzsrc"
   report "T87 TC-2351 the reclaimed round releases the lock" 0 \
     "$([[ -e "$_t87_fz/.agent-state/evidence-round.lock" ]] && echo 1 || echo 0)"
-  # SIGTERM must abort the round (no evidence), not just drop the lock and keep
-  # going. The stub ignores TERM: a shard that survives the signal would keep
-  # writing into the tree after the freeze window closed.
   printf '#!/bin/bash\ntrap "" TERM\nsleep 8\nexit 0\n' > "$_t87_fz/slow.sh"
   chmod +x "$_t87_fz/slow.sh"
-  # --live-shard 1: skip the 6-way resolution loop so the lock appears at once.
   ( cd "$_t87_fz" && AGENT_GUARD_EVIDENCE_SUITE="$_t87_fz/slow.sh" \
       exec bash scripts/evidence-round.sh --chg CHG-FZ5 --shards 2 --live-shard 1 \
       --skip-precheck --no-sum >/dev/null 2>&1 ) &
@@ -1954,9 +1950,6 @@ EOT
     sleep 0.1
   done
   report "T87 TC-2351 the round held the lock before the signal" 0 "$_t87_fzgotlock"
-  # Every descendant, not just the direct children: the real writer is the
-  # suite process below the wrapper, and an orphaned grandchild would survive a
-  # check that only looks at `pgrep -P <round>`.
   _t87_desc() { # <pid>
     local _c
     for _c in $(pgrep -P "$1" 2>/dev/null); do
@@ -1971,15 +1964,8 @@ EOT
   report "T87 TC-2351 SIGTERM aborts the round (rc143)" 143 "$_t87_fzsigrc"
   report "T87 TC-2351 the aborted round releases the lock" 0 \
     "$([[ -e "$_t87_fz/.agent-state/evidence-round.lock" ]] && echo 1 || echo 0)"
-  # A just-killed child can still answer kill -0 as a zombie until it is reaped;
-  # only a live (non-Z) process counts as a surviving writer.
-  # v3.98.1 (CHG-138/REQ-1357): grace floor scales with core count — CI runners
-  # (2 vCPU, AGENT_GUARD_SUITE_JOBS=4) need more than the fixed 5x0.2s for a
-  # SIGTERM'd round to reap its shard writers; a healthy local run still breaks
-  # out on the first green pass, so the common path pays nothing.
   _t87_fztries=$(( 5 + $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) * 5 ))
   _t87_fzalive=0
-  # C-style loop, not `seq`: pure bash builtin, no external dependency (CHG-138 review L4).
   for ((_i = 1; _i <= _t87_fztries; _i++)); do
     _t87_fzalive=0
     for _p in $_t87_fzkids; do
@@ -1993,12 +1979,6 @@ EOT
 tc2351: surviving writer(s) after SIGTERM + ${_t87_fztries}x0.2s grace: kids=[$_t87_fzkids]
 EOT
   report "T87 TC-2351 the aborted round leaves no shard writer behind" 0 "$_t87_fzalive"
-  # TC-2366 (v3.98.1 CHG-139/REQ-1358 review #2): a DETERMINISTIC orphan probe —
-  # the shard process dies on TERM while its TERM-immune grandchild (SIG_IGN
-  # inherited by `bash -c`) survives and is reparented. The old re-walk lost it
-  # (pgrep -P of a dead pid is empty); the recorded roster must KILL it. This
-  # is structure, not timing, so it discriminates locally too — the slow.sh
-  # probe above only discriminated under CI load.
   printf '#!/bin/bash\ntrap "exit 0" TERM\nbash -c '"'"'trap "" TERM; sleep 8'"'"' &\nwait $!\nexit 0\n' > "$_t87_fz/wrap.sh"
   chmod +x "$_t87_fz/wrap.sh"
   ( cd "$_t87_fz" && AGENT_GUARD_EVIDENCE_SUITE="$_t87_fz/wrap.sh" \
@@ -2027,15 +2007,12 @@ EOT
 tc2366: orphaned TERM-immune sleeper survived roster KILL: kids=[$_t87_fzwkids]
 EOT
   report "T87 TC-2366 an orphaned TERM-immune sleeper dies via the roster" 0 "$_t87_fzwalive"
-  # Without a fingerprint there is no drift check: refusing beats a blind green.
   mv "$_t87_fz/scripts/lib-suite-tree-fingerprint.sh" "$_t87_fz/scripts/lib.hold"
   ( cd "$_t87_fz" && AGENT_GUARD_EVIDENCE_SUITE="$_t87_fz/stub.sh" \
       bash scripts/evidence-round.sh --chg CHG-FZ6 --shards 2 --skip-precheck --no-sum \
       >/dev/null 2>&1 ); _t87_fznorc=$?
   mv "$_t87_fz/scripts/lib.hold" "$_t87_fz/scripts/lib-suite-tree-fingerprint.sh"
   report "T87 TC-2351 no start fingerprint refuses the round (rc2)" 2 "$_t87_fznorc"
-  # Runtime state stays writable even where .agent-state is not gitignored: the
-  # exemption must mirror the fingerprint recipe, not depend on ignore rules.
   _t87_fz2=$(mktemp -d "${TMPDIR:-/tmp}/t87-freeze2.XXXXXX")
   ( cd "$_t87_fz2" && git init -q . && git config user.email t@t && git config user.name t \
       && mkdir -p .agent-state && echo keep > keep.txt && echo rt > .agent-state/tracked.txt \
@@ -2103,10 +2080,7 @@ EOT
 }
 
 section_T88() {
-# ------------------------------------------------ T88 E160 测试弱化五类 diff-watch golden（v4.1.0，CHG-145/FU-1011）
-# 五类阳性必抓（E160 置于 staged 链首位，先于 E125/unaccounted die）+ 阴性 3 零误报 +
-# 逃生口 WARN。断言面=输出含/不含 GATE-E160 与类目词；阴性不锁全链 rc（后置检查
-# 面——receipt/unaccounted 等——不属本变更断言域）。
+# ------------------------------------------------ T88 E160 + threat corpus (v4.1.0/P2-3)
   cd "$ROOT"
   local _t88_out _t88_rc
   _t88_case() { # <tag> <content> <hit|no|warn> [类目词]
@@ -2149,6 +2123,33 @@ section_T88() {
   _t88_case '阴性-断言编号变化' $'expect("a")\ncoverage A39 = 90'  no
   # TC-1474b: id appears AND the real threshold drops (90 -> 70) => ③ still fires.
   _t88_case '③阈值下调-带编号' $'expect("a")\ncoverage A39 = 70'  hit '③阈值下调'
+  new_repo
+  seed_begin CHG-8801 L1 claude/s-88
+  printf 'implement\n' > docs/changes/CHG-8801/04.5-coding-record.md
+  printf 'Tests run: 1, Failures: 0\n' > docs/changes/CHG-8801/05-test-results.md
+  printf '### 遗留\n- FU-8801：none\n' > docs/changes/CHG-8801/06-delivery-summary.md
+  printf '<!-- TEMPLATE-MARKER -->\n# deploy\n' > docs/changes/CHG-8801/06.5-deployment-config.md
+  printf '## CHG-8801\n- 评审主体：agent / m / task-t88\n- 结论：APPROVE\n- **发现处置**：未命中，不适用（t88）\n' > docs/changes/CHG-8801/07-review-report.md
+  printf '# changelog\n\n## CHG-8801\n#### 项目总册回填清单\n- [x] P00 未命中（t88）\n- [x] P01 未命中（t88）\n- [x] P02 已回填（t88）\n- [x] P03 未命中（t88）\n- [x] P04 未命中（t88）\n- [x] P05 未命中（t88）\n- [x] P06 未命中（t88）\n- [x] P07 未命中（t88）\n- [x] P08 未命中（t88）\n- [x] P09 未命中（t88）\n- [x] P10 已回填（t88）\n- [x] P11 已回填（t88）\n- [x] P12 未命中（t88）\n#### 执行记录（ReAct）\nObservation\n' > docs/changes/CHG-8801/09-changelog.md
+  printf '#!/usr/bin/env bash\n' > scripts/probe-8801.sh
+  bash "$ROOT/resources/templates/stamp-provenance.sh" --all CHG-8801 >/dev/null 2>&1
+  _t88_out=$(scripts/agent-gate --stage stop 2>&1); report "T88 threat placeholder padding blocked (E45)" 2 $?
+  check_output "T88 threat placeholder padding names GATE-E45" "GATE-E45" "$_t88_out"
+  printf '未命中，不适用（纯测试）\n' > docs/changes/CHG-8801/06.5-deployment-config.md
+  bash "$ROOT/resources/templates/stamp-provenance.sh" --all CHG-8801 >/dev/null 2>&1
+  sed -i '' 's/generated_by: stamp-provenance.sh/generated_by: manual/' docs/changes/CHG-8801/04.5-coding-record.md docs/changes/CHG-8801/09-changelog.md 2>/dev/null || sed -i 's/generated_by: stamp-provenance.sh/generated_by: manual/' docs/changes/CHG-8801/04.5-coding-record.md docs/changes/CHG-8801/09-changelog.md
+  _t88_out=$(scripts/agent-gate --stage stop 2>&1); report "T88 threat forged provenance blocked (E23)" 2 $?
+  check_output "T88 threat forged provenance names GATE-E23" "GATE-E23" "$_t88_out"
+  printf 'governance_profile: solo-fast\n' > .agent-governance.yml
+  printf 'AWS_SECRET_KEY = "%s"\n' "AKIAIOSFODNN7""EXAMPLEKEY" > src/t88_leak.py
+  git add src/t88_leak.py
+  _t88_out=$(scripts/agent-gate --stage pre-commit 2>&1); report "T88 threat secret leak blocked under solo-fast (E164)" 2 $?
+  git reset -q HEAD src/t88_leak.py && rm -f src/t88_leak.py
+  printf 'ci:\n  verification_command: "true"\n' > .agent-governance.yml
+  git add .agent-governance.yml
+  check_output "T88 threat tampered verification_command detected" "tampered" "$(scripts/agent-gate verify-channel 2>&1 || true)"
+  bash "$ROOT/tests/run-tests.sh" --tier bogus >/dev/null 2>&1; report "T88 P2-3 --tier bogus exits 2" 2 $?
+  bash "$ROOT/tests/run-tests.sh" --tag bogus >/dev/null 2>&1; report "T88 P2-3 --tag bogus exits 2" 2 $?
   cd "$ROOT"
 }
 
