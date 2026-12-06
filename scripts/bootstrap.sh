@@ -1647,7 +1647,7 @@ sync_dynamic_rule_slices() {
         esac
       done < <(find "$target" -maxdepth 2 -mindepth 2 -type d -name rules 2>/dev/null | LC_ALL=C sort || true)
       if [[ -n "$_probe" ]]; then
-        _add_slice_cfg "${_probe#"$target/"}" "$r_ext" "$r_key"
+        _add_slice_cfg "${_pbase}/rules" "$r_ext" "$r_key"
       else
         while IFS= read -r _cand; do
           _pbase="${_cand##*/}"
@@ -1661,7 +1661,7 @@ sync_dynamic_rule_slices() {
         done < <(find "$target" -maxdepth 1 -mindepth 1 -type d -name '.*' 2>/dev/null | LC_ALL=C sort || true)
         _hd="${_hd:-$_hd_fallback}"
         if [[ -n "$_hd" ]]; then
-          _add_slice_cfg "${_hd#"$target/"}/rules" "$r_ext" "$r_key"
+          _add_slice_cfg "${_hd##*/}/rules" "$r_ext" "$r_key"
         else
           _add_slice_cfg ".agents/rules" "$r_ext" "$r_key"
         fi
