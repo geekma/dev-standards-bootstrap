@@ -447,7 +447,6 @@ check_output "T83 E144 names the code" 'GATE-E144' "$out"
 printf -- '- decision-gap: coverage T83 — fixture gap\n' >> docs/changes/CHG-970/09-changelog.md
 out=$(AGENT_GUARD_PLAN_STRICT=1 scripts/agent-gate preflight CHG-970 2>&1)
 report "T83 declared coverage gap is accepted" 0 "$(printf '%s' "$out" | grep -c 'GATE-E144' || true)"
-# G4: the final-plan `[adapt]` line is an accepted alias for the gap declaration.
 sed 's/^- decision-gap: coverage T83 — fixture gap$/- [adapt] coverage T83 :: fixture gap :: T83 evidence/' \
   docs/changes/CHG-970/09-changelog.md > .adapt83.tmp && mv .adapt83.tmp docs/changes/CHG-970/09-changelog.md
 out=$(AGENT_GUARD_PLAN_STRICT=1 scripts/agent-gate preflight CHG-970 2>&1)
@@ -463,8 +462,6 @@ out=$(scripts/agent-gate --stage close 3 2>&1); report "T83 E146 unread backfill
 check_output "T83 E146 names the code" 'GATE-E146' "$out"
 sed 's/Observation: 已核对 00-04（未读回填）/Observation: 已读 P01 增量并继续/' docs/changes/CHG-970/09-changelog.md > .o83.tmp && mv .o83.tmp docs/changes/CHG-970/09-changelog.md
 out=$(scripts/agent-gate --stage close 3 2>&1); report "T83 read-back Observation clears E146" 0 "$?"
-# v3.91.5 (user directive): no stage may open before the previous stage's RTVM row
-# exists — verified live, not just by reading the checker source.
 mv docs/changes/CHG-970/01.5-rtvm-matrix.md .t83-rtvm.bak
 out=$(scripts/agent-gate --stage design 2>&1); report "T83 G-RTVM design blocks without the RTVM REQ row" 2 "$?"
 check_output "T83 G-RTVM names E126" 'GATE-E126' "$out"
@@ -472,7 +469,6 @@ mv .t83-rtvm.bak docs/changes/CHG-970/01.5-rtvm-matrix.md
 mv docs/changes/CHG-970/01.5-rtvm-matrix.md .t83-rtvm.bak
 out=$(scripts/agent-gate --stage close 2 2>&1); report "T83 G-RTVM close 2 blocks without the RTVM REQ row" 2 "$?"
 mv .t83-rtvm.bak docs/changes/CHG-970/01.5-rtvm-matrix.md
-# v3.91.0 (CHG-127): G3 stale / G10 status+canary / G12 must / G15–G19 observability
 out=$(scripts/agent-gate status 2>&1); report "T83 G10 status exits 0" 0 "$?"
 check_output "T83 G10 status names enforcement" 'enforcement=' "$out"
 cp "$ROOT/resources/templates/install-hook-adapter.sh" scripts/install-hook-adapter 2>/dev/null || true
@@ -487,49 +483,39 @@ check_output "T83 G16 metrics carry wasted/stale/handshake/independence" '"waste
 report "T83 G18 retro line carries CPI" 1 "$(grep -c 'CPI=' "$GST83" || true)"
 report "T83 G19 session-gate prints the handoff action" 2 "$(grep -c 'handoff：水位' "$ROOT/resources/templates/session-gate.sh" || true)"
 report "T83 G19 token metering never fabricates 0/0" 1 "$(grep -c "printf 'unavailable'" "$ROOT/resources/templates/session-gate.sh" || true)"
-# G3: a decision whose diff_hash no longer matches the live diff is stale (strict).
 git add -A >/dev/null 2>&1; git commit -qm t83base >/dev/null 2>&1
 scripts/agent-gate plan CHG-970 >/dev/null 2>&1
 printf 'x\n' >> docs/changes/CHG-970/01-spec.md
 out=$(AGENT_GUARD_PLAN_STRICT=1 scripts/agent-gate preflight CHG-970 2>&1); report "T83 G3 stale decision dies E147" 1 "$?"
 check_output "T83 G3 names the code" 'GATE-E147' "$out"
 git checkout -- docs/changes/CHG-970/01-spec.md >/dev/null 2>&1 || true
-# v3.91.2: a NEW untracked file after `plan` invalidates the decision too —
-# `git diff HEAD` alone used to miss it (silent stale).
 scripts/agent-gate plan CHG-970 >/dev/null 2>&1
 printf 'z\n' > .t83-untracked.zzz
 out=$(AGENT_GUARD_PLAN_STRICT=1 scripts/agent-gate preflight CHG-970 2>&1); report "T83 G3 stale covers a new untracked file" 1 "$?"
 check_output "T83 G3 untracked names the code" 'GATE-E147' "$out"
 rm -f .t83-untracked.zzz
 scripts/agent-gate plan CHG-970 >/dev/null 2>&1
-# v3.91.4 (2026-10-27 二次裁定): AI proposes, the USER confirms. The confirmation
-# is a recorded field, not a post-hoc label.
 AGENT_GUARD_SUITE_AI_SECTIONS="T83" \
 AGENT_GUARD_SUITE_AI_BASIS="T83 fixture diff touches only assertions and fixtures; no product runtime path" \
 AGENT_GUARD_SUITE_AI_REVIEWER="WorkBuddy / test-model / ses-t83-ai" \
 AGENT_GUARD_SCOPE_CONFIRM="user:t83@2026-10-27T00:00:00Z" \
 scripts/agent-gate plan CHG-970 >/dev/null 2>&1
 check_output "T83 G12 plan records the user scope confirmation" '"scope_confirmed":"user:t83@' "$(cat docs/changes/CHG-970/00-governance.json)"
-# G12: a declared hard rule with a narrowed chosen is a contract violation (strict).
 cat > docs/changes/CHG-970/00-governance.json <<'EOF'
 {"change_id":"CHG-970","risk_level":"L2","spec_author":"author/a-1","implementation_owner":"claude/s-83","test_owner":"claude/s-t","review_owner":"claude/s-r","decision":{"engine_version":"adapt/v0","chosen":"T83","stage_list":"test,delivery","artifact_list":"05-test-results.md,09-changelog.md","must":["H7"],"reviews":"min=1;independent=true","masters":""}}
 EOF
 out=$(AGENT_GUARD_PLAN_STRICT=1 scripts/agent-gate preflight CHG-970 2>&1); report "T83 G12 must rule without FULL dies E148" 1 "$?"
 check_output "T83 G12 names the code" 'GATE-E148' "$out"
-# 2026-10-27 ruling: the AI may PROPOSE narrowing a must rule, but only WITH
-# evidence AND the user's recorded confirmation.
 cat > docs/changes/CHG-970/00-governance.json <<'EOF'
 {"change_id":"CHG-970","risk_level":"L2","spec_author":"author/a-1","implementation_owner":"claude/s-83","test_owner":"claude/s-t","review_owner":"claude/s-r","decision":{"engine_version":"adapt/v0","chosen":"T83","judgment":"ai","scope_confirmed":"user:t83@2026-10-27T00:00:00Z","stage_list":"test,delivery","artifact_list":"05-test-results.md,09-changelog.md","must":["H7"],"reviews":"min=1;independent=true","masters":""}}
 EOF
 out=$(AGENT_GUARD_PLAN_STRICT=1 scripts/agent-gate preflight CHG-970 2>&1)
 report "T83 G12 AI judgment with user confirmation narrows a must rule" 0 "$(printf '%s' "$out" | grep -c 'GATE-E148' || true)"
-# Same AI decision WITHOUT the user confirmation is incomplete (strict).
 cat > docs/changes/CHG-970/00-governance.json <<'EOF'
 {"change_id":"CHG-970","risk_level":"L2","spec_author":"author/a-1","implementation_owner":"claude/s-83","test_owner":"claude/s-t","review_owner":"claude/s-r","decision":{"engine_version":"adapt/v0","chosen":"T83","judgment":"ai","stage_list":"test,delivery","artifact_list":"05-test-results.md,09-changelog.md","must":["H7"],"reviews":"min=1;independent=true","masters":""}}
 EOF
 out=$(AGENT_GUARD_PLAN_STRICT=1 scripts/agent-gate preflight CHG-970 2>&1); report "T83 G12 AI judgment without user confirmation dies E148" 1 "$?"
 check_output "T83 G12 missing confirmation names the code" 'GATE-E148' "$out"
-# ---- TC-1555: self-bootstrap VERIFIED WITH CHG-124's real artifacts (copy only) ----
 S83=$(mktemp -d "${TMPDIR:-/tmp}/selfboot.XXXXXX")
 mkdir -p "$S83/scripts" "$S83/docs/changes"
 copy_gate_to "$S83/scripts" agent-gate
@@ -576,17 +562,10 @@ rm -rf "$S83"
 
 section_T84() {
 # ------------------------------------------------ T84 交付门：环境/证据/独立/范围/反馈（v3.92.0，CHG-128）
-# TC↔REQ：TC-10000/10001→REQ-1278（fresh-clone receipt），TC-10002→REQ-1279（red→green），
-# TC-10003→REQ-1280（verification_owner），TC-10004→REQ-1281（scope budget），
-# TC-10005→REQ-1282（pre-push G-FEED hint）。
 export AGENT_GUARD_CORE_PATHS='^core\.txt$'
 new_repo
-# v3.92.3 fix: pin the fixture roots after new_repo cleared host overrides. The
-# fixture writes docs/changes; host config (e.g. doc/changes) must not retarget it.
 export AGENT_GUARD_DOCS_DIR=docs
 export AGENT_GUARD_CHANGE_ROOT=docs/changes
-# v3.92.3 fix: target repos do not ship resources/templates/pre-push; use the
-# installed <githooks>/pre-push there. Source repos keep the template as canonical.
 t84_prepush=""
 for _t84_p in "$ROOT/resources/templates/pre-push" "$ROOT/.githooks/pre-push"; do
   [[ -f "$_t84_p" ]] && { t84_prepush="$_t84_p"; break; }
@@ -600,26 +579,21 @@ printf 'CHG-1200\n' > "$(git rev-parse --git-path agent-governance/active-change
 echo core > core.txt
 git add -A >/dev/null 2>&1 && git commit -qm t84-core >/dev/null 2>&1
 echo dirty >> core.txt   # live core change (worktree)
-# receipt 必须绑定当前 tracked 树（head + tree_sha），与 gate 的 E153 判定同口径
 t84_receipt() {
   printf '{"head":"%s","tree_sha":"%s","audit_rc":0,"suite_rc":0}\n' \
     "$(git rev-parse HEAD)" "$(git ls-files -z | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}')" \
     > .agent-state/fresh-clone-receipt.json
 }
 
-# ① E149 缺 receipt
 out=$(scripts/agent-gate --stage core 2>&1); report "T84 E153 missing fresh-clone receipt is refused" 2 "$?"
 check_output "T84 E153 names the code" 'GATE-E153' "$out"
-# ② 绿 receipt → E150（缺 red→green）
 t84_receipt
 out=$(scripts/agent-gate --stage core 2>&1); report "T84 E153 green receipt passes, E150 then refuses" 2 "$?"
 check_output "T84 E150 names the code" 'GATE-E150' "$out"
-# ③ placeholder 也算缺
 printf 'red_repro: FILL\n' >> docs/changes/CHG-1200/05-test-results.md
 t84_receipt
 out=$(scripts/agent-gate --stage core 2>&1)
 check_output "T84 E150 placeholder alone is refused" 'GATE-E150' "$out"
-# ④ 真两行（覆盖占位）→ E151（无 verification_owner）
 printf '# 05\nred_repro: cmd -> FAIL rc1\ngreen_after: cmd -> 0\n' > docs/changes/CHG-1200/05-test-results.md
 t84_receipt
 out=$(scripts/agent-gate --stage core 2>&1); report "T84 E150 complete evidence passes, E151 then refuses" 2 "$?"
@@ -2152,6 +2126,29 @@ section_T88() {
   env -u CURSOR_TRACE_ID -u CURSOR_SESSION_ID -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u AGENT_RUNTIME bash "$ROOT/scripts/bootstrap.sh" --core --adapt-agent "$_t88_emp" >/dev/null 2>&1
   report "T88 P3-1 --adapt-agent empty repo falls back to .agents/rules + paths:" 3 "$(grep -l 'paths:' "$_t88_emp/.agents/rules/dev-standards-"*.md 2>/dev/null | wc -l | tr -d ' ')"
   rm -rf "$_t88_p3" "$_t88_cur" "$_t88_emp"
+  _t88_src=$(mktemp -d); _t88_m=$(mktemp -d); mkdir -p "$_t88_src"
+  cp -R "$ROOT/resources" "$ROOT/scripts" "$ROOT/packs" "$_t88_src/"
+  ( cd "$_t88_m" && git init -q && git config user.email t@t && git config user.name t )
+  bash "$_t88_src/scripts/bootstrap.sh" --core --pack standards-modules --rules-dir .custom/rules "$_t88_m" >/dev/null 2>&1
+  check_output "T88 P3-2 governance.manifest.json synthesized with packs & adapters" '"schema_version":1.*"packs":\["standards-modules"\].*"agent_adapters":\[.*"governance\.local\.yml"' "$(tr -d '\n' < "$_t88_m/governance.manifest.json")"
+  printf 'local_custom: true\n' > "$_t88_m/governance.local.yml"
+  printf '\n# local-tail\n' >> "$_t88_m/docs/METHODOLOGY.md"
+  { printf '# upstream-head\n'; cat "$_t88_src/resources/METHODOLOGY.md"; } > "$_t88_src/resources/METHODOLOGY.md.t" && mv "$_t88_src/resources/METHODOLOGY.md.t" "$_t88_src/resources/METHODOLOGY.md"
+  ( cd "$_t88_m" && git add -A && git commit -qm base )
+  bash "$_t88_src/scripts/bootstrap.sh" --core --upgrade --merge "$_t88_m" >/dev/null 2>&1; report "T88 P3-2 clean 3-way merge exits 0" 0 $?
+  report "T88 P3-2 clean 3-way merge keeps both upstream & local edits and local yml" "1:1:1" "$(grep -c '^# upstream-head$' "$_t88_m/docs/METHODOLOGY.md" || true):$(grep -c '^# local-tail$' "$_t88_m/docs/METHODOLOGY.md" || true):$(grep -c 'local_custom: true' "$_t88_m/governance.local.yml" || true)"
+  sed -i '' 's/^# upstream-head$/# local-conflict/' "$_t88_m/docs/METHODOLOGY.md" 2>/dev/null || sed -i 's/^# upstream-head$/# local-conflict/' "$_t88_m/docs/METHODOLOGY.md"
+  sed -i '' 's/^# upstream-head$/# upstream-conflict/' "$_t88_src/resources/METHODOLOGY.md" 2>/dev/null || sed -i 's/^# upstream-head$/# upstream-conflict/' "$_t88_src/resources/METHODOLOGY.md"
+  ( cd "$_t88_m" && git add -A && git commit -qm preconflict )
+  bash "$_t88_src/scripts/bootstrap.sh" --core --upgrade --merge "$_t88_m" >/dev/null 2>&1; report "T88 P3-2 conflicting 3-way merge exits 1 (fail-closed)" 1 $?
+  report "T88 P3-2 conflict writes markers without silent overwrite" 1 "$(grep -c '^<<<<<<<' "$_t88_m/docs/METHODOLOGY.md" || true)"
+  bash "$_t88_src/scripts/bootstrap.sh" --rollback "$_t88_m" >/dev/null 2>&1; report "T88 P3-2 --rollback restores pre-conflict content" "0:1:0" "$?:$(grep -c '^# local-conflict$' "$_t88_m/docs/METHODOLOGY.md" || true):$(grep -c '^<<<<<<<' "$_t88_m/docs/METHODOLOGY.md" || true)"
+  rm -f "$_t88_m/governance.manifest.json"; ( cd "$_t88_m" && git add -A && git commit -qm legacy )
+  _t88_mig=$(bash "$_t88_src/scripts/bootstrap.sh" --core --upgrade "$_t88_m" 2>&1)
+  report "T88 P3-2 legacy .dev-standards-manifest auto-migrates to governance.manifest.json" "1:1" "$([[ -s "$_t88_m/governance.manifest.json" ]] && echo 1 || echo 0):$(grep -c 'migrated legacy' <<< "$_t88_mig")"
+  bash "$_t88_src/scripts/bootstrap.sh" --guard "$_t88_m" >/dev/null 2>&1; ( cd "$_t88_m" && bash scripts/uninstall-standards >/dev/null 2>&1 )
+  report "T88 P3-2 uninstall removes governance.manifest.json" 0 "$([[ -e "$_t88_m/governance.manifest.json" ]] && echo 1 || echo 0)"
+  rm -rf "$_t88_src" "$_t88_m"
   cd "$ROOT"
 }
 

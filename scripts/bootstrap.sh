@@ -84,7 +84,10 @@ Flags (layers; default --core when none given):
   --all        core + claude + ci + guard + pipeline（不含 --extras；需实验资产请显式加 --extras）
   --upgrade    升级已接入仓库：治理自有文件（规范/方法论/模板/脚本/hooks/workflows/tests）
                更新到本 Skill 携带版本；跳过 live/用户文件（bugfix-log、06-delivery-summary、
-               06.5、.agent-governance.yml、<docs>/changes/**、<docs>/bugs/BUG-*/）；随后重跑自动接线。
+               06.5、.agent-governance.yml、governance.local.yml、<docs>/changes/**、<docs>/bugs/BUG-*/）；随后重跑自动接线。
+               生成/更新单一真源 governance.manifest.json（兼容迁移旧 .dev-standards-manifest）。
+  --merge      与 --upgrade 联用：对有本地修改的托管文件执行冲突安全 3-way merge（base/ours/theirs）；
+               无冲突自动融合，重叠冲突写标准冲突标记并退出 1（绝不静默覆盖，支持 --rollback）。
                AGENTS.md 托管块合并（用户区块保留，v3.50.0）。**安装清单归因（v3.51.0）**：
                安装后未改→updated；用户改过→kept 保留（--force 显式越）；legacy 无清单→
                差异文件保守 kept+提示（--force 一次同步并采纳清单）。
@@ -145,6 +148,7 @@ EOF
 
 force=false
 upgrade=false
+merge_mode=false
 dry_run=false
 rollback_mode=false
 opt_snapshot=""
@@ -203,6 +207,7 @@ for arg in "$@"; do
     # became a full 5-layer install. The full set is now applied after parsing,
     # and only when the user named no layer at all.
     --upgrade)  upgrade=true ;;
+    --merge)    merge_mode=true ;;
     --dry-run)  dry_run=true ;;
     --rollback) rollback_mode=true ;;
     --snapshot) pending=snapshot ;;
@@ -884,6 +889,7 @@ install_write() { # <dest_rel> <dest> <src> <chmod_mode>
     return 1
   fi
   manifest_record "$dest_rel" "$dest" || { echo "bootstrap: install failed $dest_rel: manifest record failed" >&2; return 1; }
+  _save_manifest_base "$dest_rel" "$dest"
   return 0
 }
 
@@ -920,7 +926,29 @@ merge_managed() { # src dest -> stdout merged; rc 2 = dest lacks markers
 # --force 显式越）；无条目（legacy 仓）=保守保留+提示 --force 一次同步采纳清单。
 # 用户指令 2026-09-24：安装/升级含用户信息的文件一律不替换、保留原有内容。
 manifest_path() { printf '%s/.dev-standards-manifest' "$target"; }
+gov_manifest_path() { printf '%s/governance.manifest.json' "$target"; }
 file_cksum() { cksum "$1" | awk '{print $1}'; }
+file_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha256 "$1" | awk '{print $NF}'
+  else
+    printf 'unknown'
+  fi
+}
+_bs_json_esc() {
+  printf '%s' "${1:-}" | tr '\t\n\r' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+_save_manifest_base() { # <dest_rel> <file>
+  [[ "$dry_run" != true && "$manifest_mode" != true ]] || return 0
+  [[ -f "$2" ]] || return 0
+  local bdest="$target/.agent-state/manifest-base/$1"
+  mkdir -p "$(dirname "$bdest")" 2>/dev/null || return 0
+  cp "$2" "$bdest" 2>/dev/null || true
+}
 manifest_get() { awk -v k="$1" '$2==k{print $1; exit}' "$(manifest_path)" 2>/dev/null; }
 _MANIFEST_BUF=""
 _manifest_flush() {
@@ -991,6 +1019,12 @@ _snap_init() {
     printf 'existed\t.dev-standards-manifest\n' >> "$_SNAP_DIR/manifest.tsv"
   else
     printf 'added\t.dev-standards-manifest\n' >> "$_SNAP_DIR/manifest.tsv"
+  fi
+  if [[ -f "$(gov_manifest_path)" ]]; then
+    cp -p "$(gov_manifest_path)" "$_SNAP_DIR/files/governance.manifest.json"
+    printf 'existed\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv"
+  else
+    printf 'added\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv"
   fi
 }
 
@@ -1092,6 +1126,7 @@ install_file() {
       up_unchanged=$(( up_unchanged + 1 ))
       if [[ "$dry_run" != true ]]; then
         manifest_record "$dest_rel" "$dest" || { echo "bootstrap: aborting — manifest record failed for $dest_rel" >&2; exit 2; }
+        [[ -f "$target/.agent-state/manifest-base/$dest_rel" ]] || _save_manifest_base "$dest_rel" "$dest"
       fi
       return 0
     fi
@@ -1121,6 +1156,51 @@ install_file() {
         echo "overwrite    $dest_rel (user-modified since install — --force given; previous content in git history)"
         overwritten=$(( overwritten + 1 ))
         return 0
+      fi
+      if [[ "$merge_mode" == true ]]; then
+        local base_f="$target/.agent-state/manifest-base/$dest_rel"
+        if [[ -f "$base_f" ]] && command -v git >/dev/null 2>&1; then
+          local tmp_ours tmp_theirs m_rc=0
+          tmp_ours=$(mktemp "${TMPDIR:-/tmp}/bs-mours.XXXXXX")
+          tmp_theirs=$(mktemp "${TMPDIR:-/tmp}/bs-mtheirs.XXXXXX")
+          cp "$dest" "$tmp_ours"
+          copy_src "$src" "$tmp_theirs"
+          git merge-file -L "ours ($dest_rel)" -L "base ($dest_rel)" -L "theirs ($src_rel)" "$tmp_ours" "$base_f" "$tmp_theirs" >/dev/null 2>&1 || m_rc=$?
+          if [[ "$dry_run" == true ]]; then
+            rm -f "$tmp_ours" "$tmp_theirs"
+            if [[ "$m_rc" -eq 0 ]]; then
+              echo "[dry-run] would 3-way merge $dest_rel (clean)"
+              upgraded=$(( upgraded + 1 ))
+            else
+              echo "[dry-run] would CONFLICT on 3-way merge $dest_rel"
+              merge_conflicts=$(( merge_conflicts + 1 ))
+            fi
+            return 0
+          fi
+          _snap_before_write "$dest_rel" "$dest"
+          if [[ "$m_rc" -eq 0 ]]; then
+            mv -f "$tmp_ours" "$dest" || { rm -f "$tmp_ours" "$tmp_theirs"; exit 2; }
+            [[ -n "$chmod_mode" ]] && chmod "$chmod_mode" "$dest" 2>/dev/null || true
+            _save_manifest_base "$dest_rel" "$tmp_theirs"
+            manifest_record "$dest_rel" "$dest" || { rm -f "$tmp_theirs"; exit 2; }
+            rm -f "$tmp_theirs"
+            echo "merged       $dest_rel (3-way clean)"
+            merged_cnt=$(( merged_cnt + 1 ))
+            upgraded=$(( upgraded + 1 ))
+          else
+            mv -f "$tmp_ours" "$dest" || { rm -f "$tmp_ours" "$tmp_theirs"; exit 2; }
+            [[ -n "$chmod_mode" ]] && chmod "$chmod_mode" "$dest" 2>/dev/null || true
+            rm -f "$tmp_theirs"
+            echo "CONFLICT     $dest_rel (3-way conflict markers written; resolve or run --rollback)" >&2
+            merge_conflicts=$(( merge_conflicts + 1 ))
+          fi
+          return 0
+        else
+          echo "kept (no 3-way base snapshot for $dest_rel — preserved; run --force to adopt)  $dest_rel"
+          skipped=$(( skipped + 1 ))
+          up_kept=$(( up_kept + 1 ))
+          return 0
+        fi
       fi
       if [[ -n "$eck" ]]; then
         echo "kept (user-modified since install — preserved; --force overwrites, or merge manually)  $dest_rel"
@@ -1163,6 +1243,8 @@ overwritten=0
 skipped=0
 upgraded=0
 up_kept=0
+merged_cnt=0
+merge_conflicts=0
 up_unchanged=0
 
 run_layer() {
@@ -1337,6 +1419,8 @@ fi
 
 echo "bootstrap: applying layers [$(echo $layers | tr ' ' ',')] -> $target"
 echo "bootstrap: roots docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR" 
+_GOV_MANIFEST_PRE=0
+[[ -f "$target/governance.manifest.json" ]] && _GOV_MANIFEST_PRE=1
 if [[ "$upgrade" == true ]]; then
   carried=$(grep -oE '规范版本：v[0-9.]+' "$SKILL_ROOT/resources/DEVELOPMENT_STANDARDS.md" 2>/dev/null | head -1 | grep -oE '[0-9.]+')
   installed_ver=$(grep -oE '规范版本：v[0-9.]+' "$target/$DOCS_DIR/DEVELOPMENT_STANDARDS.md" 2>/dev/null | head -1 | grep -oE '[0-9.]+' || true)
@@ -2071,7 +2155,56 @@ auto_wire_guard() {
     fi
   fi
 }
+_synthesize_governance_manifest() {
+  [[ "$dry_run" != true && "$manifest_mode" != true && -d "$target" ]] || return 0
+  local mp gm_out gm_tmp c_ver eff_prof="" pk_json="" ad_json="" f_json=""
+  mp=$(manifest_path)
+  [[ -f "$mp" ]] || return 0
+  gm_out=$(gov_manifest_path)
+  gm_tmp="${gm_out}.tmp.$$"
+  c_ver=$(carried_version); c_ver="${c_ver:-unknown}"
+  eff_prof="${opt_profile:-}"
+  if [[ -z "$eff_prof" && -f "$target/.agent-governance.yml" ]]; then
+    eff_prof=$(sed -nE 's/^[[:space:]]*governance_profile:[[:space:]]*([^#]*).*$/\1/p' "$target/.agent-governance.yml" 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+  fi
+  eff_prof="${eff_prof:-default}"
+  if [[ -f "$target/.agent-state/packs.list" ]]; then
+    local _p
+    while IFS= read -r _p; do
+      _p="${_p%$'\r'}"; [[ -n "$_p" ]] || continue
+      pk_json="${pk_json}${pk_json:+,}\"$(_bs_json_esc "$_p")\""
+    done < "$target/.agent-state/packs.list"
+  fi
+  local _seen_ad="" _r_rel _r_d _r_e _r_k
+  if [[ -f "$target/.agent-state/rule-slices.list" ]]; then
+    while IFS=$'\t' read -r _r_rel _r_d _r_e _r_k; do
+      _r_k="${_r_k%$'\r'}"; [[ -n "$_r_d" ]] || continue
+      case " $_seen_ad " in *" $_r_d "*) continue ;; esac
+      _seen_ad="${_seen_ad:+$_seen_ad }$_r_d"
+      ad_json="${ad_json}${ad_json:+,}{\"rules_dir\":\"$(_bs_json_esc "$_r_d")\",\"ext\":\"$(_bs_json_esc "$_r_e")\",\"glob_key\":\"$(_bs_json_esc "$_r_k")\"}"
+    done < "$target/.agent-state/rule-slices.list"
+  fi
+  local _ck _rel _sha _first=1
+  while IFS=' ' read -r _ck _rel; do
+    _rel="${_rel%$'\r'}"; [[ -n "$_ck" && -n "$_rel" ]] || continue
+    if [[ -f "$target/$_rel" ]]; then
+      _sha=$(file_sha256 "$target/$_rel")
+    else
+      _sha="missing"
+    fi
+    f_json="${f_json}$([[ $_first -eq 1 ]] && echo '' || echo ','){\"path\":\"$(_bs_json_esc "$_rel")\",\"cksum\":\"$(_bs_json_esc "$_ck")\",\"sha256\":\"$_sha\"}"
+    _first=0
+  done < "$mp"
+  cat > "$gm_tmp" <<EOF
+{"schema_version":1,"skill_version":"$(_bs_json_esc "$c_ver")","profile":"$(_bs_json_esc "$eff_prof")","roots":{"docs":"$(_bs_json_esc "$DOCS_DIR")","scripts":"$(_bs_json_esc "$SCRIPTS_DIR")","tests":"$(_bs_json_esc "$TESTS_DIR")","githooks":"$(_bs_json_esc "$GITHOOKS_DIR")"},"packs":[${pk_json}],"agent_adapters":[${ad_json}],"zones":{"managed_readonly":[".dev-standards-manifest","governance.manifest.json"],"user_override":["governance.local.yml",".agent-governance.yml","$(_bs_json_esc "$DOCS_DIR")/changes/**","$(_bs_json_esc "$DOCS_DIR")/bugs/**"]},"files":[${f_json}]}
+EOF
+  mv -f "$gm_tmp" "$gm_out"
+  if [[ "$upgrade" == true && "$_GOV_MANIFEST_PRE" == "0" ]]; then
+    echo "manifest: migrated legacy .dev-standards-manifest -> governance.manifest.json"
+  fi
+}
 _manifest_flush || true
+_synthesize_governance_manifest || true
 case " $layers " in
   *" guard "*) auto_wire_guard ;;
 esac
@@ -2101,11 +2234,12 @@ fi
 cat <<EOF
 
 bootstrap: done. Summary for $target$([[ "$dry_run" == true ]] && echo " [DRY-RUN]"):
-  installed: $installed   overwritten: $overwritten   upgraded: $upgraded   up-to-date: $skipped   conflicts: 0
+  installed: $installed   overwritten: $overwritten   upgraded: $upgraded   merged: $merged_cnt   up-to-date: $skipped   conflicts: $merge_conflicts
   roots: docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR
 Next (per SKILL.md):
   - 变更起编时从模板生成 00-intent.md / 00-governance.json / 04.5-coding-record.md
   - --guard 已自动接线 hooksPath / 客户端适配器 / 验证命令探测（见上方 auto-wired 行）
   - 剩余手工仅平台侧：在托管平台将 agent-governance 与项目测试设为 Required Check
 EOF
+[[ "$merge_conflicts" -eq 0 ]] || exit 1
 exit 0
