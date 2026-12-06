@@ -359,7 +359,7 @@ _new_repo_prewarm() {
     seed_project_masters
     cp "$GATE_SRC" scripts/agent-gate
     chmod +x scripts/agent-gate
-    for _nr_lib in gate-policy.tsv lib-json.sh lib-fastpath.py lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh run-and-stamp.sh ui-probe.sh; do
+    for _nr_lib in gate-policy.tsv lib-json.sh lib-fastpath.py lib-gov-paths.sh lib-gate-staged.sh lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh lib-gate-cold.sh run-and-stamp.sh ui-probe.sh; do
       if [[ -f "$ROOT/resources/templates/$_nr_lib" ]]; then
         cp "$ROOT/resources/templates/$_nr_lib" "scripts/$_nr_lib"
         [[ -x "$ROOT/resources/templates/$_nr_lib" ]] && chmod +x "scripts/$_nr_lib"
@@ -572,7 +572,7 @@ _auto_map() { # <file> -> sections on stdout; rc1 = unmapped (caller falls back 
     SKILL.md)                          printf 'T11 T15 T19 T21 T48 T67' ;;
     resources/templates/audit-docs-consistency.sh)  printf 'T10 T79' ;;
     resources/templates/session-gate.sh)            printf 'T24 T26 T26b T29 T49a T49b T49c T78' ;;
-    scripts/agent-gate|resources/templates/agent-gate.sh|resources/templates/lib-gate-staged.sh) printf 'T19 T26b T30 T41 T50 T78 T82 T83 T86' ;;
+    scripts/agent-gate|resources/templates/agent-gate.sh|resources/templates/lib-gate-*.sh) printf 'T19 T26b T30 T41 T50 T78 T82 T83 T86' ;;
     scripts/session-gate.sh|scripts/lib-suite-lock.sh) printf 'T26 T26b T41 T57' ;;
     tests/.shard-plan-costs.tsv)       printf 'T87' ;;
     tests/suites/suite-01-core.sh)     printf 'T1 T1b T2 T3 T4 T5 T22a T16 T6 T6b T7 T7b T8 T9 T10 T11 T12 T13' ;;

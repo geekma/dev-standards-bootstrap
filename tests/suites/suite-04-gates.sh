@@ -157,8 +157,7 @@ if [[ ! -s "$GATE_T41" ]]; then
 fi
 if [[ -s "$GATE_T41" ]]; then
   _t41_files=("$GATE_T41")
-  [[ -s "$STAGED_T41" ]] && _t41_files+=("$STAGED_T41")
-  [[ -s "$COLD_T41" ]] && _t41_files+=("$COLD_T41")
+  for _t41_sf in "$(dirname "$GATE_T41")"/lib-gate-*.sh; do [[ -s "$_t41_sf" ]] && _t41_files+=("$_t41_sf"); done
   report "T41 gate die E-codes unique" 0 "$(grep -hoE 'die "GATE-E[0-9]+: ' "${_t41_files[@]}" | sort | uniq -d | wc -l | tr -d ' ')"
 else
   echo "SKIP T41: agent-gate absent — 跳过码唯一性 golden case"

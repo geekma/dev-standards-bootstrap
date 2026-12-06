@@ -52,9 +52,14 @@ log_head=$(grep -m1 -oE '^\| v[0-9.]+' "$SLOG" 2>/dev/null | grep -oE '[0-9.]+')
 GEN="$ROOT/scripts/dev/update-assertion-count.sh"
 GATE_TPL="$ROOT/resources/templates/agent-gate.sh"
 STAGED_TPL="$ROOT/resources/templates/lib-gate-staged.sh"
+STAGED_DOCS_TPL="$ROOT/resources/templates/lib-gate-docs.sh"
+STAGED_EVIDENCE_TPL="$ROOT/resources/templates/lib-gate-evidence.sh"
+STAGED_REVIEW_TPL="$ROOT/resources/templates/lib-gate-review.sh"
+STAGED_UI_TPL="$ROOT/resources/templates/lib-gate-ui.sh"
+STAGED_ALL=("$STAGED_TPL" "$STAGED_DOCS_TPL" "$STAGED_EVIDENCE_TPL" "$STAGED_REVIEW_TPL" "$STAGED_UI_TPL")
 COLD_TPL="$ROOT/resources/templates/lib-gate-cold.sh"
 JLIB_TPL="$ROOT/resources/templates/lib-json.sh"
-GATE_FILES=("$GATE_TPL" "$STAGED_TPL" "$COLD_TPL")
+GATE_FILES=("$GATE_TPL" "${STAGED_ALL[@]}" "$COLD_TPL")
 SUITE_FILES=("$ROOT/tests/run-tests.sh" "$ROOT/tests/lib/"*.sh "$ROOT/tests/suites/"*.sh)
 GOV_WF="$ROOT/resources/templates/github-agent-governance.yml"
 AUDIT_BASELINE="$ROOT/tests/.audit-baseline"
@@ -221,6 +226,7 @@ run_audit_rules() {
   _rf=$(mktemp "${TMPDIR:-/tmp}/audit-rules.XXXXXX")
   cat > "$_rf"
   _suites_spec=$(printf '%s|' "${SUITE_FILES[@]}")
+  _staged_spec=$(printf '%s|' "${STAGED_ALL[@]}"); _staged_spec="${_staged_spec%|}"
   _res=$(awk -F'\t' \
     -v p_root="$ROOT" \
     -v p_std="$STD" \
@@ -228,7 +234,7 @@ run_audit_rules() {
     -v p_skill="$SKILL" \
     -v p_meth="$METH" \
     -v p_gate="$GATE_TPL" \
-    -v p_staged="$STAGED_TPL" \
+    -v p_staged="$_staged_spec" \
     -v p_cold="$COLD_TPL" \
     -v p_audit="$ROOT/resources/templates/audit-docs-consistency.sh" \
     -v p_stamp="$ROOT/resources/templates/stamp-provenance.sh" \
@@ -246,8 +252,8 @@ run_audit_rules() {
     -v p_rmzh="$RM_ZH" \
     -v p_slog="$SLOG" \
     -v p_suites="$_suites_spec" \
-    -v p_gate_hw="${GATE_TPL}|${STAGED_TPL}" \
-    -v p_gate_all="${GATE_TPL}|${STAGED_TPL}|${COLD_TPL}" '
+    -v p_gate_hw="${GATE_TPL}|${_staged_spec}" \
+    -v p_gate_all="${GATE_TPL}|${_staged_spec}|${COLD_TPL}" '
     BEGIN {
       map["@STD"] = p_std; map["@AGENTS"] = p_agents; map["@SKILL"] = p_skill
       map["@METH"] = p_meth; map["@GATE"] = p_gate; map["@STAGED"] = p_staged
@@ -439,7 +445,7 @@ for f in "$STD" "$BFLOG"; do
 done
 TPL="$ROOT/resources/templates"
 report "governance-state template declares empty bug_ref" 1 "$(grep_count "$TPL/governance-state.json" '"bug_ref": ""')"
-report "agent-gate names missing defect document" 1 "$(grep_count "$STAGED_TPL" "missing defect document")"
+report "agent-gate names missing defect document" 1 "$(grep_count_files "missing defect document" "${STAGED_ALL[@]}")"
 tpl6=0
 for t in bug-diagnosis.md bug-impact.md bug-test-plan.md bug-matrix.md bug-config.md bug-tasks.md; do
   [[ -s "$TPL/$t" ]] && tpl6=$(( tpl6 + 1 ))
@@ -709,7 +715,7 @@ report "A4 governance workflow has no literal branch fallback" 0 "$(grep -cF "||
 #    为什么不 grep bootstrap.sh 的文本：首版就是这么写的，结果 install_file 写成
 #    `for t in ...; do install_file ...; done` 循环即漏判（假 FAIL），而等价改写又会
 #    假 PASS——**用文本形态代替行为，本身就是本族根因**。故此处验证产物，不验证写法。
-deliver_docs=$(grep -oE 'check_delivery_doc "\$d" [^ ]+' "$STAGED_TPL" | awk '{print $3}' | sort -u)
+deliver_docs=$(grep -hoE 'check_delivery_doc "\$d" [^ ]+' "${STAGED_ALL[@]}" | awk '{print $3}' | sort -u)
 n_deliver=$(printf '%s\n' $deliver_docs | grep -c . || true)
 report "A5 gate delivery-doc extraction non-empty (防恒真空转)" 1 "$([[ "$n_deliver" -ge 2 ]] && echo 1 || echo 0)"
 A5_TMP=$(mktemp -d 2>/dev/null) || A5_TMP=""
@@ -1071,7 +1077,7 @@ run_audit_rules <<'EOF'
 @STAMP	F_NZ	1	A19 stamper gives an actionable next step when the record is absent	write the coding record first
 @GATE	F_NZ	1	A19 gate treats the stamper as a governance tool (no install deadlock)	scripts_re}/stamp-provenance
 EOF
-report "A19 gate validates every artifact's provenance (CHG-026)" 1 "$([[ $(grep -c 'validate_provenance "\$pf"' "$STAGED_TPL" || true) -ge 1 && $(grep -c '"00-governance.json"' "$STAGED_TPL" || true) -ge 1 ]] && echo 1 || echo 0)"
+report "A19 gate validates every artifact's provenance (CHG-026)" 1 "$([[ $(grep_count_files 'validate_provenance "\$pf"' "${STAGED_ALL[@]}") -ge 1 && $(grep_count_files '"00-governance.json"' "${STAGED_ALL[@]}") -ge 1 ]] && echo 1 || echo 0)"
 report "A19 shipped config declares the provenance section" 1 "$(a17_at_least_1 "$(grep -c '^provenance:' "$GOV_YML_TPL" || true)")"
 report "A19 shipped config defaults include_email to true" 1 "$(a17_at_least_1 "$(grep -c '^  include_email: true' "$GOV_YML_TPL" || true)")"
 report "A19 coding-record template carries the placeholder block" 1 "$(a17_at_least_1 "$(grep -c '^<!-- provenance' "$CR_TPL" || true)")"
@@ -1158,7 +1164,7 @@ run_audit_rules <<'EOF'
 @AGENTS	F_GE	1	A20 AGENTS.md states the batch rule in the gate steps	BATCH-YYYYMMDD
 EOF
 report "A20 changelog carries the v3.18.0 entry" 1 "$(a17_at_least_1 "$(cat "$SLOG" "$SLOG_ARCHIVE" 2>/dev/null | grep -c 'v3.18.0' || true)")"
-report "A20 gate splits the resolver's local declaration (bash 3.2)" 0 "$(grep_count_f_files 'local id="$1" d=' "$GATE_TPL" "$STAGED_TPL")"
+report "A20 gate splits the resolver's local declaration (bash 3.2)" 0 "$(grep_count_f_files 'local id="$1" d=' "$GATE_TPL" "${STAGED_ALL[@]}")"
 report "A20 stamper splits the resolver's local declaration (bash 3.2)" 0 "$(grep -c 'local id="\$1" d=' "$STAMP_TPL" || true)"
 
 # A21 治理记录的格式无关性锚点（v3.20.0）——防三类反向回退：
@@ -1399,7 +1405,7 @@ EOF
 
 # ── A39 CLAUSE_REGISTRY E 码索引 ↔ 模板 die 计数互锁（v3.62.0，CHG-080/REQ-1021）──
 reg_e=$(grep -c '^| GATE-E' "$ROOT/resources/CLAUSE_REGISTRY.md" || true)
-tpl_e=$(grep -hoE 'die "GATE-E[0-9]+' "$GATE_TPL" "$STAGED_TPL" "$COLD_TPL" | grep -oE 'GATE-E[0-9]+' | LC_ALL=C sort -u | wc -l | tr -d ' ')
+tpl_e=$(grep -hoE 'die "GATE-E[0-9]+' "${GATE_FILES[@]}" | grep -oE 'GATE-E[0-9]+' | LC_ALL=C sort -u | wc -l | tr -d ' ')
 report "A39 registry GATE-E rows == template die codes (CHG-080/REQ-1021)" "$tpl_e" "$reg_e"
 nc10=$(grep -cF 'NC-E10: scripts/agent-gate not found' "$ROOT/resources/templates/new-change.sh" || true)
 nc11=$(grep -cF 'NC-E11: check-confirm failed' "$ROOT/resources/templates/new-change.sh" || true)
@@ -1407,7 +1413,7 @@ report "A40 new-change NC-E10/NC-E11 message single-source (CHG-080/REQ-1022)" "
 
 # ── A49 六机制机校承接面（v3.99.1，CHG-141/REQ-1375）──────────────────────
 report "A49 E104 word table single-source: die site + hint case (CHG-141)" 2 \
-  "$([[ "$(grep_count_f "$STAGED_TPL" 'HTTP|DB|响应体|快照|点击链路|截图|几何断言')" -eq 1 && "$(grep_count_f "$ROOT/resources/templates/gate-policy.tsv" 'HTTP|DB|响应体|快照|点击链路|截图|几何断言')" -ge 1 ]] && echo 2 || echo 0)"
+  "$([[ "$(grep_count_f_files 'HTTP|DB|响应体|快照|点击链路|截图|几何断言' "${STAGED_ALL[@]}")" -eq 1 && "$(grep_count_f "$ROOT/resources/templates/gate-policy.tsv" 'HTTP|DB|响应体|快照|点击链路|截图|几何断言')" -ge 1 ]] && echo 2 || echo 0)"
 run_audit_rules <<'EOF'
 @STAGED	F_GE	1	A49 E104 head comment declares the three new marker words (CHG-141)	点击链路|截图|几何断言
 @STAGED	F_EQ	1	A49 gate_version write literal matches footer (CHG-141/142/143)	gate_receipt_json "$vc_gver"
@@ -1560,8 +1566,8 @@ done < <(grep -E 'at_least|grep_count|grep -c' "$ROOT/tests/audit-standards-src.
 report "A47 no BRE alternation with an empty branch (CHG-100)" 0 "$a47_bre"
 at_least_unique "A47 bootstrap snapshots the yml before the layers (CHG-100)" "$ROOT/scripts/bootstrap.sh" '^YML_PRE_STATE="absent"$'
 at_least "A47 bootstrap warns when the channel is paused (CHG-100)" 1 "$ROOT/scripts/bootstrap.sh" 'verification channel paused'
-at_least_unique "A47 E118 die site is unique in the gate (CHG-100)" "$STAGED_TPL" '^      die "GATE-E118: cannot finish:'
-at_least_unique "A47 channel state writer is defined once (CHG-100)" "$STAGED_TPL" '^write_verify_channel() { # <state> <source> <command> <exit_code-json> <reason>$'
+at_least_unique "A47 E118 die site is unique in the gate (CHG-100)" "$STAGED_EVIDENCE_TPL" '^      die "GATE-E118: cannot finish:'
+at_least_unique "A47 channel state writer is defined once (CHG-100)" "$STAGED_EVIDENCE_TPL" '^write_verify_channel() { # <state> <source> <command> <exit_code-json> <reason>$'
 at_least_unique "A47 session-gate channel line is defined once (CHG-100)" "$ROOT/resources/templates/session-gate.sh" '^channel_line() {$'
 at_least_unique "A47 yml template declares the dialect block once (CHG-100)" "$YML_TPL" '^  # 方言（v3.76.0）'
 at_least_unique "A47 registry indexes the new gate code (CHG-100)" "$ROOT/resources/CLAUSE_REGISTRY.md" '^| GATE-E118 '
@@ -1570,12 +1576,12 @@ at_least_unique "A47 golden section T62 is registered once (CHG-101)" "$ROOT/tes
 at_least "A47 suite clears the red archive on a full green run (CHG-100)" 1 "$ROOT/tests/run-tests.sh" 'rm -f "\$SUITE_RED_PATH"'
 at_least "A47 channel probe is exposed as a read-only subcommand (CHG-100)" 1 "$STAGED_TPL" 'verify-channel)'
 # 整改面（独立评审 F1~F15）：新不变量各自钉一行，防回退。
-at_least_unique "A47 channel evidence writer is defined once (CHG-100)" "$STAGED_TPL" '^append_verify_evidence() {'
-at_least "A47 evidence append preserves the 05 mtime (CHG-100)" 1 "$STAGED_TPL" 'touch -r "\$ref" "\$tmp"'
-at_least "A47 evidence lines are replaced, not appended unboundedly (CHG-100)" 1 "$STAGED_TPL" 'grep -v -e'
-at_least "A47 skipped runs never write the channel state (CHG-100)" 1 "$STAGED_TPL" '\[\[ "\$vstate" == "skipped" \]\] || write_verify_channel'
-at_least "A47 channel fingerprint carries the yml digest (CHG-100)" 1 "$STAGED_TPL" 'yml:%s'
-at_least "A47 reader/probe carry the misplaced-key detail (CHG-100)" 2 "$STAGED_TPL" 'misplaced'
+at_least_unique "A47 channel evidence writer is defined once (CHG-100)" "$STAGED_EVIDENCE_TPL" '^append_verify_evidence() {'
+at_least "A47 evidence append preserves the 05 mtime (CHG-100)" 1 "$STAGED_EVIDENCE_TPL" 'touch -r "\$ref" "\$tmp"'
+at_least "A47 evidence lines are replaced, not appended unboundedly (CHG-100)" 1 "$STAGED_EVIDENCE_TPL" 'grep -v -e'
+at_least "A47 skipped runs never write the channel state (CHG-100)" 1 "$STAGED_EVIDENCE_TPL" '\[\[ "\$vstate" == "skipped" \]\] || write_verify_channel'
+at_least "A47 channel fingerprint carries the yml digest (CHG-100)" 1 "$STAGED_EVIDENCE_TPL" 'yml:%s'
+at_least "A47 reader/probe carry the misplaced-key detail (CHG-100)" 2 "$STAGED_EVIDENCE_TPL" 'misplaced'
 at_least "A47 the BRE tripwire ignores ERE counts (CHG-100)" 1 "$ROOT/tests/audit-standards-src.sh" 'grep -vE .grep -c\[\[:space:\]\]\*-E'
 at_least "A47 standards enumerates the four states correctly (CHG-100)" 1 "$STD" '四态 absent/placeholder/tampered/unparsable'
 at_least "A47 stop lane rejects an unparsable channel with rc 2 (CHG-100)" 1 "$ROOT/tests/suites/suite-06-runner.sh" 'TC-1339b stop lane rejects an unparsable channel'
@@ -1832,7 +1838,7 @@ report "A56 the generator delegates receipt trust to the single implementation (
 # in one gate and governance in another (fresh-clone-check.sh was absent twice).
 # CHG-159 REQ-1472: + lib-gate-staged.sh, test-harness.sh and suite-01..08 (the CHG-157/158 splits
 # were added to agent-gate.sh only; session-gate/audit-docs copies had silently drifted).
-a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh run-and-stamp.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-gate-staged.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
+a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh run-and-stamp.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-fastpath.py lib-gate-staged.sh lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
 a59_missing=0; a59_seen=0; a59_mutants=0
 for a59_f in "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/session-gate.sh" "$ROOT/resources/templates/audit-docs-consistency.sh"; do
   [[ -f "$a59_f" ]] || continue
@@ -2112,14 +2118,14 @@ report "A43 layering single-source — narrative carries no tool vocabulary; poi
 # ── PART A58: 五道交付门承载面（v3.92.0，CHG-128）────────────────────────────
 # 门不是"说了就存在"：判定面（4 个 E 码）、证据面（fresh-clone 工具）、文档面
 # （DS/AGENTS）、反馈面（pre-push）、版本面（CHANGELOG）必须同时在位。
-report "A58a gate carries E150/E151/E152/E153" 4 "$(grep -oE 'GATE-E(150|151|152|153)' "$STAGED_TPL" | sort -u | wc -l | tr -d ' ')"
+report "A58a gate carries E150/E151/E152/E153" 4 "$(grep -hoE 'GATE-E(150|151|152|153)' "${STAGED_ALL[@]}" | sort -u | wc -l | tr -d ' ')"
 report "A58b fresh-clone tool emits a receipt" 1 "$(a17_at_least_1 "$(grep -c 'fresh-clone-receipt.json' "$ROOT/tests/fresh-clone-check.sh" 2>/dev/null || true)")"
 report "A58c DS documents the environment gate" 1 "$(grep -cE 'fresh-clone|环境等价' "$STD" 2>/dev/null || true)"
 report "A58d AGENTS documents the fresh-clone/CI equivalence" 1 "$(grep -c 'fresh clone / 无 CI 仓必须全绿' "$AGENTS" 2>/dev/null || true)"
 report "A58e pre-push carries the G-FEED hint" 1 "$(grep -c 'G-FEED tip' "$ROOT/resources/templates/pre-push" 2>/dev/null || true)"
 report "A58f CHANGELOG carries the v3.92.0 row" 1 "$(cat "$SLOG" "$SLOG_ARCHIVE" 2>/dev/null | grep -c '| v3\.92\.0 |' || true)"
 report "A58g fresh-clone history ledger is declared" 1 "$(a17_at_least_1 "$(grep -c 'fresh-clone-history.tsv' "$ROOT/tests/fresh-clone-check.sh" 2>/dev/null || true)")"
-report "A58h unverified-REQ declaration face is shipped" 1 "$([[ $(grep -c 'GATE-E154' "$STAGED_TPL") -ge 1 && $(grep -c '未验证 REQ 清单' "$ROOT/resources/templates/entry/09-changelog.md") -ge 1 ]] && echo 1 || echo 0)"
+report "A58h unverified-REQ declaration face is shipped" 1 "$([[ $(grep_count_files 'GATE-E154' "${STAGED_ALL[@]}") -ge 1 && $(grep -c '未验证 REQ 清单' "$ROOT/resources/templates/entry/09-changelog.md") -ge 1 ]] && echo 1 || echo 0)"
 # v3.92.3 (CHG-128 fix): 只下发门禁、不下发执行件 = E153 永远无法满足。v3.92.0
 # 起三个批次都漏装 tests/fresh-clone-check.sh，changelog 却承诺 --upgrade 带走。
 # 断言刻意用**行为**（真跑 --guard 到临时仓），不复述安装清单文本——文本形态
@@ -2342,7 +2348,7 @@ wait
 a69_rp_fail=$(ls "$a69_rp_dir" 2>/dev/null | wc -l | tr -d ' ')
 rm -rf "$a69_rp_dir"
 report "A69 CLAUSE_REGISTRY --verify passes all 5 types (CHG-150)" 0 "$a69_rp_fail"
-a69_lss=$(( $(grep_count_f "$ROOT/tests/fresh-clone-check.sh" 'ls-files -s') + $(grep_count_f_files 'ls-files -s' "$GATE_TPL" "$STAGED_TPL") ))
+a69_lss=$(( $(grep_count_f "$ROOT/tests/fresh-clone-check.sh" 'ls-files -s') + $(grep_count_f_files 'ls-files -s' "$GATE_TPL" "${STAGED_ALL[@]}") ))
 report "A69 fresh-clone-check and agent-gate drop git ls-files -s for code_face_sha (CHG-150)" 0 "$a69_lss"
 report "A69 install-hook-adapter supports --print-global-contract and zero-dep JSON fallback (CHG-150)" 2 \
   "$(( $(grep_count_f "$ROOT/resources/templates/install-hook-adapter.sh" '--print-global-contract)') + $(grep_count_f "$ROOT/resources/templates/install-hook-adapter.sh" 'json_sanity_check()') ))"
@@ -2453,7 +2459,7 @@ report "A76 ci.yml defines windows-smoke job and READMEs carry Windows support m
 # --- A77 (v4.13.0, CHG-158): 批C 大文件结构化拆解与全链提速 ---
 _a77_ag_lines=$(wc -l < "$GATE_TPL" | tr -d '[:space:]')
 report "A77 agent-gate hot tier <= 550 lines with lazy load_gate_staged (CHG-158)" 1 \
-  "$([[ "$_a77_ag_lines" -le 450 ]] && grep -qF 'load_gate_staged' "$GATE_TPL" && /bin/bash -n "$STAGED_TPL" 2>/dev/null && echo 1 || echo 0)"
+  "$([[ "$_a77_ag_lines" -le 450 ]] && grep -qF 'load_gate_staged' "$GATE_TPL" && /bin/bash -n "${STAGED_ALL[@]}" 2>/dev/null && echo 1 || echo 0)"
 report "A77 lib-gate-staged wired in bootstrap, is_code_path, and uninstall (CHG-158)" 3 \
   "$(( $(grep -cF 'lib-gate-staged.sh' "$ROOT/scripts/bootstrap.sh" >/dev/null && echo 1 || echo 0) + $(grep -cF 'lib-gate-staged.sh' "$GATE_TPL" >/dev/null && echo 1 || echo 0) + $(grep -cF 'lib-gate-staged.sh' "$ROOT/resources/templates/uninstall-standards.sh" >/dev/null && echo 1 || echo 0) ))"
 _a77_rt_lines=$(wc -l < "$ROOT/tests/run-tests.sh" | tr -d '[:space:]')

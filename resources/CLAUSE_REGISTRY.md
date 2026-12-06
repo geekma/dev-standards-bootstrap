@@ -110,8 +110,8 @@
 | R80 | 证据类型分层（真实点击链路+视觉证据） | DEVELOPMENT_STANDARDS.md::### 阶段 7：运行测试与证据闭环 | L2-architecture | 硬 | 行为 | 断言 |
 | R81 | 评审见证实义（自产证据+所见即所评） | DEVELOPMENT_STANDARDS.md::### 阶段 8：代码审查与安全门禁 | L2-architecture | 硬 | 行为 | 见证 |
 | R82 | E104 证据词表扩两类（点击链路/视觉证据） | templates/lib-gate-staged.sh::证据行格式（唯一权威） | L2-architecture | 硬 | 行为 | 断言 |
-| R83 | E107 自产证据标记机校 | templates/lib-gate-staged.sh::validate_dimensional_stop() | L2-architecture | 硬 | 行为 | 见证 |
-| R84 | 三查与判定卡触发面（E157-E159） | templates/lib-gate-staged.sh::validate_mechanism_stop() | L2-architecture | 硬 | 结构 | 收口 |
+| R83 | E107 自产证据标记机校 | templates/lib-gate-docs.sh::validate_dimensional_stop() | L2-architecture | 硬 | 行为 | 见证 |
+| R84 | 三查与判定卡触发面（E157-E159） | templates/lib-gate-evidence.sh::validate_mechanism_stop() | L2-architecture | 硬 | 结构 | 收口 |
 
 | 码 | 语义 | 落点 |
 | --- | --- | --- |
@@ -202,7 +202,7 @@
 | GATE-E101 | 行为清单含 遗漏(missing) 项 | agent-gate.sh::validate_dimensional_stop()（v3.68.0） |
 | GATE-E102 | 三方对账孤儿（行为未被任何产物引用且未豁免） | agent-gate.sh::validate_dimensional_stop()（v3.68.0） |
 | GATE-E103 | demo_script 声明但 05 缺 REPLAY: 回放证据 | agent-gate.sh::validate_dimensional_stop()（v3.68.0） |
-| GATE-E104 | ui_change 但 05 缺逐 UJ 运行痕迹/DOM 几何探针或受控降级声明（事故硬门化） | lib-gate-staged.sh::validate_dimensional_stop()（v3.68.0；Batch F 扩展） |
+| GATE-E104 | ui_change 但 05 缺逐 UJ 运行痕迹/DOM 几何探针或受控降级声明（事故硬门化） | lib-gate-docs.sh::validate_dimensional_stop()（v3.68.0；Batch F 扩展） |
 | GATE-E105 | chain_change 但缺数据流规格表或表含空单元格 | agent-gate.sh::validate_dimensional_begin()（v3.68.0） |
 | GATE-E106 | chain_change 但 04 缺否定测试抽查节 | agent-gate.sh::validate_dimensional_begin()（v3.68.0） |
 | GATE-E107 | 07 缺运行时走查节或 ses-/task- 证据 id | agent-gate.sh::validate_dimensional_stop()（v3.68.0） |
@@ -229,7 +229,7 @@
 | GATE-E134 | 治理记录 JSON 同行 `}{` 拼接（缺逗号） | agent-gate.sh::validate_governance_state()（v3.90.1，CHG-123，P0-7） |
 | GATE-E135 | 治理记录 change_id 无法回读成完整对象（截断/重叠） | agent-gate.sh::validate_governance_state()（v3.90.1，CHG-123，P0-7） |
 | GATE-E136 | `plan` 子命令用法错误（缺变更号 / 变更目录不存在 / 未知选项） | agent-gate.sh::plan 分支（v3.90.2，CHG-124，P1-1） |
-| GATE-E137 | 评审计划要求 deep/高成本模型或违背模型档位底线但无用户确认（AI 不得自行选择） | lib-gate-staged.sh::die_e137()/review_consent_check()（v3.90.4；v4.17.0 G-13 复用） |
+| GATE-E137 | 评审计划要求 deep/高成本模型或违背模型档位底线但无用户确认（AI 不得自行选择） | lib-gate-review.sh::review_consent_check() / lib-gate-evidence.sh::scope（v3.90.4；v4.17.0 G-13 复用） |
 | GATE-E138 | `review-plan` 子命令用法错误（缺变更号 / 未知选项） | agent-gate.sh::review-plan 分支（v3.90.4） |
 | GATE-E139 | `review-plan --approve` 缺模型 id | agent-gate.sh::review-plan 分支（v3.90.4） |
 | GATE-E127 | 阶段关闭前置缺失（00.5 无确认 / 09 无子 Agent 放行） | agent-gate.sh::stage_close_check()（v3.90.3，CHG-125，P2-1） |
@@ -246,9 +246,9 @@
 | GATE-E146 | 下一阶段首条 Observation 未引用上一阶段回填的总册锚点（漏读） | agent-gate.sh::stage_close_check()（v3.90.5，CHG-126，P2-5） |
 | GATE-E147 | decision 的 `diff_hash` 与现算 diff 不一致且 `PLAN_STRICT=1`（stale 判定） | agent-gate.sh::plan_consume_check()（v3.91.0，CHG-127，G3） |
 | GATE-E148 | `decision.must[]` 非空但 `chosen` 不是 FULL 且 `PLAN_STRICT=1`（硬规则未覆盖） | agent-gate.sh::plan_consume_check()（v3.91.0，CHG-127，G12） |
-| GATE-E150 | 被测核心/red-green 验证的 05 缺有效 `red_repro:`/`green_after:` 或实测失败未分类 | lib-gate-staged.sh::die_e150()/core_gate_check()（v3.92.0；v4.15.0 E-1/E-2 复用） |
-| GATE-E151 | `verification_owner` 缺失或等于 `implementation_owner`（被测核心变更） | lib-gate-staged.sh::core_gate_check()（v3.92.0，CHG-128，REQ-1280） |
-| GATE-E152 | `scope_overrun=over` 且无用户确认的 scope，或变更文件/RTVM 范围超限（范围预算） | lib-gate-staged.sh::die_e152()/scope_overrun_check()（v3.92.0；v4.17.0 G-3 复用） |
+| GATE-E150 | 被测核心/red-green 验证的 05 缺有效 `red_repro:`/`green_after:` 或实测失败未分类 | lib-gate-evidence.sh::die_e150()/core_gate_check()（v3.92.0；v4.15.0 E-1/E-2 复用） |
+| GATE-E151 | `verification_owner` 缺失或等于 `implementation_owner`（被测核心变更） | lib-gate-evidence.sh::core_gate_check()（v3.92.0，CHG-128，REQ-1280） |
+| GATE-E152 | `scope_overrun=over` 且无用户确认的 scope，或变更文件/RTVM 范围超限（范围预算） | lib-gate-evidence.sh::scope_overrun_check()（v3.92.0；v4.17.0 G-3 复用） |
 | GATE-E154 | 09 缺「未验证 REQ 清单」或漏列 01.5 验证状态非 ✅ 的 REQ（静默降级） | agent-gate.sh::unverified_req_check()（v3.92.2，CHG-128，REQ-1284） |
 | GATE-E155 | dispatch 用法错误（阶段缺失/非法、变更号缺失或不存在、未知选项）——只报用法，不写文件 | agent-gate.sh::dispatch 子命令（v3.94.0，CHG-131，REQ-1315） |
 | GATE-E153 | 被测核心变更缺 fresh-clone receipt 或 receipt 陈旧/红（环境等价） | agent-gate.sh::core_gate_check()（v3.92.0，CHG-128，REQ-1278） |
@@ -260,11 +260,11 @@
 | GATE-E78 | 未知 stage | agent-gate.sh::命令分发（case "$command"） |
 | GATE-E79 | 未知命令 | agent-gate.sh::命令分发（case "$command"） |
 | GATE-E80 | 02-code-impact-analysis 缺「延伸发现」节 | agent-gate.sh::validate_artifact_content() |
-| GATE-E81 | 01-diagnosis 缺「延伸发现/历史相似检索」节，或 02 同族推演跨家族未覆盖 | lib-gate-staged.sh::die_e81()/validate_governance_state() |
+| GATE-E81 | 01-diagnosis 缺「延伸发现/历史相似检索」节，或 02 同族推演跨家族未覆盖 | lib-gate-docs.sh::die_e81()/validate_governance_state() |
 | GATE-E82 | 专家评审记录缺 agent 签名（platform / model / task） | agent-gate.sh::validate_delivery() |
 | GATE-E83 | 沟通先行门：用户整体确认未记录即生成后续产物 | agent-gate.sh::validate_artifact_content() |
 | GATE-E84 | 02-code-impact-analysis 缺「历史相似检索」节（或未命中声明） | agent-gate.sh::validate_artifact_content() |
-| GATE-E85 | 07-review-report 缺可溯源独立评审签名/跨模型或评审痕迹（task-/ses- id） | lib-gate-staged.sh::die_e85()/validate_delivery() |
+| GATE-E85 | 07-review-report 缺可溯源独立评审签名/跨模型或评审痕迹（task-/ses- id） | lib-gate-docs.sh::validate_delivery() |
 | GATE-E86 | 目录落位声明↔目录/风险一致性 + L0/L1 声明独立目录一律拒（正向并入/反向首个即建）+ 批成员缺自身锚点 fail-closed | agent-gate.sh::validate_governance_state() |
 | GATE-E87 | 缺陷组锚点散落兄弟文档但 01-diagnosis 缺失 | agent-gate.sh::validate_bug_groups() |
 | GATE-E88 | 缺 review_owner（评审主体强制，最低线 L0/L1 亦必填） | agent-gate.sh::validate_governance_state() |

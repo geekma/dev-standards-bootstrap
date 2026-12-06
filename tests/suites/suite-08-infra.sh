@@ -29,7 +29,6 @@ report "T79 TC-1490c clean tree passes under --only-fail" 0 "$t79_rc"
 report "T79 TC-1490c --only-fail suppresses the G16 skip face" 0 "$(printf '%s\n' "$t79_out" | grep -c 'G16 VACUOUS SKIP')"
 rm -rf "$t79_fx" "$t79_fx2" "$t79_fx3"
 }
-
 section_T80() {
 # ------------------------------------------------ T80 阶段门红→绿 + STAGE_GATES 开关（v3.89.0，CHG-117，REQ-1202，DES-1960）
 if [[ ! -f "$GATE_SRC" ]]; then echo "SKIP T80: agent-gate absent"; return 0; fi
@@ -95,7 +94,6 @@ mkdir -p "$(dirname "$t80_af")" && printf 'CHG-1177\n' > "$t80_af"
 t80_rc=0; scripts/agent-gate --stage testplan >/dev/null 2>&1 || t80_rc=$?
 report "T80 TC-1493g BATCH member testplan gate resolves the batch directory" 0 "$t80_rc"
 }
-
 section_T81() {
 # ------------------------------------------------ T81 check 阶段感知四态（v3.89.0，CHG-117，REQ-1203，DES-1961）
 if [[ ! -f "$SESSION_GATE_SRC" ]]; then echo "SKIP T81: session-gate absent"; return 0; fi
@@ -166,13 +164,12 @@ t81_rc=0
 printf '{"tool_name":"Edit","tool_input":{"file_path":"src/a.go"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1 || t81_rc=$?
 report "T81 TC-1494c BATCH member source edit resolves the batch 04" 0 "$t81_rc"
 }
-
 section_T82() {
 # ------------------------------------------------ T82 判定引擎 v0（v3.90.2，CHG-124 P1）
 new_repo
 export AGENT_GUARD_ADAPT=1
 GT82="$ROOT/resources/templates/agent-gate.sh"
-GST82="$ROOT/resources/templates/lib-gate-staged.sh"
+GST82="$ROOT/resources/templates/lib-gate-evidence.sh"
 [[ -s "$GST82" ]] || GST82="$GT82"
 BS82="$ROOT/scripts/bootstrap.sh"
 if [[ -s "$GT82" ]]; then
@@ -301,7 +298,7 @@ if [[ -s "$GT82" ]]; then
   # G1: all three ledger writers carry the same in-place 8 -> 13 migration.
   check_output "T82 G1 runner migrates old ledger rows" '"asserts","rc","outcome","repo_key","model_id","ctx_window"; next' "$(sed -n '/^ledger_append()/,/^}/p' tests/run-tests.sh)"
   check_output "T82 G1 audit migrates old ledger rows" '"asserts","rc","outcome","repo_key","model_id","ctx_window"; next' "$(cat "$ROOT/resources/templates/audit-docs-consistency.sh")"
-  check_output "T82 G1 gate migrates old ledger rows" '"asserts","rc","outcome","repo_key","model_id","ctx_window"; next' "$(cat "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-staged.sh" 2>/dev/null)"
+  check_output "T82 G1 gate migrates old ledger rows" '"asserts","rc","outcome","repo_key","model_id","ctx_window"; next' "$(cat "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-"*.sh 2>/dev/null)"
   out=$(AGENT_GUARD_PLAN_AI_MASTERS="P10" \
     AGENT_GUARD_PLAN_AI_BASIS="fixture change is documented and risks no runtime surface" \
     AGENT_GUARD_PLAN_AI_REVIEWER="WorkBuddy / test-model / ses-t82-ai" \
@@ -352,9 +349,7 @@ if [[ -s "$BS82" ]]; then
   report "T82 G9 old profile gains schema_version" 1 "$(grep -c '^  schema_version:' "$P82b/.agent-governance.yml" 2>/dev/null || true)"
   rm -rf "$P82b"
 fi
-
 }
-
 section_T83() {
 # ------------------------------------------------ T83 R3 硬门 + 自举（v3.90.3，CHG-125）
 new_repo
@@ -383,7 +378,7 @@ printf '子 Agent 放行：sub-83 放行 00-04\n' >> docs/changes/CHG-970/09-cha
 out=$(scripts/agent-gate --stage close 2>&1); report "T83 close green with prerequisites" 0 "$?"
 test -s .agent-state/stage-close.json; report "T83 stage-close.json written" 0 "$?"
 out=$(AGENT_GUARD_STAGE_CLOSE=0 scripts/agent-gate --stage close 2>&1); report "T83 STAGE_CLOSE=0 disables the gate" 0 "$?"
-report "T83 E128 wired into delivery" 0 "$(( $(grep -h -c 'reviews_pair_check' "$GT83" "$ROOT/resources/templates/lib-gate-staged.sh" "$ROOT/scripts/lib-gate-staged.sh" 2>/dev/null | awk '{s+=$1} END{print s+0}') >= 1 ? 0 : 1 ))"
+report "T83 E128 wired into delivery" 0 "$(( $(grep -h -c 'reviews_pair_check' "$GT83" "$ROOT/resources/templates/lib-gate-"*.sh "$ROOT/scripts/lib-gate-"*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}') >= 1 ? 0 : 1 ))"
 printf '#### 阶段复核\n' >> docs/changes/CHG-970/09-changelog.md
 printf '# 05\n' > docs/changes/CHG-970/05-test-results.md
 printf '# 04.5\n' > docs/changes/CHG-970/04.5-coding-record.md
@@ -392,16 +387,16 @@ check_output "T83 E128 names the missing review file" 'GATE-E128' "$out"
 mkdir -p docs/changes/CHG-970/reviews; printf 'ok\n' > docs/changes/CHG-970/reviews/P01.review.md
 out=$(scripts/agent-gate preflight CHG-970 2>&1 || true)
 report "T83 E128 quiet once the review file exists" 0 "$(printf '%s' "$out" | grep -c 'GATE-E128' || true)"
-report "T83 E131 is a hard die (R3)" 0 "$(( $(grep -c 'GATE-E131:' "$GST83" || true) >= 1 ? 0 : 1 ))"
+report "T83 E131 is a hard die (R3)" 0 "$(( $(grep -h -c 'GATE-E131:' "$ROOT/resources/templates/lib-gate-"*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}') >= 1 ? 0 : 1 ))"
 check_output "T83 bootstrap engine self-check" 'engine self-check' "$(cat "$ROOT/scripts/bootstrap.sh")"
 check_output "T83 bootstrap runtime re-probe" 'runtime re-probe' "$(cat "$ROOT/scripts/bootstrap.sh")"
 check_output "T83 audit writes a ledger row" 'audit' "$(sed -n '/FU-959/,+6p' "$ROOT/resources/templates/audit-docs-consistency.sh")"
-report "T83 plan resolution is TC-level" 0 "$(( $(grep -c 'tc=%s' "$GST83" || true) >= 1 ? 0 : 1 ))"
-check_output "T83 run p50 is full-only" 'run-full' "$(sed -n '/^plan_run_cost()/,/^}/p' "$GST83")"
+report "T83 plan resolution is TC-level" 0 "$(( $(grep -h -c 'tc=%s' "$ROOT/resources/templates/lib-gate-"*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}') >= 1 ? 0 : 1 ))"
+check_output "T83 run p50 is full-only" 'run-full' "$(sed -n '/^plan_run_cost()/,/^}/p' "$ROOT/resources/templates/lib-gate-evidence.sh")"
 # v3.90.4: review intelligence + runtime-aware model consent
-report "T83 E137 consent gate is wired into delivery" 0 "$(( $(grep -c 'GATE-E137' "$GST83" || true) >= 1 ? 0 : 1 ))"
-report "T83 E138 review-plan usage code present" 0 "$(( $(grep -c 'GATE-E138' "$GST83" || true) >= 1 ? 0 : 1 ))"
-report "T83 begin seeds the review plan" 0 "$(( $(grep -c 'review_plan_seed' "$GST83" || true) >= 1 ? 0 : 1 ))"
+report "T83 E137 consent gate is wired into delivery" 0 "$(( $(grep -h -c 'GATE-E137' "$ROOT/resources/templates/lib-gate-"*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}') >= 1 ? 0 : 1 ))"
+report "T83 E138 review-plan usage code present" 0 "$(( $(grep -h -c 'GATE-E138' "$ROOT/resources/templates/lib-gate-"*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}') >= 1 ? 0 : 1 ))"
+report "T83 begin seeds the review plan" 0 "$(( $(grep -h -c 'review_plan_seed' "$ROOT/resources/templates/lib-gate-"*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}') >= 1 ? 0 : 1 ))"
 check_output "T83 07 carries the input/professional contract" '评审输入契约与专业能力' "$(cat "$ROOT/resources/templates/entry/07-review-report.md")"
 check_output "T83 07 carries model-cost consent" '模型选择与成本确认' "$(cat "$ROOT/resources/templates/entry/07-review-report.md")"
 check_output "T83 07 carries producer-vs-reviewer independence" '独立性声明（生产 vs 评审' "$(cat "$ROOT/resources/templates/entry/07-review-report.md")"
@@ -480,7 +475,7 @@ out=$(scripts/agent-gate resume 2>&1 || true); check_output "T83 G17 resume usag
 out=$(scripts/agent-gate metrics 2>&1)
 check_output "T83 G15 metrics carry adoption" '"adoption_rate":' "$out"
 check_output "T83 G16 metrics carry wasted/stale/handshake/independence" '"wasted_rate":.*"stale_decisions":.*"handshake":.*"review_independent":' "$out"
-report "T83 G18 retro line carries CPI" 1 "$(grep -c 'CPI=' "$GST83" || true)"
+report "T83 G18 retro line carries CPI" 1 "$(grep -h -c 'CPI=' "$ROOT/resources/templates/lib-gate-"*.sh 2>/dev/null | awk '{s+=$1} END{print (s+0 >= 1 ? 1 : 0)}')"
 report "T83 G19 session-gate prints the handoff action" 2 "$(grep -c 'handoff：水位' "$ROOT/resources/templates/session-gate.sh" || true)"
 report "T83 G19 token metering never fabricates 0/0" 1 "$(grep -c "printf 'unavailable'" "$ROOT/resources/templates/session-gate.sh" || true)"
 git add -A >/dev/null 2>&1; git commit -qm t83base >/dev/null 2>&1
@@ -1960,7 +1955,7 @@ EOT
   report "T87 TC-10085 hot pre-write enforces GATE-E156 under lock without warm lib" "2:1" \
     "${_t87_hot_rc}:$(grep -c 'GATE-E156' <<< "$_t87_hot_out")"
   rm -f "$_t87_hot/.agent-state/evidence-round.lock"
-  cp "$ROOT/resources/templates/lib-gate-staged.sh" "$_t87_hot/scripts/lib-gate-staged.sh"
+  cp "$ROOT/resources/templates/lib-gate-"*.sh "$_t87_hot/scripts/"
   ( cd "$_t87_hot" && seed_project_masters && seed_artifacts CHG-999 L1 claude/s-hot \
       && mkdir -p "$(dirname "$(git rev-parse --git-path agent-governance/active-change)")" \
       && printf 'CHG-999\n' > "$(git rev-parse --git-path agent-governance/active-change)" \
@@ -2148,6 +2143,9 @@ section_T88() {
   report "T88 P3-3a metrics fastpath == bash" 0 "$(_t88_fp 'scripts/agent-gate metrics --summary --json')"
   report "T88 P3-3a lib-json rtvm+extract fastpath == bash" 0 "$(_t88_fp "bash -c '. \"$ROOT/resources/templates/lib-json.sh\"; rtvm_stats_json docs/changes/CHG-8802/rtvm.json CHG-8802; json_extract_fields \"{\\\"k1\\\":\\\"v1\\\",\\\"k2\\\":\\\"v2\\\"}\" k1 k2'")"
   report "T88 P3-3a missing/stub python3 degrades to bash (rc0 & exact output)" 0 "$(PATH="$PWD/.stubbin:$PATH" diff -u <(scripts/agent-gate plan-check CHG-8802 --json) <(env "${_t88_fb}=1" scripts/agent-gate plan-check CHG-8802 --json) && echo 0 || echo 1)"
+  report "T88 P3-3b 4 domain sub-libs syntax & header guards ok" 4 "$(for _s in docs evidence review ui; do f="$ROOT/resources/templates/lib-gate-${_s}.sh"; g="_LIB_GATE_$(printf '%s' "$_s" | tr 'a-z' 'A-Z')_LOADED"; bash -n "$f" && grep -q "$g" "$f" && echo 1; done | wc -l | tr -d ' ')"
+  report "T88 P3-3b complexity-budget full lib-gate-* scan keeps ecodes==162 & gate<=9127" 1 "$(_bj=$(bash "$ROOT/scripts/dev/complexity-budget.sh" --json); _gl=$(sed -nE 's/.*"gate_lines":([0-9]+).*/\1/p' <<< "$_bj"); _ec=$(sed -nE 's/.*"ecodes":([0-9]+).*/\1/p' <<< "$_bj"); [[ "$_ec" -eq 162 && "$_gl" -le 9127 ]] && echo 1 || echo 0)"
+  report "T88 P3-3b post-split begin/staged/stop parity" "2:GATE-E03,:2:GATE-E164,:0:0:" "$(new_repo; mkdir -p src; (set +e; o1=$(bash scripts/agent-gate begin CHG-NONE 2>&1); r1=$?; printf 'AWS_SECRET="AKIAIOSFODNN7''EXAMPLEKEY"\n'>src/k.py; git add src/k.py; o2=$(bash scripts/agent-gate --stage staged 2>&1); r2=$?; git reset -q HEAD src/k.py; rm -f src/k.py; o3=$(bash scripts/agent-gate --stage staged 2>&1); r3=$?; o4=$(bash scripts/agent-gate --stage stop 2>&1); r4=$?; printf '%d:%s:%d:%s:%d:%d:%s' "$r1" "$(grep -oE 'GATE-E[0-9]+'<<<"$o1"|tr '\n' ',')" "$r2" "$(grep -oE 'GATE-E[0-9]+'<<<"$o2"|tr '\n' ',')" "$r3" "$r4" "$(grep -oE 'GATE-E[0-9]+'<<<"$o4"|tr '\n' ',')"))"
   cd "$ROOT"
 }
 

@@ -29,6 +29,10 @@ CARRIERS=(
   .claude-plugin/marketplace.json
   resources/templates/agent-gate.sh
   resources/templates/lib-gate-staged.sh
+  resources/templates/lib-gate-docs.sh
+  resources/templates/lib-gate-evidence.sh
+  resources/templates/lib-gate-review.sh
+  resources/templates/lib-gate-ui.sh
 )
 
 fail=0
@@ -69,9 +73,9 @@ check() {
   # v4.4.0 (CHG-148, FU-1012): the receipt version derives from the DS footer
   # inside the gate — assert the derivation is wired, not a (now forbidden)
   # hardcoded literal. A version bump no longer edits the gate.
-  # v4.13.0 (CHG-158): validate_stop() lives in warm tier lib-gate-staged.sh.
-  eq "gate receipt version derives from DS footer (template)" "$(grep -cF 'gate_receipt_json "$vc_gver"' resources/templates/lib-gate-staged.sh || true)" "1"
-  eq "gate receipt version compares derived (template)" "$(grep -cF '"$vc_r_ver" == "$vc_gver"' resources/templates/lib-gate-staged.sh || true)" "1"
+  # v4.13.0 (CHG-158) / P3-3b (CHG-173): validate_stop() lives in lib-gate-evidence.sh.
+  eq "gate receipt version derives from DS footer (template)" "$(grep -hcF 'gate_receipt_json "$vc_gver"' resources/templates/lib-gate-*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}')" "1"
+  eq "gate receipt version compares derived (template)" "$(grep -hcF '"$vc_r_ver" == "$vc_gver"' resources/templates/lib-gate-*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}')" "1"
   # scripts/agent-gate is a gitignored local mirror or single-source exec wrapper
   # (ITEM-43), so absence is legal on a fresh clone; when present it must either
   # be byte-identical OR wrap resources/templates/agent-gate.sh directly.
@@ -85,9 +89,9 @@ check() {
     fi
     eq "gate mirror byte-identical or single-source wrapper" "$_ag_ok" "yes"
   fi
-  if [[ -f scripts/lib-gate-staged.sh ]]; then
-    eq "gate receipt version derives from DS footer (staged mirror)" "$(grep -cF 'gate_receipt_json "$vc_gver"' scripts/lib-gate-staged.sh || true)" "1"
-    eq "gate receipt version compares derived (staged mirror)" "$(grep -cF '"$vc_r_ver" == "$vc_gver"' scripts/lib-gate-staged.sh || true)" "1"
+  if [[ -f scripts/lib-gate-evidence.sh ]]; then
+    eq "gate receipt version derives from DS footer (staged mirror)" "$(grep -cF 'gate_receipt_json "$vc_gver"' scripts/lib-gate-evidence.sh || true)" "1"
+    eq "gate receipt version compares derived (staged mirror)" "$(grep -cF '"$vc_r_ver" == "$vc_gver"' scripts/lib-gate-evidence.sh || true)" "1"
   fi
   # tracked-carrier check: a carrier outside git can never ship with a tag.
   if git rev-parse --git-dir >/dev/null 2>&1; then

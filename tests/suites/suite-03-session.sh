@@ -169,7 +169,7 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
     report "T26 TC-10026 rejects missing wired script" 2 $?
     _t26_ag_tmp=$(mktemp -d)
     mkdir -p "$_t26_ag_tmp/resources/templates"
-    cp "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-staged.sh" "$ROOT/resources/templates/lib-gate-cold.sh" "$ROOT/resources/templates/lib-json.sh" "$ROOT/resources/templates/lib-gov-paths.sh" "$_t26_ag_tmp/resources/templates/"
+    cp "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-"*.sh "$ROOT/resources/templates/lib-json.sh" "$ROOT/resources/templates/lib-fastpath.py" "$ROOT/resources/templates/lib-gov-paths.sh" "$_t26_ag_tmp/resources/templates/"
     ( cd "$_t26_ag_tmp" && git init -q && git config user.email t@t && git config user.name t && git commit --allow-empty -qm init ) >/dev/null 2>&1
     _t26_adv_out=$(cd "$_t26_ag_tmp" && bash resources/templates/agent-gate.sh advance CHG-999 2>&1); _t26_adv_rc=$?
     report "T26 TC-10068 advance fallback invokes agent-gate (not silent cold lib rc=0)" 1 "$([[ "$_t26_adv_rc" -ne 0 ]] && echo 1 || echo 0)"

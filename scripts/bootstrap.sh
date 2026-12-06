@@ -1302,6 +1302,10 @@ run_layer() {
       install_file - "$SCRIPTS_DIR/lib-fastpath.py" resources/templates/lib-fastpath.py 644
       install_file - "$SCRIPTS_DIR/lib-gov-paths.sh" resources/templates/lib-gov-paths.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-staged.sh" resources/templates/lib-gate-staged.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gate-docs.sh" resources/templates/lib-gate-docs.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gate-evidence.sh" resources/templates/lib-gate-evidence.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gate-review.sh" resources/templates/lib-gate-review.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gate-ui.sh" resources/templates/lib-gate-ui.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-cold.sh" resources/templates/lib-gate-cold.sh 644
       install_file - "$SCRIPTS_DIR/gate-policy.tsv" resources/templates/gate-policy.tsv 644
       install_file - "$TESTS_DIR/governance-smoke.sh" resources/templates/governance-smoke.sh 755
