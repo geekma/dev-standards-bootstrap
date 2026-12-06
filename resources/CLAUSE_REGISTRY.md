@@ -90,7 +90,7 @@
 
 ## GATE-E 码映射索引（v3.62.0，REQ-1021）
 
-- 来源唯一权威：`resources/templates/agent-gate.sh` 与懒加载模块 `resources/templates/lib-gate-staged.sh`、`resources/templates/lib-gate-cold.sh` 中的 `die "GATE-Exx:` 字符串（dev 份 `scripts/agent-gate` / `scripts/lib-gate-*.sh` 与模板份单源同文）；语义逐码从 die 字符串提炼，不臆造。
+- 来源唯一权威：`resources/templates/agent-gate.sh` 与懒加载模块 `resources/templates/lib-gate-{staged,docs,evidence,review,ui}.sh`、`resources/templates/lib-gate-cold.sh` 中的 `die "GATE-Exx:` 字符串（dev 份 `scripts/agent-gate` / `scripts/lib-gate-*.sh` 与模板份单源同文；可选 stdlib fastpath `resources/templates/lib-fastpath.py`）；语义逐码从 die 字符串提炼，不臆造。
 - 每码一行：码 / 一句话语义 / 落点（模板份函数或节名——**不写行号**，行号漂移，计数断言才稳）。
 - 计数互锁：本节 GATE-E 行数 == 模板 `die "GATE-E[0-9]+` 去重计数，由源层审计断言执法（`tests/audit-standards-src.sh`，源层脚本不随 Skill 下发；「CLAUSE_REGISTRY GATE-E rows == template die codes」）；agent-gate 新增 E 码必须同步加行，废止 E 码必须同步删行。本节只做索引，不复述门禁正文。
 | R66 | 业务合理性终审（§2.5 阶段 8，N1 依据独立性，v3.84.0） | DEVELOPMENT_STANDARDS.md::**业务合理性终审（v3.84.0，CHG-111，N1 依据独立性）** | L2-architecture | 硬 | 结构 | 见证 |

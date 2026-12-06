@@ -57,7 +57,7 @@ Flags (layers; default --core when none given):
                <tests>/audit-docs-consistency.sh (通用层审计)
   --claude     CLAUDE.md 一行导入
   --ci         工程化兜底: PULL_REQUEST_TEMPLATE.md, <scripts>/check-standards-compliance.sh
-  --guard      强制执行包: <scripts>/agent-gate (+ gate-policy.tsv + lib-json.sh + lib-gov-paths.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0), <scripts>/run-and-stamp.sh (运行时证据签名, P2-4),
+  --guard      强制执行包: <scripts>/agent-gate (+ gate-policy.tsv + lib-json.sh + lib-fastpath.py + lib-gov-paths.sh + lib-gate-{staged,docs,evidence,review,ui}.sh + lib-gate-cold.sh), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0), <scripts>/run-and-stamp.sh (运行时证据签名, P2-4),
                <scripts>/ui-probe.sh (可选 UI 几何探针, v4.16.0),
                <scripts>/new-change (变更入口骨架脚手架, v3.38.0),
                <scripts>/session-gate.sh + <scripts>/install-hook-adapter + <scripts>/install-ci-adapter (会话/CI动态适配, v4.7.0),
@@ -1182,7 +1182,7 @@ install_file() {
             mv -f "$tmp_ours" "$dest" || { rm -f "$tmp_ours" "$tmp_theirs"; exit 2; }
             [[ -n "$chmod_mode" ]] && chmod "$chmod_mode" "$dest" 2>/dev/null || true
             _save_manifest_base "$dest_rel" "$tmp_theirs"
-            manifest_record "$dest_rel" "$dest" || { rm -f "$tmp_theirs"; exit 2; }
+            manifest_record "$dest_rel" "$tmp_theirs" || { rm -f "$tmp_theirs"; exit 2; }
             rm -f "$tmp_theirs"
             echo "merged       $dest_rel (3-way clean)"
             merged_cnt=$(( merged_cnt + 1 ))
@@ -1426,6 +1426,8 @@ echo "bootstrap: applying layers [$(echo $layers | tr ' ' ',')] -> $target"
 echo "bootstrap: roots docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR" 
 _GOV_MANIFEST_PRE=0
 [[ -f "$target/governance.manifest.json" ]] && _GOV_MANIFEST_PRE=1
+_LEGACY_MANIFEST_PRE=0
+[[ -f "$target/.dev-standards-manifest" ]] && _LEGACY_MANIFEST_PRE=1
 if [[ "$upgrade" == true ]]; then
   carried=$(grep -oE '规范版本：v[0-9.]+' "$SKILL_ROOT/resources/DEVELOPMENT_STANDARDS.md" 2>/dev/null | head -1 | grep -oE '[0-9.]+')
   installed_ver=$(grep -oE '规范版本：v[0-9.]+' "$target/$DOCS_DIR/DEVELOPMENT_STANDARDS.md" 2>/dev/null | head -1 | grep -oE '[0-9.]+' || true)
@@ -1616,7 +1618,7 @@ sync_dynamic_rule_slices() {
     local _l_rel _l_d _l_e _l_k
     while IFS=$'\t' read -r _l_rel _l_d _l_e _l_k; do
       _l_k="${_l_k%$'\r'}"
-      [[ -n "$_l_d" ]] && _add_slice_cfg "$_l_d" "${r_ext:-$_l_e}" "${r_key:-$_l_k}"
+      [[ -n "$_l_d" ]] && _add_slice_cfg "$_l_d" "$_l_e" "$_l_k"
     done < "$list_file"
   fi
   if [[ ${#configs[@]} -eq 0 && -f "$rp_file" ]]; then
@@ -1627,7 +1629,7 @@ sync_dynamic_rule_slices() {
     [[ -n "$_rp_d" ]] && _add_slice_cfg "$_rp_d" "${r_ext:-$_rp_e}" "${r_key:-$_rp_k}"
   fi
   if [[ ${#configs[@]} -eq 0 && "$adapt_agent" == true ]]; then
-    local _probe="" _hd=""
+    local _probe="" _hd="" _cand="" _pbase="" _hd_fallback=""
     if [[ -n "${CURSOR_TRACE_ID:-}${CURSOR_SESSION_ID:-}" ]]; then
       _add_slice_cfg ".cursor/rules" "$r_ext" "$r_key"
     elif [[ -n "${CLAUDECODE:-}${CLAUDE_CODE_ENTRYPOINT:-}" ]]; then
@@ -1637,11 +1639,27 @@ sync_dynamic_rule_slices() {
       _rt_clean=$(printf '%s' "$AGENT_RUNTIME" | tr -cd 'A-Za-z0-9_-')
       _add_slice_cfg ".${_rt_clean:-agents}/rules" "$r_ext" "$r_key"
     else
-      _probe=$(find "$target" -maxdepth 2 -type d -name rules ! -path '*/.git/*' 2>/dev/null | LC_ALL=C sort | head -n 1 || true)
+      while IFS= read -r _cand; do
+        _pbase="${_cand%/*}"; _pbase="${_pbase##*/}"
+        case "$_pbase" in
+          .git|.github|.githooks|.agent-state) continue ;;
+          .*) _probe="$_cand"; break ;;
+        esac
+      done < <(find "$target" -maxdepth 2 -mindepth 2 -type d -name rules 2>/dev/null | LC_ALL=C sort || true)
       if [[ -n "$_probe" ]]; then
         _add_slice_cfg "${_probe#"$target/"}" "$r_ext" "$r_key"
       else
-        _hd=$(find "$target" -maxdepth 1 -type d -name '.*' ! -name '.' ! -name '.git' ! -name '.githooks' ! -name '.agent-state' ! -name '.github' 2>/dev/null | LC_ALL=C sort | head -n 1 || true)
+        while IFS= read -r _cand; do
+          _pbase="${_cand##*/}"
+          case "$_pbase" in
+            .|..|.git|.github|.githooks|.agent-state|.vscode|.idea|.husky|.circleci|.gitlab|.devcontainer|.venv|.tox|.pytest_cache|.mypy_cache|.next|.nuxt|.turbo|.cache|.cargo|.gradle|.mvn|.DS_Store) continue ;;
+          esac
+          if [[ -e "$_cand/skills" || -f "$_cand/hooks.json" || -f "$_cand/settings.json" || -f "$_cand/mcp.json" || -d "$_cand/agents" ]]; then
+            _hd="$_cand"; break
+          fi
+          [[ -z "$_hd_fallback" ]] && _hd_fallback="$_cand"
+        done < <(find "$target" -maxdepth 1 -mindepth 1 -type d -name '.*' 2>/dev/null | LC_ALL=C sort || true)
+        _hd="${_hd:-$_hd_fallback}"
         if [[ -n "$_hd" ]]; then
           _add_slice_cfg "${_hd#"$target/"}/rules" "$r_ext" "$r_key"
         else
@@ -2204,15 +2222,15 @@ _synthesize_governance_manifest() {
 {"schema_version":1,"skill_version":"$(_bs_json_esc "$c_ver")","profile":"$(_bs_json_esc "$eff_prof")","roots":{"docs":"$(_bs_json_esc "$DOCS_DIR")","scripts":"$(_bs_json_esc "$SCRIPTS_DIR")","tests":"$(_bs_json_esc "$TESTS_DIR")","githooks":"$(_bs_json_esc "$GITHOOKS_DIR")"},"packs":[${pk_json}],"agent_adapters":[${ad_json}],"zones":{"managed_readonly":[".dev-standards-manifest","governance.manifest.json"],"user_override":["governance.local.yml",".agent-governance.yml","$(_bs_json_esc "$DOCS_DIR")/changes/**","$(_bs_json_esc "$DOCS_DIR")/bugs/**"]},"files":[${f_json}]}
 EOF
   mv -f "$gm_tmp" "$gm_out"
-  if [[ "$upgrade" == true && "$_GOV_MANIFEST_PRE" == "0" ]]; then
+  if [[ "$upgrade" == true && "$_GOV_MANIFEST_PRE" == "0" && "$_LEGACY_MANIFEST_PRE" == "1" ]]; then
     echo "manifest: migrated legacy .dev-standards-manifest -> governance.manifest.json"
   fi
 }
-_manifest_flush || true
-_synthesize_governance_manifest || true
 case " $layers " in
   *" guard "*) auto_wire_guard ;;
 esac
+_manifest_flush || true
+_synthesize_governance_manifest || true
 [[ "$upgrade" == true ]] && echo "upgrade: governance files synced to carried version; live/user files untouched"
 # v3.90.2 (CHG-124, P1-5): behaviour-change report — what this upgrade changes in
 # decision defaults, and the single switch back to the old behaviour. Print only;

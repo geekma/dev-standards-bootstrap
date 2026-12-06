@@ -1560,11 +1560,14 @@ doctor_cmd() { # [--json] [--live [--arm|--verify]] — ITEM-47 + H-1/H-3 diagno
   fi
   local _cs_ok=1 _cs_bad="" _cs_f _cs_dir="$repo_root/$scripts_dir"
   [[ -f "$_cs_dir/lib-gate-cold.sh" ]] || _cs_dir="$repo_root/resources/templates"
-  for _cs_f in lib-json.sh lib-gate-staged.sh lib-gate-cold.sh; do
+  for _cs_f in lib-json.sh lib-gate-staged.sh lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh lib-gate-cold.sh; do
     if [[ ! -f "$_cs_dir/$_cs_f" ]] || ! bash -n "$_cs_dir/$_cs_f" >/dev/null 2>&1; then
       _cs_ok=0; _cs_bad="${_cs_bad:+$_cs_bad }$_cs_f"
     fi
   done
+  if [[ -f "$_cs_dir/lib-fastpath.py" ]] && command -v has_real_python3 >/dev/null 2>&1 && has_real_python3; then
+    python3 -B -c "import ast,sys;ast.parse(open(sys.argv[1],'rb').read())" "$_cs_dir/lib-fastpath.py" >/dev/null 2>&1 || { _cs_ok=0; _cs_bad="${_cs_bad:+$_cs_bad }lib-fastpath.py"; }
+  fi
   local _ag_f="$repo_root/$scripts_dir/agent-gate"
   [[ -f "$_ag_f" ]] || _ag_f="$repo_root/resources/templates/agent-gate.sh"
   if [[ ! -f "$_ag_f" ]] || ! bash -n "$_ag_f" >/dev/null 2>&1; then

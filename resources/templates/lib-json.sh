@@ -72,9 +72,10 @@ _ag_fastpath_py() {
 }
 
 json_extract_fields() { # <json-line> <key1> [key2 ...] -> tab-separated values
+  [[ $# -ge 2 ]] || return 2
   local _fp="" _rec="${1:-}" _k _out="" _first=1
   if _fp=$(_ag_fastpath_py 2>/dev/null); then
-    python3 "$_fp" json-extract "$@" && return 0
+    python3 "$_fp" json-extract "$@"; return $?
   fi
   shift || true
   for _k in "$@"; do

@@ -4,9 +4,11 @@ if [[ "${_LIB_GATE_STAGED_LOADED:-0}" != "1" ]]; then
 _LIB_GATE_STAGED_LOADED=1
 _ag_sdir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 for _ag_sub in lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh; do
+  _ag_found=0
   for _ag_c in "$_ag_sdir/$_ag_sub" "${_AG_SELF_DIR:-}/$_ag_sub" "${repo_root:-.}/${scripts_dir:-scripts}/$_ag_sub" "${repo_root:-.}/resources/templates/$_ag_sub"; do
-    [[ -f "$_ag_c" ]] && { . "$_ag_c"; break; }
+    [[ -f "$_ag_c" ]] && { . "$_ag_c"; _ag_found=1; break; }
   done
+  [[ "$_ag_found" -eq 1 ]] || { echo "agent-gate: cannot locate $_ag_sub" >&2; exit 2; }
 done
 _gate_policy_file() { # locate gate-policy.tsv alongside caller or repo root
   local sd="" p=""

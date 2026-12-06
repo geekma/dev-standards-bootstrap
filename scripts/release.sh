@@ -175,7 +175,7 @@ checksum_files() {
         resources/METHODOLOGY.md resources/STAGE_PLAYBOOK.md resources/STANDARDS_CHANGELOG.md \
         resources/templates/pre-commit resources/templates/pre-push resources/templates/commit-msg \
         resources/templates/agent-governance.yml resources/templates/gate-policy.tsv
-      for _cf in resources/templates/*.sh resources/templates/github-*.yml extras/*.sh extras/*.yml packs/enterprise-masters/*.md tests/suites/suite-*.sh; do
+      for _cf in resources/templates/*.sh resources/templates/*.py resources/templates/github-*.yml extras/*.sh extras/*.yml packs/*/*.md tests/suites/suite-*.sh; do
         [[ -f "$_cf" ]] && printf '%s\n' "$_cf"
       done
     } | LC_ALL=C sort -u

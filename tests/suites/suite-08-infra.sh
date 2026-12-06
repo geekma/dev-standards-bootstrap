@@ -819,7 +819,6 @@ report "T85 leading-zero limit parses without arithmetic noise" 0 "$(grep -c 'va
 report "T85 limit 08 counts as 8 (3 prior rows stay silent)" 0 "$(grep -c 'repeat guard' "$t85_err")"
 rm -rf "$t85_dir"
 }
-
 section_T86() {
 # ------------------------------------------------ T86 dispatch contract v2（v3.94.0，CHG-131）
 # TC↔REQ：TC-2310→REQ-1310/1311（契约与三入口），TC-2311→REQ-1312（五标签模板），
@@ -900,7 +899,6 @@ report "T86 dispatch unknown change is E155 (rc 2)" 2 "$?"
 rm -f t86.35.bak t86.gov.bak
 unset AGENT_GUARD_STAGE_GATES
 }
-
 section_T87() {
 # ------------------------------------------------ T87 套件基建并行与缓存（v3.95.0，CHG-132）
 # REQ-1321 --worktree 快照、REQ-1322 shard-sum、REQ-1324 分节缓存的 golden 节。
@@ -2101,9 +2099,9 @@ section_T88() {
   _t88_cur=$(mktemp -d); git -C "$_t88_cur" init -q; mkdir -p "$_t88_cur/.cursor"
   env -u CURSOR_TRACE_ID -u CURSOR_SESSION_ID -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u AGENT_RUNTIME bash "$ROOT/scripts/bootstrap.sh" --core --adapt-agent "$_t88_cur" >/dev/null 2>&1
   report "T88 P3-1 --adapt-agent probes .cursor -> .mdc + globs:" 3 "$(grep -l 'globs:' "$_t88_cur/.cursor/rules/dev-standards-"*.mdc 2>/dev/null | wc -l | tr -d ' ')"
-  _t88_emp=$(mktemp -d); git -C "$_t88_emp" init -q
+  _t88_emp=$(mktemp -d); git -C "$_t88_emp" init -q; mkdir -p "$_t88_emp/.vscode" "$_t88_emp/src/rules"
   env -u CURSOR_TRACE_ID -u CURSOR_SESSION_ID -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u AGENT_RUNTIME bash "$ROOT/scripts/bootstrap.sh" --core --adapt-agent "$_t88_emp" >/dev/null 2>&1
-  report "T88 P3-1 --adapt-agent empty repo falls back to .agents/rules + paths:" 3 "$(grep -l 'paths:' "$_t88_emp/.agents/rules/dev-standards-"*.md 2>/dev/null | wc -l | tr -d ' ')"
+  report "T88 P3-1 --adapt-agent ignores .vscode & src/rules -> .agents/rules" "3:0" "$(grep -l 'paths:' "$_t88_emp/.agents/rules/dev-standards-"*.md 2>/dev/null | wc -l | tr -d ' '):$([[ -d "$_t88_emp/.vscode/rules" ]] && echo 1 || echo 0)"
   rm -rf "$_t88_p3" "$_t88_cur" "$_t88_emp"
   _t88_src=$(mktemp -d); _t88_m=$(mktemp -d); mkdir -p "$_t88_src"
   cp -R "$ROOT/resources" "$ROOT/scripts" "$ROOT/packs" "$_t88_src/"
@@ -2116,6 +2114,8 @@ section_T88() {
   ( cd "$_t88_m" && git add -A && git commit -qm base )
   bash "$_t88_src/scripts/bootstrap.sh" --core --upgrade --merge "$_t88_m" >/dev/null 2>&1; report "T88 P3-2 clean 3-way merge exits 0" 0 $?
   report "T88 P3-2 clean 3-way merge keeps both upstream & local edits and local yml" "1:1:1" "$(grep -c '^# upstream-head$' "$_t88_m/docs/METHODOLOGY.md" || true):$(grep -c '^# local-tail$' "$_t88_m/docs/METHODOLOGY.md" || true):$(grep -c 'local_custom: true' "$_t88_m/governance.local.yml" || true)"
+  ( cd "$_t88_m" && git add -A && git commit -qm merged1 ); bash "$_t88_src/scripts/bootstrap.sh" --core --upgrade "$_t88_m" >/dev/null 2>&1
+  report "T88 P3-2 round-2 consecutive upgrade keeps merged local edits" 1 "$(grep -c '^# local-tail$' "$_t88_m/docs/METHODOLOGY.md" || true)"
   sed -i '' 's/^# upstream-head$/# local-conflict/' "$_t88_m/docs/METHODOLOGY.md" 2>/dev/null || sed -i 's/^# upstream-head$/# local-conflict/' "$_t88_m/docs/METHODOLOGY.md"
   sed -i '' 's/^# upstream-head$/# upstream-conflict/' "$_t88_src/resources/METHODOLOGY.md" 2>/dev/null || sed -i 's/^# upstream-head$/# upstream-conflict/' "$_t88_src/resources/METHODOLOGY.md"
   ( cd "$_t88_m" && git add -A && git commit -qm preconflict )
