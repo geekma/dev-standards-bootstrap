@@ -1111,6 +1111,10 @@ emit_metrics() {
       _retire=$(awk -F'\t' 'NF>=4{c=$1;k=$4;seen[c]=1;if(k=="DIE")d[c]++;else a[c]++} END{s="";for(c in seen)if(d[c]+0==0&&a[c]+0>=3)s=s (s?",":"") "\"" c "\"";printf "[%s]",s}' "${repo_root:-.}/.agent-state/gate-friction.tsv" 2>/dev/null || echo "[]")
     fi
     read -r _dm_bugs _dm_esc _dm_erate _dm_fps _dm_reop _dm_rrate <<< "$(_cold_defect_metrics)"
+    local _fp=""
+    if _fp=$(_ag_fastpath_py 2>/dev/null); then
+      python3 "$_fp" metrics-summary "$jmode" "$rpt" "$_cutoff" "$_retire" "$_rv_recall" "$_dm_bugs" "$_dm_esc" "$_dm_erate" "$_dm_fps" "$_dm_reop" "$_dm_rrate" <<< "$_raw" && return 0
+    fi
     awk -v jmode="$jmode" -v rpt="$rpt" -v cutoff="$_cutoff" -v retire="$_retire" -v rrecall="$_rv_recall" -v dbugs="$_dm_bugs" -v desc="$_dm_esc" -v derate="$_dm_erate" -v dfps="$_dm_fps" -v dreop="$_dm_reop" -v drrate="$_dm_rrate" '
       function jesc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\t\r\n]/, " ", s); return s }
       function hesc(s) { gsub(/&/, "\\&amp;", s); gsub(/</, "\\&lt;", s); gsub(/>/, "\\&gt;", s); gsub(/"/, "\\&quot;", s); return s }
@@ -1556,11 +1560,14 @@ doctor_cmd() { # [--json] [--live [--arm|--verify]] — ITEM-47 + H-1/H-3 diagno
   fi
   local _cs_ok=1 _cs_bad="" _cs_f _cs_dir="$repo_root/$scripts_dir"
   [[ -f "$_cs_dir/lib-gate-cold.sh" ]] || _cs_dir="$repo_root/resources/templates"
-  for _cs_f in lib-json.sh lib-gate-staged.sh lib-gate-cold.sh; do
+  for _cs_f in lib-json.sh lib-gate-staged.sh lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh lib-gate-cold.sh; do
     if [[ ! -f "$_cs_dir/$_cs_f" ]] || ! bash -n "$_cs_dir/$_cs_f" >/dev/null 2>&1; then
       _cs_ok=0; _cs_bad="${_cs_bad:+$_cs_bad }$_cs_f"
     fi
   done
+  if [[ -f "$_cs_dir/lib-fastpath.py" ]] && command -v has_real_python3 >/dev/null 2>&1 && has_real_python3; then
+    python3 -B -c "import ast,sys;ast.parse(open(sys.argv[1],'rb').read())" "$(_ag_py_path "$_cs_dir/lib-fastpath.py")" >/dev/null 2>&1 || { _cs_ok=0; _cs_bad="${_cs_bad:+$_cs_bad }lib-fastpath.py"; }
+  fi
   local _ag_f="$repo_root/$scripts_dir/agent-gate"
   [[ -f "$_ag_f" ]] || _ag_f="$repo_root/resources/templates/agent-gate.sh"
   if [[ ! -f "$_ag_f" ]] || ! bash -n "$_ag_f" >/dev/null 2>&1; then
@@ -2657,6 +2664,10 @@ plan_check_cmd() { # [<chg>|<file>] [--json] — P1-5 task DAG cycle, critical-p
     tgt="${repo_root:-.}/${docs_dir:-docs}/project/P05-task-plan.md"
   fi
   [[ -s "$tgt" ]] || { echo "agent-gate: plan-check target not found: $tgt" >&2; exit 2; }
+  local _fp=""
+  if _fp=$(_ag_fastpath_py 2>/dev/null); then
+    python3 "$_fp" plan-check "$jmode" "$(_ag_py_path "$tgt")"; return $?
+  fi
   awk -F'|' -v jmode="$jmode" '
     function trim(s){ gsub(/^[[:space:]`]+|[[:space:]`]+$/,"",s); gsub(/<!--[^>]*-->/,"",s); gsub(/^[[:space:]]+|[[:space:]]+$/,"",s); return s }
     BEGIN{ ci=2; cdep=4; cst=6; cest=0; cact=0; n=0; rc=0; rsum=0; done_c=0; blk_c=0 }
@@ -2753,7 +2764,8 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
         END{if(NR<2){print "empty policy" > "/dev/stderr"; e=1}; exit (e?1:0)}' "$pf" || exit 1
       echo "policy: OK ($pf)" ;;
     json)
-      awk -F'\t' -v pf="$pf" 'NR>1{gsub(/\r/,""); f[$2]=1; n++} END{for(k in f) nf++; printf "{\"families\":%d,\"total_codes\":%d,\"core_env_vars\":10,\"policy_file\":\"%s\"}\n",nf+0,n+0,pf}' "$pf" ;;
+      read -r _nf _nc < <(awk -F'\t' 'NR>1{gsub(/\r/,""); f[$2]=1; n++} END{for(k in f) nf++; printf "%d %d\n",nf+0,n+0}' "$pf")
+      printf '{"families":%d,"total_codes":%d,"core_env_vars":10,"policy_file":"%s"}\n' "$_nf" "$_nc" "$(json_escape "$pf")" ;;
     code)
       awk -F'\t' -v c="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $1==c {printf "code: %s\nfamily: %s\nseverity: %s\nmin_risk: %s\nevidence: %s\nexemption: %s\nexpected: %s\nallowed: %s\nfix: %s\nref: %s\n",$1,$2,$3,$4,$5,$6,$7,$8,$9,$10; ok=1; exit} END{exit (ok?0:2)}' "$pf" || { echo "agent-gate: unknown policy code '$arg'" >&2; exit 2; } ;;
     family)

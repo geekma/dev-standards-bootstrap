@@ -1,6 +1,6 @@
 gate_lines=9127
-ds_bytes=138853
-skill_bytes=23260
+ds_bytes=15360
+skill_bytes=4096
 ecodes=162
 templates=74
 test_lines=16710

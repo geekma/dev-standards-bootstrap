@@ -51,7 +51,47 @@ if is_windows_shell; then
 fi
 
 has_real_python3() {
-  command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1
+  local _py3
+  _py3=$(command -v python3 2>/dev/null) || return 1
+  if [[ "$_py3" != "${_AG_PY3_BIN:-}" ]]; then
+    _AG_PY3_BIN="$_py3"
+    "$_py3" -c 'import sys' >/dev/null 2>&1 && _AG_PY3_RC=0 || _AG_PY3_RC=1
+  fi
+  return "${_AG_PY3_RC:-1}"
+}
+
+_ag_py_path() { # <path> -> mixed Windows path for native python3 under MSYS_NO_PATHCONV=1
+  local p="${1:-}"
+  if is_windows_shell && command -v cygpath >/dev/null 2>&1 && [[ -n "$p" ]]; then
+    cygpath -m "$p" 2>/dev/null || printf '%s' "$p"
+  else
+    printf '%s' "$p"
+  fi
+}
+
+_ag_fastpath_py() {
+  [[ "${AGENT_GUARD_FORCE_BASH:-0}" == "1" ]] && return 1
+  has_real_python3 || return 1
+  local _sd="" _d
+  [[ "${BASH_SOURCE[0]}" == */* ]] && _sd="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd)" || _sd="$PWD"
+  for _d in "${_AG_SELF_DIR:-}" "$_sd" "${_sd}/../resources/templates" "${repo_root:-.}/${scripts_dir:-scripts}"; do
+    [[ -n "$_d" && -f "$_d/lib-fastpath.py" ]] && { _ag_py_path "$_d/lib-fastpath.py"; return 0; }
+  done
+  return 1
+}
+
+json_extract_fields() { # <json-line> <key1> [key2 ...] -> tab-separated values
+  [[ $# -ge 2 ]] || return 2
+  local _fp="" _rec="${1:-}" _k _out="" _first=1
+  if _fp=$(_ag_fastpath_py 2>/dev/null); then
+    python3 "$_fp" json-extract "$@"; return $?
+  fi
+  shift || true
+  for _k in "$@"; do
+    [[ "$_first" -eq 1 ]] && _first=0 || _out="${_out}"$'\t'
+    _out="${_out}$(json_str "$_rec" "$_k")"
+  done
+  printf '%s\n' "$_out"
 }
 
 md_frontmatter_get() { # <file> <key> [default] -> scalar inside leading ---...--- block
@@ -65,9 +105,9 @@ md_frontmatter_get() { # <file> <key> [default] -> scalar inside leading ---...-
     {
       if ($0 ~ "^[[:space:]]*" k "[[:space:]]*:") {
         sub("^[[:space:]]*" k "[[:space:]]*:[[:space:]]*", "", $0)
-        if ($0 !~ /^["\047]/) sub(/[[:space:]]+#.*$/, "", $0)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
-        if (($0 ~ /^".*"$/) || ($0 ~ /^\047.*\047$/)) $0 = substr($0, 2, length($0)-2)
+        if ($0 ~ /^"/) { if (match($0, /^"([^"\\]|\\.)*"/)) $0 = substr($0, 2, RLENGTH - 2) }
+        else if ($0 ~ /^\047/) { if (match($0, /^\047[^\047]*\047/)) $0 = substr($0, 2, RLENGTH - 2) }
+        else { sub(/[[:space:]]+#.*$/, "", $0); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0) }
         print $0; exit
       }
     }' "$f" 2>/dev/null || true)
@@ -75,6 +115,10 @@ md_frontmatter_get() { # <file> <key> [default] -> scalar inside leading ---...-
 }
 
 _rtvm_row_check_awk() { # <mode:validate|rows|stats> <file>
+  local _fp=""
+  if _fp=$(_ag_fastpath_py 2>/dev/null); then
+    python3 "$_fp" rtvm-check "$1" "$(_ag_py_path "$2")"; return $?
+  fi
   awk -v mode="$1" '
     function jf(s, k,   re, m) {
       re = "\"" k "\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""
@@ -94,11 +138,11 @@ _rtvm_row_check_awk() { # <mode:validate|rows|stats> <file>
       if (!inrows) next
       if ($0 ~ /\]/) { inrows=0; if ($0 !~ /\{/) next }
       if ($0 ~ /"rows"[[:space:]]*:[[:space:]]*\[[[:space:]]*\]/) next
-      if ($0 ~ /"rows"[[:space:]]*:[[:space:]]*\[/ && $0 !~ /\{.*"req"/) next
+      if ($0 ~ /"rows"[[:space:]]*:[[:space:]]*\[/ && $0 !~ /"rows"[[:space:]]*:[[:space:]]*\[[[:space:]]*\{/) next
       if ($0 ~ /^[[:space:]]*[\]}]+[[:space:]]*,?[[:space:]]*$/) next
       if ($0 ~ /^[[:space:]]*$/) next
       tot++
-      if ($0 ~ /\}[[:space:]]*\{/) { printf "ERR\t%d\tconcatenated row objects\n", NR > "/dev/stderr"; bad++; next }
+      if ($0 ~ /\}[[:space:]]*,?[[:space:]]*\{/) { printf "ERR\t%d\tconcatenated row objects\n", NR > "/dev/stderr"; bad++; next }
       req=jf($0,"req"); des=jf($0,"des"); task=jf($0,"task"); tc=jf($0,"tc"); st=jf($0,"status")
       if (req !~ /^REQ-[0-9]+$/) { printf "ERR\t%d\tinvalid req (%s)\n", NR, req > "/dev/stderr"; bad++; next }
       if (des == "") { printf "ERR\t%d\tempty des\n", NR > "/dev/stderr"; bad++; next }
@@ -182,7 +226,7 @@ rtvm_md_to_json() { # <01.5-rtvm-matrix.md> <change-id>
 
 rtvm_stats_json() { # <rtvm.json|01.5-rtvm-matrix.md> <change-id>
   local f="${1:-}" cid="${2:-}" src="markdown" tot=0 ok=0 bad=0 rate="null"
-  [[ -f "$f" ]] || { echo "rtvm_stats_json: file not found '$f'" >&2; return 1; }
+  [[ -s "$f" ]] || { echo "rtvm_stats_json: missing or empty file '$f'" >&2; return 1; }
   if [[ "$f" == *.json ]]; then
     src="rtvm.json"
     read -r tot ok bad < <(_rtvm_row_check_awk stats "$f" 2>/dev/null || printf '0\t0\t1\n')

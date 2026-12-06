@@ -13,4 +13,5 @@ resources/templates/commit-msg text eol=lf
 *.json text eol=lf
 *.md text eol=lf
 *.tsv text eol=lf
+*.py text eol=lf
 SHA256SUMS text eol=lf

@@ -166,4 +166,4 @@ jobs:
           ( cd "$tgt" && bash tests/governance-smoke.sh --repo "$tgt" --skip-docs --json )
           rm -rf "$tgt"
       - name: Core golden-case subset (T14, T15, T26)
-        run: bash tests/run-tests.sh -T T14,T15,T26
+        run: bash tests/run-tests.sh -T T14,T15,T26 -j 2

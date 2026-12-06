@@ -291,8 +291,13 @@ dev-standards-bootstrap/
         ├── check-standards-compliance.sh   # CI 合规检查脚本
         ├── agent-gate.sh                   # pre-write / commit-msg / Git / CI 共享校验器（+ metrics、+ plan-check、+ 变更批次解析）
         ├── lib-json.sh                     # 零依赖 JSON 与标量 YAML 共享助手库（ITEM-44，由 gate/bootstrap/ci-adapter 加载）
+        ├── lib-fastpath.py                 # 可选纯 Python3 标准库 fastpath（加速 metrics/friction/plan-check/json 并保持逐字节回退等价，P3-3a）
         ├── lib-gov-paths.sh                # 单一真源 .agent-governance.yml paths.* 路径解析共享库（P1-1，由 gate/bootstrap/适配器/审计加载）
-        ├── lib-gate-staged.sh              # agent-gate 温路径校验与阶段处理懒加载模块（CHG-158）
+        ├── lib-gate-staged.sh              # agent-gate 温路径校验总调度与公共助手入口（CHG-158/CHG-173）
+        ├── lib-gate-docs.sh                # staged 域子库：阶段门/产物/三维/缺陷/主册文档校验（P3-3b）
+        ├── lib-gate-evidence.sh            # staged 域子库：验证通道/决策计划/交付/stop 证据门校验（P3-3b）
+        ├── lib-gate-review.sh              # staged 域子库：评审轮次/发现处置/授权检查（P3-3b）
+        ├── lib-gate-ui.sh                  # staged 域子库：ui_change 声明与 UX 条件门校验（P3-3b）
         ├── lib-gate-cold.sh                # agent-gate 冷路径子命令懒加载模块（ITEM-45）
         ├── gate-policy.tsv                 # 162 条 GATE-E 规则与 12 域族单一声明式策略表（P2-1）
         ├── governance-smoke.sh             # 目标仓治理配置轻量冒烟自检（ITEM-41，→ tests/）
@@ -341,7 +346,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：841） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2552 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2587 条 golden-case 断言，bash + git 零依赖） |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` —— 只减不增复杂度棘轮 |
 
 ```bash

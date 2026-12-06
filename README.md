@@ -291,8 +291,13 @@ dev-standards-bootstrap/
         ├── check-standards-compliance.sh   # CI compliance check script
         ├── agent-gate.sh                   # Shared pre-write / commit-msg / Git / CI validator (+ metrics, + plan-check, + change-batch resolution)
         ├── lib-json.sh                     # Shared zero-dependency JSON and scalar YAML helper library (ITEM-44, sourced by gate/bootstrap/ci-adapter)
+        ├── lib-fastpath.py                 # Optional stdlib-only Python3 fastpath for metrics/friction/plan-check/json with byte-exact Bash fallback (P3-3a)
         ├── lib-gov-paths.sh                # Shared single-source .agent-governance.yml paths.* resolver (P1-1, sourced by gate/bootstrap/adapters/audits)
-        ├── lib-gate-staged.sh              # Lazy-loaded warm staged/stop/begin/preflight tier for agent-gate (CHG-158)
+        ├── lib-gate-staged.sh              # Lazy-loaded warm staged/stop/begin/preflight dispatcher for agent-gate (CHG-158/CHG-173)
+        ├── lib-gate-docs.sh                # Staged domain sub-lib: stage/artifact/dimensional/bug/master doc checks (P3-3b)
+        ├── lib-gate-evidence.sh            # Staged domain sub-lib: verify-channel/plan/delivery/stop evidence checks (P3-3b)
+        ├── lib-gate-review.sh              # Staged domain sub-lib: review round/finding disposition/consent checks (P3-3b)
+        ├── lib-gate-ui.sh                  # Staged domain sub-lib: ui_change detection and UX lane checks (P3-3b)
         ├── lib-gate-cold.sh                # Lazy-loaded cold subcommand handlers for agent-gate (ITEM-45)
         ├── gate-policy.tsv                 # Single declarative policy table for 162 GATE-E rules across 12 families (P2-1)
         ├── governance-smoke.sh             # Lightweight target-repo governance smoke self-check (ITEM-41, -> tests/)
@@ -341,7 +346,7 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 | Job | Command & Role |
 |---|---|
 | **Source-layer audit** | `tests/audit-standards-src.sh` — verifies version chain, keyword matrices, and tautology-proof checks (assertions: 841) |
-| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2552 golden-case assertions, bash + git only) |
+| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2587 golden-case assertions, bash + git only) |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` — non-increasing ratchet on core complexity |
 
 ```bash

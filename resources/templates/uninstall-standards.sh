@@ -71,7 +71,7 @@ if [[ "$FORCE" == 1 ]]; then echo "uninstall-standards: --force ON — Tier3 ass
 # NOTE: tests/run-tests.sh and tests/audit-docs-consistency.sh are deliberately
 # NOT here — run-tests is a MERGED extension point (user projects append their
 # own T-sections), so both live in Tier3 (keep & report; --force backup-moves).
-for f in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/gate-policy.tsv" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/lib-gov-paths.sh" "$SCRIPTS_DIR/lib-gate-staged.sh" "$SCRIPTS_DIR/lib-gate-cold.sh" "$SCRIPTS_DIR/stamp-provenance.sh" "$SCRIPTS_DIR/run-and-stamp.sh" "$SCRIPTS_DIR/new-change" \
+for f in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/gate-policy.tsv" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/lib-fastpath.py" "$SCRIPTS_DIR/lib-gov-paths.sh" "$SCRIPTS_DIR/lib-gate-staged.sh" "$SCRIPTS_DIR/lib-gate-docs.sh" "$SCRIPTS_DIR/lib-gate-evidence.sh" "$SCRIPTS_DIR/lib-gate-review.sh" "$SCRIPTS_DIR/lib-gate-ui.sh" "$SCRIPTS_DIR/lib-gate-cold.sh" "$SCRIPTS_DIR/stamp-provenance.sh" "$SCRIPTS_DIR/run-and-stamp.sh" "$SCRIPTS_DIR/new-change" \
          "$SCRIPTS_DIR/session-gate.sh" "$SCRIPTS_DIR/install-hook-adapter" "$SCRIPTS_DIR/install-ci-adapter" \
          "$SCRIPTS_DIR/bug-autointent" "$SCRIPTS_DIR/generate-reading-pack.sh" "$SCRIPTS_DIR/behavior-extract.sh" "$SCRIPTS_DIR/ui-probe.sh" \
          "$SCRIPTS_DIR/eval-cases" "$SCRIPTS_DIR/eval-rescore" "$SCRIPTS_DIR/mcp-governance-server.sh" \
@@ -88,7 +88,7 @@ for f in "$TESTS_DIR/lib/test-harness.sh" \
          "$TESTS_DIR/suites/suite-07-adapt.sh" "$TESTS_DIR/suites/suite-08-infra.sh"; do
   act_rm "$f"
 done
-# Remove managed dynamic client entry bridges BEFORE deleting .agent-state (Tier2 marker-verified)
+# Remove managed dynamic client entry bridges & rule slices BEFORE deleting .agent-state (Tier2 marker-verified)
 if [[ -f ".agent-state/entry-bridges.list" ]]; then
   while IFS= read -r _eb; do
     _eb="${_eb%$'\r'}"
@@ -102,8 +102,40 @@ if [[ -f ".agent-state/entry-bridges.list" ]]; then
     fi
   done < ".agent-state/entry-bridges.list"
 fi
+if [[ -f ".agent-state/rule-slices.list" ]]; then
+  while IFS=$'\t' read -r _rs _rs_rest; do
+    _rs="${_rs%$'\r'}"
+    [[ -z "$_rs" || "$_rs" == /* || "$_rs" == *".."* ]] && continue
+    [[ -e "$_rs" ]] || continue
+    if grep -qF "dev-standards-bootstrap:managed" "$_rs" 2>/dev/null; then
+      act_rm "$_rs"
+      [[ "$DRY" != 1 ]] && rmdir "$(dirname "$_rs")" 2>/dev/null || true
+    else
+      note "keep          $_rs (marker 'managed' not found — modified or user-authored; remove manually if certain)"
+      KEPT=$((KEPT+1))
+    fi
+  done < ".agent-state/rule-slices.list"
+fi
+if [[ -f ".agent-state/packs.list" ]]; then
+  while IFS= read -r _pk; do
+    _pk="${_pk%$'\r'}"
+    [[ -z "$_pk" || "$_pk" == "enterprise-masters" || "$_pk" == /* || "$_pk" == *".."* ]] && continue
+    if [[ -d "$DOCS_DIR/$_pk" ]]; then
+      while IFS= read -r _pf; do
+        if grep -qF "dev-standards-bootstrap:standards-module" "$_pf" 2>/dev/null; then
+          act_rm "$_pf"
+        else
+          note "keep          $_pf (marker 'standards-module' not found — user-authored)"
+          KEPT=$((KEPT+1))
+        fi
+      done < <(find "$DOCS_DIR/$_pk" -type f 2>/dev/null)
+      [[ "$DRY" != 1 ]] && find "$DOCS_DIR/$_pk" -depth -type d -empty -delete 2>/dev/null || true
+    fi
+  done < ".agent-state/packs.list"
+fi
 act_rm ".agent-state"
 act_rm ".dev-standards-manifest"   # v3.51.0 install baseline ledger (runtime artifact)
+act_rm "governance.manifest.json"  # P3-2 unified governance manifest (runtime artifact)
 act_rm ".git/agent-governance"
 act_rm "$SCRIPTS_DIR/uninstall-standards"   # self — removed last below
 hp=$(git config core.hooksPath 2>/dev/null || true)

@@ -58,9 +58,16 @@ v_ag=$(grep -oE '当前对应规范版本：v[0-9]+\.[0-9]+\.[0-9]+' AGENTS.md 2
 v_ds=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' "$DOCS_DIR/DEVELOPMENT_STANDARDS.md" 2>/dev/null | tail -n 1 || true)
 chk "AGENTS & DEVELOPMENT_STANDARDS footer versions match (${v_ds:-?})" "$([[ -n "$v_ag" && "$v_ag" == "$v_ds" ]] && echo 0 || echo 1)" "$v_ag vs $v_ds"
 
-for req_s in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/lib-gate-staged.sh" "$SCRIPTS_DIR/lib-gate-cold.sh"; do
+for req_s in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/lib-gate-staged.sh" "$SCRIPTS_DIR/lib-gate-docs.sh" "$SCRIPTS_DIR/lib-gate-evidence.sh" "$SCRIPTS_DIR/lib-gate-review.sh" "$SCRIPTS_DIR/lib-gate-ui.sh" "$SCRIPTS_DIR/lib-gate-cold.sh"; do
   chk "$req_s present and parses" "$([[ -f "$req_s" ]] && /bin/bash -n "$req_s" 2>/dev/null && echo 0 || echo 1)"
 done
+if [[ -f "$SCRIPTS_DIR/lib-fastpath.py" ]] && command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
+  _gs_fp="$SCRIPTS_DIR/lib-fastpath.py"
+  case "${AGENT_GUARD_FORCE_OS:-$(uname -s 2>/dev/null || echo unknown)}" in
+    MINGW*|MSYS*|CYGWIN*) command -v cygpath >/dev/null 2>&1 && _gs_fp=$(cygpath -m "$_gs_fp" 2>/dev/null || printf '%s' "$_gs_fp") ;;
+  esac
+  chk "$SCRIPTS_DIR/lib-fastpath.py parses" "$(python3 -B -c "import ast,sys;ast.parse(open(sys.argv[1],'rb').read())" "$_gs_fp" >/dev/null 2>&1 && echo 0 || echo 1)"
+fi
 for opt_s in "$SCRIPTS_DIR/session-gate.sh" "$TESTS_DIR/audit-docs-consistency.sh"; do
   [[ -f "$opt_s" ]] && chk "$opt_s parses" "$(/bin/bash -n "$opt_s" 2>/dev/null && echo 0 || echo 1)"
 done

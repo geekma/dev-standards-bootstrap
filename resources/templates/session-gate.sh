@@ -505,6 +505,13 @@ sg_cfg_path() { # <key> <default>
     printf '%s' "$2"
   fi
 }
+_sg_stage_gates() {
+  if command -v gov_override_get >/dev/null 2>&1; then
+    gov_override_get stage_gates AGENT_GUARD_STAGE_GATES 1 ".agent-governance.yml"
+  else
+    printf '%s' "${AGENT_GUARD_STAGE_GATES:-1}"
+  fi
+}
 sg_re_escape() { printf '%s' "$1" | sed 's/[.[\*^$]/\\&/g'; }
 DOCS_ROOT="${AGENT_GUARD_DOCS_DIR:-$(sg_cfg_path docs docs)}"
 SCRIPTS_ROOT="${AGENT_GUARD_SCRIPTS_DIR:-$(sg_cfg_path scripts scripts)}"
@@ -522,7 +529,7 @@ sg_is_code_path() { # <path>
   # 改任一侧的排除面/扩展名表，必须同步另一侧与 tests/audit-docs-consistency.sh 的 G16 副本。
   local p="$1"
   [[ "$p" =~ ^(${DOCS_RE}/|\.github/|\.agent-governance/|README|AGENTS\.md|CLAUDE\.md|GEMINI\.md) ]] && return 1
-  [[ "$p" =~ ^(${GITHOOKS_RE}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${SCRIPTS_RE}/agent-gate$|${SCRIPTS_RE}/gate-policy\.tsv$|${SCRIPTS_RE}/lib-json\.sh$|${SCRIPTS_RE}/lib-gov-paths\.sh$|${SCRIPTS_RE}/lib-gate-staged\.sh$|${SCRIPTS_RE}/lib-gate-cold\.sh$|${SCRIPTS_RE}/session-gate\.sh$|${SCRIPTS_RE}/install-hook-adapter$|${SCRIPTS_RE}/install-ci-adapter$|${SCRIPTS_RE}/check-standards-compliance\.sh$|${SCRIPTS_RE}/stamp-provenance\.sh$|${SCRIPTS_RE}/run-and-stamp\.sh$|${SCRIPTS_RE}/generate-reading-pack\.sh$|${SCRIPTS_RE}/behavior-extract\.sh$|${SCRIPTS_RE}/ui-probe\.sh$|${SCRIPTS_RE}/mcp-governance-server\.sh$|${SCRIPTS_RE}/lib-suite-tree-fingerprint\.sh$|${SCRIPTS_RE}/lib-suite-lock\.sh$|${SCRIPTS_RE}/shard-sum\.sh$|${SCRIPTS_RE}/evidence-round\.sh$|${TESTS_RE}/run-tests\.sh$|${TESTS_RE}/governance-smoke\.sh$|${TESTS_RE}/audit-docs-consistency\.sh$|${TESTS_RE}/fresh-clone-check\.sh$|${TESTS_RE}/lib/test-harness\.sh$|${TESTS_RE}/suites/suite-01-core\.sh$|${TESTS_RE}/suites/suite-02-install\.sh$|${TESTS_RE}/suites/suite-03-session\.sh$|${TESTS_RE}/suites/suite-04-gates\.sh$|${TESTS_RE}/suites/suite-05-adapter\.sh$|${TESTS_RE}/suites/suite-06-runner\.sh$|${TESTS_RE}/suites/suite-07-adapt\.sh$|${TESTS_RE}/suites/suite-08-infra\.sh$) ]] && return 1
+  [[ "$p" =~ ^(${GITHOOKS_RE}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${SCRIPTS_RE}/agent-gate$|${SCRIPTS_RE}/gate-policy\.tsv$|${SCRIPTS_RE}/lib-json\.sh$|${SCRIPTS_RE}/lib-fastpath\.py$|${SCRIPTS_RE}/lib-gov-paths\.sh$|${SCRIPTS_RE}/lib-gate-staged\.sh$|${SCRIPTS_RE}/lib-gate-docs\.sh$|${SCRIPTS_RE}/lib-gate-evidence\.sh$|${SCRIPTS_RE}/lib-gate-review\.sh$|${SCRIPTS_RE}/lib-gate-ui\.sh$|${SCRIPTS_RE}/lib-gate-cold\.sh$|${SCRIPTS_RE}/session-gate\.sh$|${SCRIPTS_RE}/install-hook-adapter$|${SCRIPTS_RE}/install-ci-adapter$|${SCRIPTS_RE}/check-standards-compliance\.sh$|${SCRIPTS_RE}/stamp-provenance\.sh$|${SCRIPTS_RE}/run-and-stamp\.sh$|${SCRIPTS_RE}/generate-reading-pack\.sh$|${SCRIPTS_RE}/behavior-extract\.sh$|${SCRIPTS_RE}/ui-probe\.sh$|${SCRIPTS_RE}/mcp-governance-server\.sh$|${SCRIPTS_RE}/lib-suite-tree-fingerprint\.sh$|${SCRIPTS_RE}/lib-suite-lock\.sh$|${SCRIPTS_RE}/shard-sum\.sh$|${SCRIPTS_RE}/evidence-round\.sh$|${TESTS_RE}/run-tests\.sh$|${TESTS_RE}/governance-smoke\.sh$|${TESTS_RE}/audit-docs-consistency\.sh$|${TESTS_RE}/fresh-clone-check\.sh$|${TESTS_RE}/lib/test-harness\.sh$|${TESTS_RE}/suites/suite-01-core\.sh$|${TESTS_RE}/suites/suite-02-install\.sh$|${TESTS_RE}/suites/suite-03-session\.sh$|${TESTS_RE}/suites/suite-04-gates\.sh$|${TESTS_RE}/suites/suite-05-adapter\.sh$|${TESTS_RE}/suites/suite-06-runner\.sh$|${TESTS_RE}/suites/suite-07-adapt\.sh$|${TESTS_RE}/suites/suite-08-infra\.sh$) ]] && return 1
   [[ "$p" =~ \.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$ ]] && return 0
   local _sg_ext
   if [[ "${_SG_EXT_LOADED:-0}" != "1" ]]; then
@@ -708,9 +715,9 @@ if [[ "$mode" == "check" ]]; then
     # 路径归属：变更产物 02/03/04 面或源码面
     local cid sgdir
     if [[ "$SG_FILE" =~ ^${CHANGE_ROOT_RE}/([^/]+)/ ]] && grep -qE '^(02|03|04)-' <<< "${SG_FILE##*/}"; then
-      # 02/03/04 阶段谓词（REQ-1203）：AGENT_GUARD_STAGE_GATES=0 时整体跳过——
+      # 02/03/04 阶段谓词（REQ-1203）：stage_gates=0 时整体跳过——
       # 仅源码面保留无账判定（REQ-1199 语义），文档产物面回归放行
-      [[ "${AGENT_GUARD_STAGE_GATES:-1}" == "0" ]] && return 0
+      [[ "$(_sg_stage_gates)" == "0" ]] && return 0
       cid="${BASH_REMATCH[1]}"
       sgdir=$(sg_change_dir "$cid")
       case "$SG_FILE" in
@@ -755,8 +762,8 @@ if [[ "$mode" == "check" ]]; then
       echo "session-gate: HARD STOP — 编辑/写入源码路径 $SG_FILE 但无活跃变更、无当日缺陷组（§2.17.2b 信号③三选项）：①建骨架 scripts/agent-gate begin <变更号>（或 new-change）；②缺陷走当日组 docs/bugs/BATCH-<UTC日>/（bug-autointent）；③忽略须 09「重要上下文」登记理由（AGENT_GUARD_ALLOW_UNACCOUNTED=1 仅显式豁免用）(v3.89.0 CHG-117)" >&2
       exit 2
     fi
-    # 阶段判定（REQ-1203）：AGENT_GUARD_STAGE_GATES=0 时整体跳过，仅剩无账判定
-    [[ "${AGENT_GUARD_STAGE_GATES:-1}" == "0" ]] && return 0
+    # 阶段判定（REQ-1203）：stage_gates=0 时整体跳过，仅剩无账判定
+    [[ "$(_sg_stage_gates)" == "0" ]] && return 0
     if [[ "$paid" == 1 && -n "$af" && -s "$af" ]]; then
       # 活跃变更在场：G-测试门（04 用例矩阵 + TC 落点清单在位）
       local id d04 src_dir ok4=1

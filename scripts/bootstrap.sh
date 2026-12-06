@@ -57,7 +57,7 @@ Flags (layers; default --core when none given):
                <tests>/audit-docs-consistency.sh (通用层审计)
   --claude     CLAUDE.md 一行导入
   --ci         工程化兜底: PULL_REQUEST_TEMPLATE.md, <scripts>/check-standards-compliance.sh
-  --guard      强制执行包: <scripts>/agent-gate (+ gate-policy.tsv + lib-json.sh + lib-gov-paths.sh + lib-gate-staged.sh + lib-gate-cold.sh, v4.13.0), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0), <scripts>/run-and-stamp.sh (运行时证据签名, P2-4),
+  --guard      强制执行包: <scripts>/agent-gate (+ gate-policy.tsv + lib-json.sh + lib-fastpath.py + lib-gov-paths.sh + lib-gate-{staged,docs,evidence,review,ui}.sh + lib-gate-cold.sh), <scripts>/stamp-provenance.sh (文件溯源盖章, v3.17.0), <scripts>/run-and-stamp.sh (运行时证据签名, P2-4),
                <scripts>/ui-probe.sh (可选 UI 几何探针, v4.16.0),
                <scripts>/new-change (变更入口骨架脚手架, v3.38.0),
                <scripts>/session-gate.sh + <scripts>/install-hook-adapter + <scripts>/install-ci-adapter (会话/CI动态适配, v4.7.0),
@@ -75,12 +75,19 @@ Flags (layers; default --core when none given):
                <scripts>/evidence-round.sh (分片证据轮编排, v3.96.0)
   --pipeline   管线自动化: artifact-pipeline.yml (按默认分支动态适配 + 单源复制 entry 骨架),
                incident-to-intent.yml, regression-to-bug.yml
-  --pack <name>                      安装扩展总册包（目前支持 enterprise-masters，补齐 P00/P01/P03..P09/P12 共 10 册）
+  --pack <name[,name]|all>           动态安装 packs/ 扩展包（如 enterprise-masters、standards-modules、all；可用包随 packs/* 目录动态发现）
+  --rules-dir <relpath>              为任意 Agent 生成/更新渐进披露规则切片目录（如 .claude/rules、.cursor/rules、.agents/rules；配合 --rules-ext / --rules-glob-key）
+  --rules-ext <ext>                  规则切片文件扩展名（可选；默认按目录特征动态推断 .mdc/.md）
+  --rules-glob-key <key>             规则切片路径作用域键名（可选；默认按扩展名动态推断 globs/paths）
+  --adapt-agent                      按当前运行时与目标仓特征动态探测并合成适合本 Agent 的规则切片
   --extras                           安装实验/可选扩展包（extras/: eval-cases/eval-rescore/behavior-extract/github-reviewer-rescore.yml/mcp-governance-server.sh；默认 --all 不含）
   --all        core + claude + ci + guard + pipeline（不含 --extras；需实验资产请显式加 --extras）
   --upgrade    升级已接入仓库：治理自有文件（规范/方法论/模板/脚本/hooks/workflows/tests）
                更新到本 Skill 携带版本；跳过 live/用户文件（bugfix-log、06-delivery-summary、
-               06.5、.agent-governance.yml、<docs>/changes/**、<docs>/bugs/BUG-*/）；随后重跑自动接线。
+               06.5、.agent-governance.yml、governance.local.yml、<docs>/changes/**、<docs>/bugs/BUG-*/）；随后重跑自动接线。
+               生成/更新单一真源 governance.manifest.json（兼容迁移旧 .dev-standards-manifest）。
+  --merge      与 --upgrade 联用：对有本地修改的托管文件执行冲突安全 3-way merge（base/ours/theirs）；
+               无冲突自动融合，重叠冲突写标准冲突标记并退出 1（绝不静默覆盖，支持 --rollback）。
                AGENTS.md 托管块合并（用户区块保留，v3.50.0）。**安装清单归因（v3.51.0）**：
                安装后未改→updated；用户改过→kept 保留（--force 显式越）；legacy 无清单→
                差异文件保守 kept+提示（--force 一次同步并采纳清单）。
@@ -141,6 +148,7 @@ EOF
 
 force=false
 upgrade=false
+merge_mode=false
 dry_run=false
 rollback_mode=false
 opt_snapshot=""
@@ -160,7 +168,11 @@ opt_scripts=""
 opt_tests=""
 opt_githooks=""
 opt_profile=""
-opt_pack=""
+opt_packs=()
+opt_rules_dir=""
+opt_rules_ext=""
+opt_rules_glob_key=""
+adapt_agent=false
 opt_entry_files=()
 pending=""
 for arg in "$@"; do
@@ -173,7 +185,10 @@ for arg in "$@"; do
       githooks)   opt_githooks="$arg" ;;
       snapshot)   opt_snapshot="$arg" ;;
       profile)    opt_profile="$arg" ;;
-      pack)       opt_pack="$arg" ;;
+      pack)       opt_packs+=("$arg") ;;
+      rules-dir)  opt_rules_dir="$arg" ;;
+      rules-ext)  opt_rules_ext="$arg" ;;
+      rules-glob-key) opt_rules_glob_key="$arg" ;;
       entry-file) opt_entry_files+=("$arg") ;;
     esac
     pending=""
@@ -192,6 +207,7 @@ for arg in "$@"; do
     # became a full 5-layer install. The full set is now applied after parsing,
     # and only when the user named no layer at all.
     --upgrade)  upgrade=true ;;
+    --merge)    merge_mode=true ;;
     --dry-run)  dry_run=true ;;
     --rollback) rollback_mode=true ;;
     --snapshot) pending=snapshot ;;
@@ -216,7 +232,14 @@ for arg in "$@"; do
     --profile)        pending=profile ;;
     --profile=*)      opt_profile="${arg#*=}" ;;
     --pack)           pending=pack ;;
-    --pack=*)         opt_pack="${arg#*=}" ;;
+    --pack=*)         opt_packs+=("${arg#*=}") ;;
+    --rules-dir)      pending=rules-dir ;;
+    --rules-dir=*)    opt_rules_dir="${arg#*=}" ;;
+    --rules-ext)      pending=rules-ext ;;
+    --rules-ext=*)    opt_rules_ext="${arg#*=}" ;;
+    --rules-glob-key) pending=rules-glob-key ;;
+    --rules-glob-key=*) opt_rules_glob_key="${arg#*=}" ;;
+    --adapt-agent)    adapt_agent=true ;;
     --entry-file)     pending=entry-file ;;
     --entry-file=*)   opt_entry_files+=("${arg#*=}") ;;
     -h|--help)  usage; exit 0 ;;
@@ -237,11 +260,52 @@ if [[ -n "$opt_profile" ]]; then
     *) echo "bootstrap: invalid --profile '$opt_profile' (allowed: solo-fast|startup|enterprise-audit|auto)" >&2; exit 2 ;;
   esac
 fi
-if [[ -n "$opt_pack" ]]; then
-  case "$opt_pack" in
-    enterprise-masters) ;;
-    *) echo "bootstrap: invalid --pack '$opt_pack' (allowed: enterprise-masters)" >&2; exit 2 ;;
-  esac
+_discover_packs() {
+  local d
+  for d in "$SKILL_ROOT/packs"/*/; do
+    [[ -d "$d" ]] || continue
+    d="${d%/}"
+    printf '%s\n' "${d##*/}"
+  done
+}
+resolved_packs=()
+if [[ ${#opt_packs[@]} -gt 0 ]]; then
+  _avail_packs=$(_discover_packs | tr '\n' ' ')
+  for _pk_raw in "${opt_packs[@]}"; do
+    _old_ifs="$IFS"; IFS=','
+    for _pk in $_pk_raw; do
+      [[ -n "$_pk" ]] || continue
+      if [[ "$_pk" == "all" ]]; then
+        while IFS= read -r _dp; do
+          [[ -n "$_dp" ]] && resolved_packs+=("$_dp")
+        done < <(_discover_packs)
+      elif [[ "$_pk" != *"/"* && "$_pk" != *".."* && -d "$SKILL_ROOT/packs/$_pk" ]]; then
+        resolved_packs+=("$_pk")
+      else
+        IFS="$_old_ifs"
+        echo "bootstrap: invalid --pack '$_pk' (available: ${_avail_packs% })" >&2; exit 2
+      fi
+    done
+    IFS="$_old_ifs"
+  done
+fi
+if [[ -n "$opt_rules_dir" ]]; then
+  opt_rules_dir="${opt_rules_dir#./}"
+  opt_rules_dir="${opt_rules_dir%/}"
+  if [[ -z "$opt_rules_dir" || "$opt_rules_dir" == /* || "$opt_rules_dir" == *".."* ]]; then
+    echo "bootstrap: invalid --rules-dir '$opt_rules_dir' (must be a safe relative path)" >&2; exit 2
+  fi
+fi
+if [[ -n "$opt_rules_ext" ]]; then
+  [[ "$opt_rules_ext" == .* ]] || opt_rules_ext=".$opt_rules_ext"
+  if [[ "$opt_rules_ext" == *"/"* || "$opt_rules_ext" == *".."* || "$opt_rules_ext" == "." ]]; then
+    echo "bootstrap: invalid --rules-ext '$opt_rules_ext'" >&2; exit 2
+  fi
+fi
+if [[ -n "$opt_rules_glob_key" ]]; then
+  if [[ ! "$opt_rules_glob_key" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "bootstrap: invalid --rules-glob-key '$opt_rules_glob_key'" >&2; exit 2
+  fi
 fi
 if [[ "$upgrade" == true && "$layers_explicit" != true ]]; then
   layers="core claude ci guard pipeline"
@@ -825,6 +889,7 @@ install_write() { # <dest_rel> <dest> <src> <chmod_mode>
     return 1
   fi
   manifest_record "$dest_rel" "$dest" || { echo "bootstrap: install failed $dest_rel: manifest record failed" >&2; return 1; }
+  _save_manifest_base "$dest_rel" "$dest"
   return 0
 }
 
@@ -861,7 +926,30 @@ merge_managed() { # src dest -> stdout merged; rc 2 = dest lacks markers
 # --force 显式越）；无条目（legacy 仓）=保守保留+提示 --force 一次同步采纳清单。
 # 用户指令 2026-09-24：安装/升级含用户信息的文件一律不替换、保留原有内容。
 manifest_path() { printf '%s/.dev-standards-manifest' "$target"; }
+gov_manifest_path() { printf '%s/governance.manifest.json' "$target"; }
 file_cksum() { cksum "$1" | awk '{print $1}'; }
+file_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha256 "$1" | awk '{print $NF}'
+  else
+    printf 'unknown'
+  fi
+}
+_bs_json_esc() {
+  printf '%s' "${1:-}" | tr '\t\n\r' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+_save_manifest_base() { # <dest_rel> <file>
+  [[ "$dry_run" != true && "$manifest_mode" != true ]] || return 0
+  [[ -f "$2" ]] || return 0
+  local bdest="$target/.agent-state/manifest-base/$1"
+  local bdir="${bdest%/*}"
+  [[ -d "$bdir" ]] || mkdir -p "$bdir" 2>/dev/null || return 0
+  cp "$2" "$bdest" 2>/dev/null || true
+}
 manifest_get() { awk -v k="$1" '$2==k{print $1; exit}' "$(manifest_path)" 2>/dev/null; }
 _MANIFEST_BUF=""
 _manifest_flush() {
@@ -932,6 +1020,12 @@ _snap_init() {
     printf 'existed\t.dev-standards-manifest\n' >> "$_SNAP_DIR/manifest.tsv"
   else
     printf 'added\t.dev-standards-manifest\n' >> "$_SNAP_DIR/manifest.tsv"
+  fi
+  if [[ -f "$(gov_manifest_path)" ]]; then
+    cp -p "$(gov_manifest_path)" "$_SNAP_DIR/files/governance.manifest.json"
+    printf 'existed\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv"
+  else
+    printf 'added\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv"
   fi
 }
 
@@ -1033,6 +1127,7 @@ install_file() {
       up_unchanged=$(( up_unchanged + 1 ))
       if [[ "$dry_run" != true ]]; then
         manifest_record "$dest_rel" "$dest" || { echo "bootstrap: aborting — manifest record failed for $dest_rel" >&2; exit 2; }
+        [[ -f "$target/.agent-state/manifest-base/$dest_rel" ]] || _save_manifest_base "$dest_rel" "$dest"
       fi
       return 0
     fi
@@ -1062,6 +1157,51 @@ install_file() {
         echo "overwrite    $dest_rel (user-modified since install — --force given; previous content in git history)"
         overwritten=$(( overwritten + 1 ))
         return 0
+      fi
+      if [[ "$merge_mode" == true ]]; then
+        local base_f="$target/.agent-state/manifest-base/$dest_rel"
+        if [[ -f "$base_f" ]] && command -v git >/dev/null 2>&1; then
+          local tmp_ours tmp_theirs m_rc=0
+          tmp_ours=$(mktemp "${TMPDIR:-/tmp}/bs-mours.XXXXXX")
+          tmp_theirs=$(mktemp "${TMPDIR:-/tmp}/bs-mtheirs.XXXXXX")
+          cp "$dest" "$tmp_ours"
+          copy_src "$src" "$tmp_theirs"
+          git merge-file -L "ours ($dest_rel)" -L "base ($dest_rel)" -L "theirs ($src_rel)" "$tmp_ours" "$base_f" "$tmp_theirs" >/dev/null 2>&1 || m_rc=$?
+          if [[ "$dry_run" == true ]]; then
+            rm -f "$tmp_ours" "$tmp_theirs"
+            if [[ "$m_rc" -eq 0 ]]; then
+              echo "[dry-run] would 3-way merge $dest_rel (clean)"
+              upgraded=$(( upgraded + 1 ))
+            else
+              echo "[dry-run] would CONFLICT on 3-way merge $dest_rel"
+              merge_conflicts=$(( merge_conflicts + 1 ))
+            fi
+            return 0
+          fi
+          _snap_before_write "$dest_rel" "$dest"
+          if [[ "$m_rc" -eq 0 ]]; then
+            mv -f "$tmp_ours" "$dest" || { rm -f "$tmp_ours" "$tmp_theirs"; exit 2; }
+            [[ -n "$chmod_mode" ]] && chmod "$chmod_mode" "$dest" 2>/dev/null || true
+            _save_manifest_base "$dest_rel" "$tmp_theirs"
+            manifest_record "$dest_rel" "$tmp_theirs" || { rm -f "$tmp_theirs"; exit 2; }
+            rm -f "$tmp_theirs"
+            echo "merged       $dest_rel (3-way clean)"
+            merged_cnt=$(( merged_cnt + 1 ))
+            upgraded=$(( upgraded + 1 ))
+          else
+            mv -f "$tmp_ours" "$dest" || { rm -f "$tmp_ours" "$tmp_theirs"; exit 2; }
+            [[ -n "$chmod_mode" ]] && chmod "$chmod_mode" "$dest" 2>/dev/null || true
+            rm -f "$tmp_theirs"
+            echo "CONFLICT     $dest_rel (3-way conflict markers written; resolve or run --rollback)" >&2
+            merge_conflicts=$(( merge_conflicts + 1 ))
+          fi
+          return 0
+        else
+          echo "kept (no 3-way base snapshot for $dest_rel — preserved; run --force to adopt)  $dest_rel"
+          skipped=$(( skipped + 1 ))
+          up_kept=$(( up_kept + 1 ))
+          return 0
+        fi
       fi
       if [[ -n "$eck" ]]; then
         echo "kept (user-modified since install — preserved; --force overwrites, or merge manually)  $dest_rel"
@@ -1104,6 +1244,8 @@ overwritten=0
 skipped=0
 upgraded=0
 up_kept=0
+merged_cnt=0
+merge_conflicts=0
 up_unchanged=0
 
 run_layer() {
@@ -1158,8 +1300,13 @@ run_layer() {
     guard)
       install_file - "$SCRIPTS_DIR/agent-gate" resources/templates/agent-gate.sh 755
       install_file - "$SCRIPTS_DIR/lib-json.sh" resources/templates/lib-json.sh 644
+      install_file - "$SCRIPTS_DIR/lib-fastpath.py" resources/templates/lib-fastpath.py 644
       install_file - "$SCRIPTS_DIR/lib-gov-paths.sh" resources/templates/lib-gov-paths.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-staged.sh" resources/templates/lib-gate-staged.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gate-docs.sh" resources/templates/lib-gate-docs.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gate-evidence.sh" resources/templates/lib-gate-evidence.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gate-review.sh" resources/templates/lib-gate-review.sh 644
+      install_file - "$SCRIPTS_DIR/lib-gate-ui.sh" resources/templates/lib-gate-ui.sh 644
       install_file - "$SCRIPTS_DIR/lib-gate-cold.sh" resources/templates/lib-gate-cold.sh 644
       install_file - "$SCRIPTS_DIR/gate-policy.tsv" resources/templates/gate-policy.tsv 644
       install_file - "$TESTS_DIR/governance-smoke.sh" resources/templates/governance-smoke.sh 755
@@ -1209,17 +1356,61 @@ run_layer() {
   esac
 }
 
-install_enterprise_masters() {
-  local p
-  for p in P00-project-charter.md P01-requirements-master.md P03-interface-registry.md P04-data-dictionary.md P05-task-plan.md P06-test-master.md P07-test-verdicts.md P08-deployment-master.md P09-risk-register.md P12-product-context.md; do
-    install_file - "$DOCS_DIR/templates/project/$p" "packs/enterprise-masters/$p"
-  done
+install_pack_by_name() {
+  local pk="$1" f rel
+  if [[ "$pk" == "enterprise-masters" ]]; then
+    for f in P00-project-charter.md P01-requirements-master.md P03-interface-registry.md P04-data-dictionary.md P05-task-plan.md P06-test-master.md P07-test-verdicts.md P08-deployment-master.md P09-risk-register.md P12-product-context.md; do
+      install_file - "$DOCS_DIR/templates/project/$f" "packs/enterprise-masters/$f"
+    done
+    return 0
+  fi
+  [[ -d "$SKILL_ROOT/packs/$pk" ]] || return 0
+  while IFS= read -r f; do
+    rel="${f#"$SKILL_ROOT/packs/$pk/"}"
+    install_file - "$DOCS_DIR/$pk/$rel" "packs/$pk/$rel"
+  done < <(find "$SKILL_ROOT/packs/$pk" -type f ! -name '.DS_Store' | LC_ALL=C sort)
 }
 
-should_install_enterprise_masters() {
-  [[ "$opt_pack" == "enterprise-masters" || "$opt_profile" == "enterprise-audit" ]] && return 0
-  [[ "$upgrade" == true && -f "$target/$DOCS_DIR/templates/project/P00-project-charter.md" ]] && return 0
-  return 1
+_collect_active_packs() {
+  local seen="" p _list="$target/.agent-state/packs.list"
+  _add_pk() {
+    case " $seen " in *" $1 "*) return 0 ;; esac
+    seen="${seen:+$seen }$1"
+    printf '%s\n' "$1"
+  }
+  if [[ ${#resolved_packs[@]} -gt 0 ]]; then
+    for p in "${resolved_packs[@]}"; do _add_pk "$p"; done
+  fi
+  [[ "$opt_profile" == "enterprise-audit" ]] && _add_pk "enterprise-masters"
+  if [[ "$upgrade" == true ]]; then
+    [[ -f "$target/$DOCS_DIR/templates/project/P00-project-charter.md" ]] && _add_pk "enterprise-masters"
+    if [[ -f "$_list" ]]; then
+      while IFS= read -r p; do
+        p="${p%$'\r'}"
+        [[ -n "$p" && -d "$SKILL_ROOT/packs/$p" ]] && _add_pk "$p"
+      done < "$_list"
+    fi
+    while IFS= read -r p; do
+      [[ -n "$p" && "$p" != "enterprise-masters" && -d "$target/$DOCS_DIR/$p" ]] && _add_pk "$p"
+    done < <(_discover_packs)
+  fi
+}
+
+install_selected_packs() {
+  local p active_list=()
+  while IFS= read -r p; do
+    [[ -n "$p" ]] && active_list+=("$p")
+  done < <(_collect_active_packs)
+  [[ ${#active_list[@]} -gt 0 ]] || return 0
+  for p in "${active_list[@]}"; do
+    install_pack_by_name "$p"
+    if [[ "$manifest_mode" != true && "$dry_run" != true ]]; then
+      mkdir -p "$target/.agent-state"
+      if [[ ! -f "$target/.agent-state/packs.list" ]] || ! grep -qxF "$p" "$target/.agent-state/packs.list" 2>/dev/null; then
+        printf '%s\n' "$p" >> "$target/.agent-state/packs.list"
+      fi
+    fi
+  done
 }
 
 if [[ "$manifest_mode" == true ]]; then
@@ -1228,12 +1419,16 @@ if [[ "$manifest_mode" == true ]]; then
   [[ "$layers_explicit" == true ]] || layers="core claude ci guard pipeline"
   install_file() { printf '%s\n' "$2"; }
   for _ml in $layers; do run_layer "$_ml"; done
-  if should_install_enterprise_masters; then install_enterprise_masters; fi
+  install_selected_packs
   exit 0
 fi
 
 echo "bootstrap: applying layers [$(echo $layers | tr ' ' ',')] -> $target"
 echo "bootstrap: roots docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR" 
+_GOV_MANIFEST_PRE=0
+[[ -f "$target/governance.manifest.json" ]] && _GOV_MANIFEST_PRE=1
+_LEGACY_MANIFEST_PRE=0
+[[ -f "$target/.dev-standards-manifest" ]] && _LEGACY_MANIFEST_PRE=1
 if [[ "$upgrade" == true ]]; then
   carried=$(grep -oE '规范版本：v[0-9.]+' "$SKILL_ROOT/resources/DEVELOPMENT_STANDARDS.md" 2>/dev/null | head -1 | grep -oE '[0-9.]+')
   installed_ver=$(grep -oE '规范版本：v[0-9.]+' "$target/$DOCS_DIR/DEVELOPMENT_STANDARDS.md" 2>/dev/null | head -1 | grep -oE '[0-9.]+' || true)
@@ -1267,9 +1462,7 @@ fi
 for l in $layers; do
   run_layer "$l"
 done
-if should_install_enterprise_masters; then
-  install_enterprise_masters
-fi
+install_selected_packs
 
 apply_profile_yml() {
   [[ -n "$opt_profile" ]] || return 0
@@ -1383,6 +1576,146 @@ EOF
   done
 }
 sync_client_entry_bridges
+
+# P3-1: Agent-agnostic dynamic progressive-disclosure rule slices
+sync_dynamic_rule_slices() {
+  local list_file="$target/.agent-state/rule-slices.list"
+  local marker="dev-standards-bootstrap:managed"
+  local r_dir="${opt_rules_dir:-${AGENT_GUARD_RULES_DIR:-}}"
+  local r_ext="${opt_rules_ext:-${AGENT_GUARD_RULES_EXT:-}}"
+  local r_key="${opt_rules_glob_key:-${AGENT_GUARD_RULES_GLOB_KEY:-}}"
+  local rp_file="$target/.agent-state/runtime-profile.json"
+  local configs=() seen_dirs="" c_ver std_mod_ptr=""
+  c_ver=$(carried_version); c_ver="${c_ver:-unknown}"
+  [[ -d "$target/$DOCS_DIR/standards-modules" ]] && std_mod_ptr=" · modules: $DOCS_DIR/standards-modules/"
+
+  _add_slice_cfg() {
+    local d="$1" e="$2" k="$3"
+    d="${d#./}"; d="${d%/}"
+    [[ -n "$d" && "$d" != /* && "$d" != *".."* ]] || return 0
+    case " $seen_dirs " in *" $d "*) return 0 ;; esac
+    seen_dirs="${seen_dirs:+$seen_dirs }$d"
+    if [[ -z "$e" ]]; then
+      if [[ "$d" == *".cursor"* ]] || find "$target/$d" -maxdepth 1 -name '*.mdc' 2>/dev/null | grep -q .; then
+        e=".mdc"
+      else
+        e=".md"
+      fi
+    fi
+    [[ "$e" == .* ]] || e=".$e"
+    if [[ -z "$k" ]]; then
+      [[ "$e" == ".mdc" ]] && k="globs" || k="paths"
+    fi
+    configs+=("${d}|${e}|${k}")
+  }
+
+  if [[ -n "$r_dir" ]]; then
+    if [[ "$r_dir" == /* || "$r_dir" == *".."* ]]; then
+      echo "bootstrap: invalid rules dir '$r_dir' (must be relative)" >&2; exit 2
+    fi
+    _add_slice_cfg "$r_dir" "$r_ext" "$r_key"
+  fi
+  if [[ -f "$list_file" ]]; then
+    local _l_rel _l_d _l_e _l_k
+    while IFS=$'\t' read -r _l_rel _l_d _l_e _l_k; do
+      _l_k="${_l_k%$'\r'}"
+      [[ -n "$_l_d" ]] && _add_slice_cfg "$_l_d" "$_l_e" "$_l_k"
+    done < "$list_file"
+  fi
+  if [[ ${#configs[@]} -eq 0 && -f "$rp_file" ]]; then
+    local _rp_d _rp_e _rp_k
+    _rp_d=$(sed -nE 's/.*"rules_dir"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$rp_file" | head -n 1)
+    _rp_e=$(sed -nE 's/.*"rules_ext"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$rp_file" | head -n 1)
+    _rp_k=$(sed -nE 's/.*"rules_glob_key"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$rp_file" | head -n 1)
+    [[ -n "$_rp_d" ]] && _add_slice_cfg "$_rp_d" "${r_ext:-$_rp_e}" "${r_key:-$_rp_k}"
+  fi
+  if [[ ${#configs[@]} -eq 0 && "$adapt_agent" == true ]]; then
+    local _probe="" _hd="" _cand="" _pbase="" _hd_fallback=""
+    if [[ -n "${CURSOR_TRACE_ID:-}${CURSOR_SESSION_ID:-}" ]]; then
+      _add_slice_cfg ".cursor/rules" "$r_ext" "$r_key"
+    elif [[ -n "${CLAUDECODE:-}${CLAUDE_CODE_ENTRYPOINT:-}" ]]; then
+      _add_slice_cfg ".claude/rules" "$r_ext" "$r_key"
+    elif [[ -n "${AGENT_RUNTIME:-}" ]]; then
+      local _rt_clean
+      _rt_clean=$(printf '%s' "$AGENT_RUNTIME" | tr -cd 'A-Za-z0-9_-')
+      _add_slice_cfg ".${_rt_clean:-agents}/rules" "$r_ext" "$r_key"
+    else
+      while IFS= read -r _cand; do
+        _pbase="${_cand%/*}"; _pbase="${_pbase##*/}"
+        case "$_pbase" in
+          .git|.github|.githooks|.agent-state) continue ;;
+          .*) _probe="$_cand"; break ;;
+        esac
+      done < <(find "$target" -maxdepth 2 -mindepth 2 -type d -name rules 2>/dev/null | LC_ALL=C sort || true)
+      if [[ -n "$_probe" ]]; then
+        _add_slice_cfg "${_pbase}/rules" "$r_ext" "$r_key"
+      else
+        while IFS= read -r _cand; do
+          _pbase="${_cand##*/}"
+          case "$_pbase" in
+            .|..|.git|.github|.githooks|.agent-state|.vscode|.idea|.husky|.circleci|.gitlab|.devcontainer|.venv|.tox|.pytest_cache|.mypy_cache|.next|.nuxt|.turbo|.cache|.cargo|.gradle|.mvn|.DS_Store) continue ;;
+          esac
+          if [[ -e "$_cand/skills" || -f "$_cand/hooks.json" || -f "$_cand/settings.json" || -f "$_cand/mcp.json" || -d "$_cand/agents" ]]; then
+            _hd="$_cand"; break
+          fi
+          [[ -z "$_hd_fallback" ]] && _hd_fallback="$_cand"
+        done < <(find "$target" -maxdepth 1 -mindepth 1 -type d -name '.*' 2>/dev/null | LC_ALL=C sort || true)
+        _hd="${_hd:-$_hd_fallback}"
+        if [[ -n "$_hd" ]]; then
+          _add_slice_cfg "${_hd##*/}/rules" "$r_ext" "$r_key"
+        else
+          _add_slice_cfg ".agents/rules" "$r_ext" "$r_key"
+        fi
+      fi
+    fi
+  fi
+  [[ ${#configs[@]} -gt 0 ]] || return 0
+
+  local _cfg _sd _se _sk _sn _scope_yaml _body _rel _dest _line
+  for _cfg in "${configs[@]}"; do
+    IFS='|' read -r _sd _se _sk <<< "$_cfg"
+    for _sn in core ui release; do
+      _rel="$_sd/dev-standards-${_sn}${_se}"
+      _dest="$target/$_rel"
+      case "$_sn" in
+        core)
+          _scope_yaml="${_sk}: [\"**/*\"]"
+          _body="# Dev Standards Core (v${c_ver})
+- Read \`AGENTS.md\` and \`${DOCS_DIR}/DEVELOPMENT_STANDARDS.md\` (constitutional microkernel${std_mod_ptr}).
+- Five gates: Doc-First (\`01-spec\`, \`03-plan\`) -> Test-First (\`04-test-scripts\`) -> Evidence (\`05-test-results\`) -> RTVM (\`01.5\`/\`rtvm.json\`) -> Independent Review (\`07\`)."
+          ;;
+        ui)
+          _scope_yaml="${_sk}: [\"**/*.tsx\", \"**/*.jsx\", \"**/*.vue\", \"**/*.css\", \"**/*.html\"]"
+          _body="# Dev Standards UI Scope (v${c_ver})
+- On UI changes set \`ui_change: true\` in \`01-spec.md\` and author \`03.6-ui-spec.md\` (UJ journeys, no bare DB PK inputs, UAT sign-off).${std_mod_ptr:+
+- Reference \`${DOCS_DIR}/standards-modules/ux-ui.md\` for full UX/UI gate rules.}"
+          ;;
+        release)
+          _scope_yaml="${_sk}: [\".github/**\", \"**/deploy/**\", \"**/migrations/**\"]"
+          _body="# Dev Standards Ops & Release Scope (v${c_ver})
+- Config/DB/release changes require \`06.5-deployment-config.md\`, post-deploy smoke verification, rollback plan, and signed evidence.${std_mod_ptr:+
+- Reference \`${DOCS_DIR}/standards-modules/ops-release.md\` for full release/DB/monitoring rules.}"
+          ;;
+      esac
+      if [[ ! -e "$_dest" ]] || grep -qF "$marker" "$_dest" 2>/dev/null || [[ "$force" == true ]]; then
+        if [[ "$dry_run" == true ]]; then
+          echo "[dry-run] would sync rule slice $_rel ($_sk)"
+          continue
+        fi
+        mkdir -p "$(dirname "$_dest")" "$target/.agent-state"
+        printf '%s\n%s\n%s\n<!-- %s -->\n%s\n' "---" "$_scope_yaml" "---" "$marker" "$_body" > "$_dest"
+        _line=$(printf '%s\t%s\t%s\t%s' "$_rel" "$_sd" "$_se" "$_sk")
+        if [[ ! -f "$list_file" ]] || ! grep -qF "$_rel"$'\t' "$list_file" 2>/dev/null; then
+          printf '%s\n' "$_line" >> "$list_file"
+        fi
+        echo "rule-slice synced $_rel ($_sk)"
+      else
+        echo "NOTE         rule-slice $_rel exists (user-authored, untouched)" >&2
+      fi
+    done
+  done
+}
+sync_dynamic_rule_slices
 
 # v3.92.3: .agent-state/ holds receipts, ledgers and progress files. They are
 # local runtime state, never a deliverable. Without an ignore rule a target repo
@@ -1846,10 +2179,111 @@ auto_wire_guard() {
     fi
   fi
 }
-_manifest_flush || true
+_synthesize_governance_manifest() {
+  [[ "$dry_run" != true && "$manifest_mode" != true && -d "$target" ]] || return 0
+  local mp gm_out gm_tmp c_ver eff_prof="" pk_json="" ad_json="" f_json=""
+  mp=$(manifest_path)
+  [[ -f "$mp" ]] || return 0
+  gm_out=$(gov_manifest_path)
+  gm_tmp="${gm_out}.tmp.$$"
+  c_ver=$(carried_version); c_ver="${c_ver:-unknown}"
+  eff_prof="${opt_profile:-}"
+  if [[ -z "$eff_prof" && -f "$target/.agent-governance.yml" ]]; then
+    eff_prof=$(sed -nE 's/^[[:space:]]*governance_profile:[[:space:]]*([^#]*).*$/\1/p' "$target/.agent-governance.yml" 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+  fi
+  eff_prof="${eff_prof:-default}"
+  if [[ -f "$target/.agent-state/packs.list" ]]; then
+    local _p
+    while IFS= read -r _p; do
+      _p="${_p%$'\r'}"; [[ -n "$_p" ]] || continue
+      pk_json="${pk_json}${pk_json:+,}\"$(_bs_json_esc "$_p")\""
+    done < "$target/.agent-state/packs.list"
+  fi
+  local _seen_ad="" _r_rel _r_d _r_e _r_k
+  if [[ -f "$target/.agent-state/rule-slices.list" ]]; then
+    while IFS=$'\t' read -r _r_rel _r_d _r_e _r_k; do
+      _r_k="${_r_k%$'\r'}"; [[ -n "$_r_d" ]] || continue
+      case " $_seen_ad " in *" $_r_d "*) continue ;; esac
+      _seen_ad="${_seen_ad:+$_seen_ad }$_r_d"
+      ad_json="${ad_json}${ad_json:+,}{\"rules_dir\":\"$(_bs_json_esc "$_r_d")\",\"ext\":\"$(_bs_json_esc "$_r_e")\",\"glob_key\":\"$(_bs_json_esc "$_r_k")\"}"
+    done < "$target/.agent-state/rule-slices.list"
+  fi
+  local _ck _rel _sha
+  local _sha_cmd=""
+  if command -v sha256sum >/dev/null 2>&1; then
+    _sha_cmd="sha256sum"
+  elif command -v shasum >/dev/null 2>&1; then
+    _sha_cmd="shasum"
+  fi
+  if [[ -n "$_sha_cmd" ]]; then
+    local -a _existing=()
+    while IFS=' ' read -r _ck _rel; do
+      _rel="${_rel%$'\r'}"; [[ -n "$_ck" && -n "$_rel" ]] || continue
+      [[ -f "$target/$_rel" ]] && _existing+=("$_rel")
+    done < "$mp"
+    local _sha_tmp="${gm_out}.sha.$$"
+    : > "$_sha_tmp"
+    if [[ ${#_existing[@]} -gt 0 ]]; then
+      if [[ "$_sha_cmd" == "sha256sum" ]]; then
+        (cd "$target" && sha256sum -- "${_existing[@]}") > "$_sha_tmp" 2>/dev/null || true
+      else
+        (cd "$target" && shasum -a 256 -- "${_existing[@]}") > "$_sha_tmp" 2>/dev/null || true
+      fi
+    fi
+    f_json=$(awk -v shafile="$_sha_tmp" '
+      function jesc(s, r, i, c) {
+        r=""
+        for (i=1; i<=length(s); i++) {
+          c=substr(s,i,1)
+          if (c=="\\") r=r "\\\\"
+          else if (c=="\"") r=r "\\\""
+          else if (c=="\t" || c=="\r") r=r " "
+          else r=r c
+        }
+        return r
+      }
+      FILENAME == shafile {
+        sub(/\r$/, "")
+        h=$1; sub(/^\\/, "", h)
+        p=$0; sub(/^[^ \t]+[ \t]+\*?/, "", p)
+        if (p != "" && h != "") sha[p]=h
+        next
+      }
+      {
+        sub(/\r$/, "")
+        ck=$1; rel=$0; sub(/^[^ ]+ /, "", rel)
+        if (ck=="" || rel=="") next
+        s=(rel in sha) ? sha[rel] : "missing"
+        if (out != "") out=out ","
+        out=out "{\"path\":\"" jesc(rel) "\",\"cksum\":\"" jesc(ck) "\",\"sha256\":\"" s "\"}"
+      }
+      END { printf "%s", out }
+    ' "$_sha_tmp" "$mp")
+    rm -f "$_sha_tmp"
+  else
+    while IFS=' ' read -r _ck _rel; do
+      _rel="${_rel%$'\r'}"; [[ -n "$_ck" && -n "$_rel" ]] || continue
+      if [[ -f "$target/$_rel" ]]; then
+        _sha=$(file_sha256 "$target/$_rel")
+      else
+        _sha="missing"
+      fi
+      f_json="${f_json}${f_json:+,}{\"path\":\"$(_bs_json_esc "$_rel")\",\"cksum\":\"$(_bs_json_esc "$_ck")\",\"sha256\":\"$_sha\"}"
+    done < "$mp"
+  fi
+  cat > "$gm_tmp" <<EOF
+{"schema_version":1,"skill_version":"$(_bs_json_esc "$c_ver")","profile":"$(_bs_json_esc "$eff_prof")","roots":{"docs":"$(_bs_json_esc "$DOCS_DIR")","scripts":"$(_bs_json_esc "$SCRIPTS_DIR")","tests":"$(_bs_json_esc "$TESTS_DIR")","githooks":"$(_bs_json_esc "$GITHOOKS_DIR")"},"packs":[${pk_json}],"agent_adapters":[${ad_json}],"zones":{"managed_readonly":[".dev-standards-manifest","governance.manifest.json"],"user_override":["governance.local.yml",".agent-governance.yml","$(_bs_json_esc "$DOCS_DIR")/changes/**","$(_bs_json_esc "$DOCS_DIR")/bugs/**"]},"files":[${f_json}]}
+EOF
+  mv -f "$gm_tmp" "$gm_out"
+  if [[ "$upgrade" == true && "$_GOV_MANIFEST_PRE" == "0" && "$_LEGACY_MANIFEST_PRE" == "1" ]]; then
+    echo "manifest: migrated legacy .dev-standards-manifest -> governance.manifest.json"
+  fi
+}
 case " $layers " in
   *" guard "*) auto_wire_guard ;;
 esac
+_manifest_flush || true
+_synthesize_governance_manifest || true
 [[ "$upgrade" == true ]] && echo "upgrade: governance files synced to carried version; live/user files untouched"
 # v3.90.2 (CHG-124, P1-5): behaviour-change report — what this upgrade changes in
 # decision defaults, and the single switch back to the old behaviour. Print only;
@@ -1876,11 +2310,12 @@ fi
 cat <<EOF
 
 bootstrap: done. Summary for $target$([[ "$dry_run" == true ]] && echo " [DRY-RUN]"):
-  installed: $installed   overwritten: $overwritten   upgraded: $upgraded   up-to-date: $skipped   conflicts: 0
+  installed: $installed   overwritten: $overwritten   upgraded: $upgraded   merged: $merged_cnt   up-to-date: $skipped   conflicts: $merge_conflicts
   roots: docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR
 Next (per SKILL.md):
   - 变更起编时从模板生成 00-intent.md / 00-governance.json / 04.5-coding-record.md
   - --guard 已自动接线 hooksPath / 客户端适配器 / 验证命令探测（见上方 auto-wired 行）
   - 剩余手工仅平台侧：在托管平台将 agent-governance 与项目测试设为 Required Check
 EOF
+[[ "$merge_conflicts" -eq 0 ]] || exit 1
 exit 0

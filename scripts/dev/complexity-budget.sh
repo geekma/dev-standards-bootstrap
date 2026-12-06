@@ -39,10 +39,10 @@ _trim_int() {
   printf '%s' "$1" | tr -d '[:space:]\r'
 }
 
-gate_lines=$(_trim_int "$(cat "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-staged.sh" "$ROOT/resources/templates/lib-gate-cold.sh" | wc -l)")
+gate_lines=$(_trim_int "$(cat "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-"*.sh | wc -l)")
 ds_bytes=$(_trim_int "$(wc -c < "$ROOT/resources/DEVELOPMENT_STANDARDS.md")")
 skill_bytes=$(_trim_int "$(wc -c < "$ROOT/SKILL.md")")
-ecodes=$(_trim_int "$(grep -hoE 'GATE-E[0-9]+' "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-staged.sh" "$ROOT/resources/templates/lib-gate-cold.sh" | LC_ALL=C sort -u | wc -l)")
+ecodes=$(_trim_int "$(grep -hoE 'GATE-E[0-9]+' "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/lib-gate-"*.sh | LC_ALL=C sort -u | wc -l)")
 templates=$(_trim_int "$(find "$ROOT/resources/templates" -type f ! -name '.DS_Store' | wc -l)")
 test_lines=$(_trim_int "$(find "$ROOT/tests" -type f -name '*.sh' -exec cat {} + | wc -l)")
 
