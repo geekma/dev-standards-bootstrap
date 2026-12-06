@@ -946,7 +946,8 @@ _save_manifest_base() { # <dest_rel> <file>
   [[ "$dry_run" != true && "$manifest_mode" != true ]] || return 0
   [[ -f "$2" ]] || return 0
   local bdest="$target/.agent-state/manifest-base/$1"
-  mkdir -p "$(dirname "$bdest")" 2>/dev/null || return 0
+  local bdir="${bdest%/*}"
+  [[ -d "$bdir" ]] || mkdir -p "$bdir" 2>/dev/null || return 0
   cp "$2" "$bdest" 2>/dev/null || true
 }
 manifest_get() { awk -v k="$1" '$2==k{print $1; exit}' "$(manifest_path)" 2>/dev/null; }
@@ -2207,17 +2208,69 @@ _synthesize_governance_manifest() {
       ad_json="${ad_json}${ad_json:+,}{\"rules_dir\":\"$(_bs_json_esc "$_r_d")\",\"ext\":\"$(_bs_json_esc "$_r_e")\",\"glob_key\":\"$(_bs_json_esc "$_r_k")\"}"
     done < "$target/.agent-state/rule-slices.list"
   fi
-  local _ck _rel _sha _first=1
-  while IFS=' ' read -r _ck _rel; do
-    _rel="${_rel%$'\r'}"; [[ -n "$_ck" && -n "$_rel" ]] || continue
-    if [[ -f "$target/$_rel" ]]; then
-      _sha=$(file_sha256 "$target/$_rel")
-    else
-      _sha="missing"
+  local _ck _rel _sha
+  local _sha_cmd=""
+  if command -v sha256sum >/dev/null 2>&1; then
+    _sha_cmd="sha256sum"
+  elif command -v shasum >/dev/null 2>&1; then
+    _sha_cmd="shasum"
+  fi
+  if [[ -n "$_sha_cmd" ]]; then
+    local -a _existing=()
+    while IFS=' ' read -r _ck _rel; do
+      _rel="${_rel%$'\r'}"; [[ -n "$_ck" && -n "$_rel" ]] || continue
+      [[ -f "$target/$_rel" ]] && _existing+=("$_rel")
+    done < "$mp"
+    local _sha_tmp="${gm_out}.sha.$$"
+    : > "$_sha_tmp"
+    if [[ ${#_existing[@]} -gt 0 ]]; then
+      if [[ "$_sha_cmd" == "sha256sum" ]]; then
+        (cd "$target" && sha256sum -- "${_existing[@]}") > "$_sha_tmp" 2>/dev/null || true
+      else
+        (cd "$target" && shasum -a 256 -- "${_existing[@]}") > "$_sha_tmp" 2>/dev/null || true
+      fi
     fi
-    f_json="${f_json}$([[ $_first -eq 1 ]] && echo '' || echo ','){\"path\":\"$(_bs_json_esc "$_rel")\",\"cksum\":\"$(_bs_json_esc "$_ck")\",\"sha256\":\"$_sha\"}"
-    _first=0
-  done < "$mp"
+    f_json=$(awk -v shafile="$_sha_tmp" '
+      function jesc(s, r, i, c) {
+        r=""
+        for (i=1; i<=length(s); i++) {
+          c=substr(s,i,1)
+          if (c=="\\") r=r "\\\\"
+          else if (c=="\"") r=r "\\\""
+          else if (c=="\t" || c=="\r") r=r " "
+          else r=r c
+        }
+        return r
+      }
+      FILENAME == shafile {
+        sub(/\r$/, "")
+        h=$1; sub(/^\\/, "", h)
+        p=$0; sub(/^[^ \t]+[ \t]+\*?/, "", p)
+        if (p != "" && h != "") sha[p]=h
+        next
+      }
+      {
+        sub(/\r$/, "")
+        ck=$1; rel=$0; sub(/^[^ ]+ /, "", rel)
+        if (ck=="" || rel=="") next
+        s=(rel in sha) ? sha[rel] : "missing"
+        if (out != "") out=out ","
+        out=out "{\"path\":\"" jesc(rel) "\",\"cksum\":\"" jesc(ck) "\",\"sha256\":\"" s "\"}"
+      }
+      END { printf "%s", out }
+    ' "$_sha_tmp" "$mp")
+    rm -f "$_sha_tmp"
+  else
+    while IFS=' ' read -r _ck _rel; do
+      _rel="${_rel%$'\r'}"; [[ -n "$_ck" && -n "$_rel" ]] || continue
+      if [[ -f "$target/$_rel" ]]; then
+        _sha=$(file_sha256 "$target/$_rel")
+      else
+        _sha="missing"
+      fi
+      f_json="${f_json}${f_json:+,}{\"path\":\"$(_bs_json_esc "$_rel")\",\"cksum\":\"$(_bs_json_esc "$_ck")\",\"sha256\":\"$_sha\"}"
+    done < "$mp"
+  fi
   cat > "$gm_tmp" <<EOF
 {"schema_version":1,"skill_version":"$(_bs_json_esc "$c_ver")","profile":"$(_bs_json_esc "$eff_prof")","roots":{"docs":"$(_bs_json_esc "$DOCS_DIR")","scripts":"$(_bs_json_esc "$SCRIPTS_DIR")","tests":"$(_bs_json_esc "$TESTS_DIR")","githooks":"$(_bs_json_esc "$GITHOOKS_DIR")"},"packs":[${pk_json}],"agent_adapters":[${ad_json}],"zones":{"managed_readonly":[".dev-standards-manifest","governance.manifest.json"],"user_override":["governance.local.yml",".agent-governance.yml","$(_bs_json_esc "$DOCS_DIR")/changes/**","$(_bs_json_esc "$DOCS_DIR")/bugs/**"]},"files":[${f_json}]}
 EOF
