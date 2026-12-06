@@ -1566,7 +1566,7 @@ doctor_cmd() { # [--json] [--live [--arm|--verify]] — ITEM-47 + H-1/H-3 diagno
     fi
   done
   if [[ -f "$_cs_dir/lib-fastpath.py" ]] && command -v has_real_python3 >/dev/null 2>&1 && has_real_python3; then
-    python3 -B -c "import ast,sys;ast.parse(open(sys.argv[1],'rb').read())" "$_cs_dir/lib-fastpath.py" >/dev/null 2>&1 || { _cs_ok=0; _cs_bad="${_cs_bad:+$_cs_bad }lib-fastpath.py"; }
+    python3 -B -c "import ast,sys;ast.parse(open(sys.argv[1],'rb').read())" "$(_ag_py_path "$_cs_dir/lib-fastpath.py")" >/dev/null 2>&1 || { _cs_ok=0; _cs_bad="${_cs_bad:+$_cs_bad }lib-fastpath.py"; }
   fi
   local _ag_f="$repo_root/$scripts_dir/agent-gate"
   [[ -f "$_ag_f" ]] || _ag_f="$repo_root/resources/templates/agent-gate.sh"
@@ -2666,7 +2666,7 @@ plan_check_cmd() { # [<chg>|<file>] [--json] — P1-5 task DAG cycle, critical-p
   [[ -s "$tgt" ]] || { echo "agent-gate: plan-check target not found: $tgt" >&2; exit 2; }
   local _fp=""
   if _fp=$(_ag_fastpath_py 2>/dev/null); then
-    python3 "$_fp" plan-check "$jmode" "$tgt"; return $?
+    python3 "$_fp" plan-check "$jmode" "$(_ag_py_path "$tgt")"; return $?
   fi
   awk -F'|' -v jmode="$jmode" '
     function trim(s){ gsub(/^[[:space:]`]+|[[:space:]`]+$/,"",s); gsub(/<!--[^>]*-->/,"",s); gsub(/^[[:space:]]+|[[:space:]]+$/,"",s); return s }

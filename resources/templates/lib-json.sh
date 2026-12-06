@@ -60,13 +60,22 @@ has_real_python3() {
   return "${_AG_PY3_RC:-1}"
 }
 
+_ag_py_path() { # <path> -> mixed Windows path for native python3 under MSYS_NO_PATHCONV=1
+  local p="${1:-}"
+  if is_windows_shell && command -v cygpath >/dev/null 2>&1 && [[ -n "$p" ]]; then
+    cygpath -m "$p" 2>/dev/null || printf '%s' "$p"
+  else
+    printf '%s' "$p"
+  fi
+}
+
 _ag_fastpath_py() {
   [[ "${AGENT_GUARD_FORCE_BASH:-0}" == "1" ]] && return 1
   has_real_python3 || return 1
   local _sd="" _d
   [[ "${BASH_SOURCE[0]}" == */* ]] && _sd="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd)" || _sd="$PWD"
   for _d in "${_AG_SELF_DIR:-}" "$_sd" "${_sd}/../resources/templates" "${repo_root:-.}/${scripts_dir:-scripts}"; do
-    [[ -n "$_d" && -f "$_d/lib-fastpath.py" ]] && { printf '%s' "$_d/lib-fastpath.py"; return 0; }
+    [[ -n "$_d" && -f "$_d/lib-fastpath.py" ]] && { _ag_py_path "$_d/lib-fastpath.py"; return 0; }
   done
   return 1
 }
@@ -108,7 +117,7 @@ md_frontmatter_get() { # <file> <key> [default] -> scalar inside leading ---...-
 _rtvm_row_check_awk() { # <mode:validate|rows|stats> <file>
   local _fp=""
   if _fp=$(_ag_fastpath_py 2>/dev/null); then
-    python3 "$_fp" rtvm-check "$1" "$2"; return $?
+    python3 "$_fp" rtvm-check "$1" "$(_ag_py_path "$2")"; return $?
   fi
   awk -v mode="$1" '
     function jf(s, k,   re, m) {

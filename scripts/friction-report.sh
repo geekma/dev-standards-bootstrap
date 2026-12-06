@@ -37,7 +37,17 @@ fi
 if [[ "${AGENT_GUARD_FORCE_BASH:-0}" != "1" ]] && command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
   _FR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   for _fr_fp in "$_FR_DIR/lib-fastpath.py" "$_FR_DIR/../resources/templates/lib-fastpath.py"; do
-    [[ -f "$_fr_fp" ]] && exec python3 "$_fr_fp" friction "$TOP" "$JSON" "$FILE"
+    if [[ -f "$_fr_fp" ]]; then
+      _fr_py_fp="$_fr_fp"; _fr_py_file="$FILE"
+      case "${AGENT_GUARD_FORCE_OS:-$(uname -s 2>/dev/null || echo unknown)}" in
+        MINGW*|MSYS*|CYGWIN*)
+          if command -v cygpath >/dev/null 2>&1; then
+            _fr_py_fp=$(cygpath -m "$_fr_fp" 2>/dev/null || printf '%s' "$_fr_fp")
+            _fr_py_file=$(cygpath -m "$FILE" 2>/dev/null || printf '%s' "$FILE")
+          fi ;;
+      esac
+      exec python3 "$_fr_py_fp" friction "$TOP" "$JSON" "$_fr_py_file"
+    fi
   done
 fi
 

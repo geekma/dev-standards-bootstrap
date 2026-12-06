@@ -62,7 +62,11 @@ for req_s in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/
   chk "$req_s present and parses" "$([[ -f "$req_s" ]] && /bin/bash -n "$req_s" 2>/dev/null && echo 0 || echo 1)"
 done
 if [[ -f "$SCRIPTS_DIR/lib-fastpath.py" ]] && command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
-  chk "$SCRIPTS_DIR/lib-fastpath.py parses" "$(python3 -B -c "import ast,sys;ast.parse(open(sys.argv[1],'rb').read())" "$SCRIPTS_DIR/lib-fastpath.py" >/dev/null 2>&1 && echo 0 || echo 1)"
+  _gs_fp="$SCRIPTS_DIR/lib-fastpath.py"
+  case "${AGENT_GUARD_FORCE_OS:-$(uname -s 2>/dev/null || echo unknown)}" in
+    MINGW*|MSYS*|CYGWIN*) command -v cygpath >/dev/null 2>&1 && _gs_fp=$(cygpath -m "$_gs_fp" 2>/dev/null || printf '%s' "$_gs_fp") ;;
+  esac
+  chk "$SCRIPTS_DIR/lib-fastpath.py parses" "$(python3 -B -c "import ast,sys;ast.parse(open(sys.argv[1],'rb').read())" "$_gs_fp" >/dev/null 2>&1 && echo 0 || echo 1)"
 fi
 for opt_s in "$SCRIPTS_DIR/session-gate.sh" "$TESTS_DIR/audit-docs-consistency.sh"; do
   [[ -f "$opt_s" ]] && chk "$opt_s parses" "$(/bin/bash -n "$opt_s" 2>/dev/null && echo 0 || echo 1)"
