@@ -1031,13 +1031,7 @@ section_T87() {
   report "T87 auto-resolve for shard-sum.sh exits 0" 0 "$_t87_amrc"
   grep -Fq 'auto-resolve-only: T50 T87' <<< "$_t87_am"
   report "T87 auto-resolve maps shard-sum.sh to T87 (tail pin keeps T50)" 0 "$?"
-  # REQ-1331 (CHG-133): no `printf ... | grep -q` predicate may survive. Under
-  # pipefail the early-exiting grep can hand printf a SIGPIPE and turn a HIT into
-  # a failure (3 of the 6-way round's reds had this shape). The pattern is built
-  # from pieces so the pin cannot match itself.
-  # Multi-stage pipelines count too: any `printf … | … | grep -q` has the same
-  # early-exit SIGPIPE exposure at the final stage (CHG-133 复核轮发现 A56 一处
-  # 三段落管道躲过了单段钉).
+  # REQ-1331 (CHG-133): forbid piped `printf ... | grep -q` (SIGPIPE risk under pipefail)
   _t87_pat='printf[^|]*(\|[^|]*)*\|[[:space:]]*grep[[:space:]]+-[A-Za-z]*q'
   _t87_pipe=$(
     { grep -nE "$_t87_pat" "$ROOT/resources/templates/"*.sh "$ROOT/scripts/agent-gate" \
@@ -1046,8 +1040,7 @@ section_T87() {
       | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -c . || true
   )
   report "T87 no piped printf/grep -q predicate remains in the governance face" 0 "$_t87_pipe"
-  # REQ-1332 (CHG-133): the N=6 plan is a partition, keeps the chain groups
-  # whole, and N!=6 still falls back to the contiguous split.
+  # REQ-1332 (CHG-133): N=6 cost partition vs N!=6 contiguous fallback
   _t87_plan=$(for _i in 1 2 3 4 5 6; do
       AGENT_GUARD_SUITE_SHARD_RESOLVE_ONLY=1 bash tests/run-tests.sh --shard "$_i/6" 2>/dev/null \
         | sed -n 's/^shard-resolve-only: //p'
@@ -1060,16 +1053,12 @@ section_T87() {
   report "T87 cost plan keeps T50/T51 in one shard" 1 \
     "$(printf '%s\n' "$_t87_plan" | grep -cE '(^| )T50 T51( |$)')"
   # CHG-159 REQ-1470: pinned literal, not ${#SECTIONS[@]} — an expected value derived
-  # from the thing under test can never go red. Adding/removing a section means
-  # updating this number on purpose.
   report "T87 N!=6 keeps the contiguous fallback (5 shards cover all sections)" 103 \
     "$(for _i in 1 2 3 4 5; do
         AGENT_GUARD_SUITE_SHARD_RESOLVE_ONLY=1 bash tests/run-tests.sh --shard "$_i/5" 2>/dev/null \
           | sed -n 's/^shard-resolve-only: //p'
       done | tr ' ' '\n' | grep -c .)"
-  # An empty plan group must be a named refusal, not an unbound-variable crash
-  # under `set -u` (recheck round: ${WANTED[0]} died rc1 with no message, so a
-  # typo'd plan looked like an unrelated suite failure).
+  # Empty plan group must produce named rc=2 refusal under set -u
   _t87_dp=$(mktemp -d "$ROOT/.agent-state/t87-drift.XXXXXX")
   awk '{ if (!done && $0=="SHARD_PLAN_6=(") { print "SHARD_PLAN_6=( \"\""; done=1 } else print }' \
     "$ROOT/tests/run-tests.sh" > "$_t87_dp/run-tests.sh"
@@ -1078,7 +1067,7 @@ section_T87() {
   report "T87 the empty-group refusal names the shard" 1 \
     "$(printf '%s\n' "$_t87_dout" | grep -c 'shard 1/6 is empty in SHARD_PLAN_6')"
   rm -rf "$_t87_dp"
-  # REQ-1332: an all-snapshot round is not the full-suite truth (1658 vs 1694).
+  # REQ-1332: all-snapshot logs & --write refusal
   _t87_sd=$(mktemp -d "${TMPDIR:-/tmp}/t87-sum.XXXXXX")
   printf 'worktree: snapshot abc at /tmp/x\n3 passed, 0 failed\n' > "$_t87_sd/1.log"
   printf 'worktree: snapshot abc at /tmp/y\n2 passed, 0 failed\n' > "$_t87_sd/2.log"
@@ -1086,14 +1075,9 @@ section_T87() {
   report "T87 shard-sum sums snapshot logs" 0 "$_t87_swrc"
   report "T87 shard-sum warns when every log is a snapshot" 1 \
     "$(printf '%s\n' "$_t87_sw" | grep -c 'T87 early-exits inside a snapshot')"
-  # --write is the authoritative face: a short all-snapshot total must never land
-  # in .suite-baseline. rc alone is not enough (a missing generator also exits 2),
-  # so the refusal is identified by its own sentence.
   _t87_ww=$(bash "$ROOT/scripts/shard-sum.sh" --logs "$_t87_sd" --write --root "$_t87_sd" 2>&1)
   report "T87 shard-sum refuses --write on an all-snapshot round" 1 \
     "$(printf '%s\n' "$_t87_ww" | grep -c 'refusing --write on an all-snapshot round')"
-  # --write is the authoritative face: a short all-snapshot total must never land
-  # in .suite-baseline, so the warning escalates to a refusal when writing.
   printf 'shard 2/2: 1 sections (T2 .. T2)\n2 passed, 0 failed\n' > "$_t87_sd/2.log"
   _t87_sw=$(bash "$ROOT/scripts/shard-sum.sh" --logs "$_t87_sd" 2>&1)
   report "T87 shard-sum stays quiet with one live shard" 0 \
@@ -2149,6 +2133,21 @@ section_T88() {
   bash "$_t88_src/scripts/bootstrap.sh" --guard "$_t88_m" >/dev/null 2>&1; ( cd "$_t88_m" && bash scripts/uninstall-standards >/dev/null 2>&1 )
   report "T88 P3-2 uninstall removes governance.manifest.json" 0 "$([[ -e "$_t88_m/governance.manifest.json" ]] && echo 1 || echo 0)"
   rm -rf "$_t88_src" "$_t88_m"
+  new_repo; seed_begin CHG-8802 L1 claude/s-88; mkdir -p .agent-state .stubbin
+  printf 'GATE-E1\t2026-01-01\tCHG-8802\tDIE\tr1\nGATE-E2\t2026-01-01\tCHG-8802\tBYPASS\tr2\n' > .agent-state/gate-friction.tsv
+  printf '%s\n' '| 任务 | 依赖 | 状态 | 预估h | 实耗h |' '|---|---|---|---|---|' '| T1 | 无 | 完成 | 2 | 2 |' '| T2 | T1 | 待办 | 3 | |' > docs/changes/CHG-8802/03.5-tasks.md
+  bash "$ROOT/resources/templates/agent-gate.sh" rtvm import docs/changes/CHG-8802/01.5-rtvm-matrix.md >/dev/null 2>&1 || true
+  printf '{"schema_version":1,"change_id":"CHG-8802","rows":[{"req":"REQ-1","des":"DES-1","task":"T1","tc":"TC-1","status":"verified"}]}\n' > docs/changes/CHG-8802/rtvm.json
+  printf '#!/bin/sh\nexit 127\n' > .stubbin/python3 && chmod +x .stubbin/python3
+  _t88_fb="AGENT_GUARD_""FORCE_BASH"
+  _t88_fp() {
+    diff -u <(eval "$1") <(export "${_t88_fb}=1"; eval "$1") && echo 0 || echo 1
+  }
+  report "T88 P3-3a plan-check fastpath == bash" 0 "$(_t88_fp 'scripts/agent-gate plan-check CHG-8802 --json')"
+  report "T88 P3-3a friction-report fastpath == bash" 0 "$(_t88_fp "bash \"$ROOT/scripts/friction-report.sh\" --file .agent-state/gate-friction.tsv --json")"
+  report "T88 P3-3a metrics fastpath == bash" 0 "$(_t88_fp 'scripts/agent-gate metrics --summary --json')"
+  report "T88 P3-3a lib-json rtvm+extract fastpath == bash" 0 "$(_t88_fp "bash -c '. \"$ROOT/resources/templates/lib-json.sh\"; rtvm_stats_json docs/changes/CHG-8802/rtvm.json CHG-8802; json_extract_fields \"{\\\"k1\\\":\\\"v1\\\",\\\"k2\\\":\\\"v2\\\"}\" k1 k2'")"
+  report "T88 P3-3a missing/stub python3 degrades to bash (rc0 & exact output)" 0 "$(PATH="$PWD/.stubbin:$PATH" diff -u <(scripts/agent-gate plan-check CHG-8802 --json) <(env "${_t88_fb}=1" scripts/agent-gate plan-check CHG-8802 --json) && echo 0 || echo 1)"
   cd "$ROOT"
 }
 

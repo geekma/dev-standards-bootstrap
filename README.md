@@ -291,6 +291,7 @@ dev-standards-bootstrap/
         ├── check-standards-compliance.sh   # CI compliance check script
         ├── agent-gate.sh                   # Shared pre-write / commit-msg / Git / CI validator (+ metrics, + plan-check, + change-batch resolution)
         ├── lib-json.sh                     # Shared zero-dependency JSON and scalar YAML helper library (ITEM-44, sourced by gate/bootstrap/ci-adapter)
+        ├── lib-fastpath.py                 # Optional stdlib-only Python3 fastpath for metrics/friction/plan-check/json with byte-exact Bash fallback (P3-3a)
         ├── lib-gov-paths.sh                # Shared single-source .agent-governance.yml paths.* resolver (P1-1, sourced by gate/bootstrap/adapters/audits)
         ├── lib-gate-staged.sh              # Lazy-loaded warm staged/stop/begin/preflight tier for agent-gate (CHG-158)
         ├── lib-gate-cold.sh                # Lazy-loaded cold subcommand handlers for agent-gate (ITEM-45)

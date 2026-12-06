@@ -51,7 +51,37 @@ if is_windows_shell; then
 fi
 
 has_real_python3() {
-  command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1
+  local _py3
+  _py3=$(command -v python3 2>/dev/null) || return 1
+  if [[ "$_py3" != "${_AG_PY3_BIN:-}" ]]; then
+    _AG_PY3_BIN="$_py3"
+    "$_py3" -c 'import sys' >/dev/null 2>&1 && _AG_PY3_RC=0 || _AG_PY3_RC=1
+  fi
+  return "${_AG_PY3_RC:-1}"
+}
+
+_ag_fastpath_py() {
+  [[ "${AGENT_GUARD_FORCE_BASH:-0}" == "1" ]] && return 1
+  has_real_python3 || return 1
+  local _sd="" _d
+  [[ "${BASH_SOURCE[0]}" == */* ]] && _sd="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd)" || _sd="$PWD"
+  for _d in "${_AG_SELF_DIR:-}" "$_sd" "${_sd}/../resources/templates" "${repo_root:-.}/${scripts_dir:-scripts}"; do
+    [[ -n "$_d" && -f "$_d/lib-fastpath.py" ]] && { printf '%s' "$_d/lib-fastpath.py"; return 0; }
+  done
+  return 1
+}
+
+json_extract_fields() { # <json-line> <key1> [key2 ...] -> tab-separated values
+  local _fp="" _rec="${1:-}" _k _out="" _first=1
+  if _fp=$(_ag_fastpath_py 2>/dev/null); then
+    python3 "$_fp" json-extract "$@" && return 0
+  fi
+  shift || true
+  for _k in "$@"; do
+    [[ "$_first" -eq 1 ]] && _first=0 || _out="${_out}"$'\t'
+    _out="${_out}$(json_str "$_rec" "$_k")"
+  done
+  printf '%s\n' "$_out"
 }
 
 md_frontmatter_get() { # <file> <key> [default] -> scalar inside leading ---...--- block
@@ -75,6 +105,10 @@ md_frontmatter_get() { # <file> <key> [default] -> scalar inside leading ---...-
 }
 
 _rtvm_row_check_awk() { # <mode:validate|rows|stats> <file>
+  local _fp=""
+  if _fp=$(_ag_fastpath_py 2>/dev/null); then
+    python3 "$_fp" rtvm-check "$1" "$2"; return $?
+  fi
   awk -v mode="$1" '
     function jf(s, k,   re, m) {
       re = "\"" k "\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""

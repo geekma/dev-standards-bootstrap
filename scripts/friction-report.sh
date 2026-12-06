@@ -34,6 +34,13 @@ if [[ ! -s "$FILE" ]]; then
   exit 0
 fi
 
+if [[ "${AGENT_GUARD_FORCE_BASH:-0}" != "1" ]] && command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
+  _FR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  for _fr_fp in "$_FR_DIR/lib-fastpath.py" "$_FR_DIR/../resources/templates/lib-fastpath.py"; do
+    [[ -f "$_fr_fp" ]] && exec python3 "$_fr_fp" friction "$TOP" "$JSON" "$FILE"
+  done
+fi
+
 awk -F'\t' -v top="$TOP" -v jmode="$JSON" '
   function jesc(s) {
     gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\r/, "", s); gsub(/\t/, " ", s)
@@ -60,16 +67,18 @@ awk -F'\t' -v top="$TOP" -v jmode="$JSON" '
         t = gv[i]; gv[i] = gv[j]; gv[j] = t; t = gk[i]; gk[i] = gk[j]; gk[j] = t
       }
     }
+    nk = 0; for (k in bk) { kk[++nk] = k }
+    for (i = 1; i <= nk; i++) for (j = i + 1; j <= nk; j++) {
+      if (kk[j] < kk[i]) { t = kk[i]; kk[i] = kk[j]; kk[j] = t }
+    }
     top3_n = 0
     for (i = 1; i <= nc && i <= 3; i++) top3_n += cv[i]
     top3_pct = (tot > 0 ? (top3_n * 100.0) / tot : 0.0)
     if (jmode == 1) {
       printf "{\"total\":%d,\"top3_share_pct\":%.1f,\"by_kind\":{", tot+0, top3_pct
-      kf = 1
-      for (k in bk) {
-        if (!kf) printf ","
-        printf "\"%s\":%d", jesc(k), bk[k]+0
-        kf = 0
+      for (i = 1; i <= nk; i++) {
+        if (i > 1) printf ","
+        printf "\"%s\":%d", jesc(kk[i]), bk[kk[i]]+0
       }
       printf "},\"by_code\":["
       lim = (nc < top ? nc : top)
@@ -88,7 +97,7 @@ awk -F'\t' -v top="$TOP" -v jmode="$JSON" '
       printf "friction-report: total=%d\n", tot+0
       printf "  Top-3 blocker share: %.1f%%\n", top3_pct
       printf "  by_kind:"
-      for (k in bk) printf " %s=%d", k, bk[k]+0
+      for (i = 1; i <= nk; i++) printf " %s=%d", kk[i], bk[kk[i]]+0
       printf "\n  top_codes:\n"
       lim = (nc < top ? nc : top)
       for (i = 1; i <= lim; i++) printf "    %-14s %d\n", ck[i], cv[i]+0
