@@ -6,25 +6,21 @@ section_T79() {
 if [[ ! -f "$AUDIT_SRC" ]]; then echo "SKIP T79: audit-docs-consistency absent"; return 0; fi
 # CHG-160 FU-1606 (TC-1471a): this section never calls new_repo, so no escape hatch may leak in from another section
 report "T79 TC-1471a no AGENT_GUARD_ALLOW_INDEPENDENT leaked into a section that never calls new_repo" "unset" "${AGENT_GUARD_ALLOW_INDEPENDENT-unset}"
-# clean + non-git: explicit VACUOUS SKIP line (G9 anti-false-green family)
 t79_fx=$(mktemp -d); audit_fixture "$t79_fx"
 t79_out=$(bash "$AUDIT_SRC" "$t79_fx" 2>&1); t79_rc=$?
 report "T79 TC-1490a non-git fixture passes with G16 VACUOUS SKIP declared" 0 "$t79_rc"
 check_output "T79 TC-1490a the skip is explicit, not silent" "G16 VACUOUS SKIP" "$t79_out"
-# dirty unaccounted: FAIL names the offending files
 t79_fx2=$(mktemp -d); audit_fixture "$t79_fx2"
 (cd "$t79_fx2" && git init -q && git config user.email t@e.invalid && git config user.name t \
   && git add -A && git commit -qm init && mkdir -p src && printf 'x\n' > src/leak.py)
 t79_out=$(bash "$AUDIT_SRC" "$t79_fx2" 2>&1); t79_rc=$?
 report "T79 TC-1489 dirty unaccounted worktree fails G16" 1 "$t79_rc"
 check_output "T79 TC-1489 the FAIL names the offending file" "leak\.py" "$t79_out"
-# accounted: same dirty tree + active-change pointer
 t79_af=$(git -C "$t79_fx2" rev-parse --git-path agent-governance/active-change)
 mkdir -p "$t79_fx2/$(dirname "$t79_af")" && printf 'CHG-1173\n' > "$t79_fx2/$t79_af"
 t79_out=$(bash "$AUDIT_SRC" "$t79_fx2" 2>&1); t79_rc=$?
 report "T79 TC-1490b same dirty tree with an active change passes" 0 "$t79_rc"
 check_output "T79 TC-1490b the pass states the account anchor" "G16 local source changes are accounted" "$t79_out"
-# --only-fail on a clean git tree: rc 0 and the skip face is suppressed (DES-1959)
 t79_fx3=$(mktemp -d); audit_fixture "$t79_fx3"
 (cd "$t79_fx3" && git init -q && git config user.email t@e.invalid && git config user.name t \
   && git add -A && git commit -qm init)
@@ -39,7 +35,6 @@ section_T80() {
 if [[ ! -f "$GATE_SRC" ]]; then echo "SKIP T80: agent-gate absent"; return 0; fi
 new_repo
 seed_begin CHG-1174 L1 claude/s-1
-# G-规格门: missing file / numbering gap / idempotent re-entry
 rm docs/changes/CHG-1174/01-spec.md
 t80_rc=0; scripts/agent-gate --stage spec >/dev/null 2>&1 || t80_rc=$?
 report "T80 TC-1491a spec gate dies when 01-spec is missing" 2 "$t80_rc"
@@ -52,7 +47,6 @@ t80_bad=0; scripts/agent-gate --stage spec >/dev/null 2>&1 || t80_bad=$?
 printf '# spec\n> 交付触发点：spec 阶段交付；下游输入：02/03 与 04\n> 背景输入：P01 需求册 + 业务背景\n- REQ-001: a\n- REQ-002: b\n' > docs/changes/CHG-1174/01-spec.md
 t80_rc=0; scripts/agent-gate --stage spec >/dev/null 2>&1 || t80_rc=$?
 report "T80 TC-1491c spec gate red without business background, green after backfill" 0 "$([[ $t80_bad -eq 2 && $t80_rc -eq 0 ]] && echo 0 || echo 1)"
-# G-设计门: 02 rollback face / 03 selection+paradigm faces
 sed -i '' '/回滚策略/d' docs/changes/CHG-1174/02-code-impact-analysis.md 2>/dev/null \
   || sed -i '/回滚策略/d' docs/changes/CHG-1174/02-code-impact-analysis.md
 t80_rc=0; scripts/agent-gate --stage design >/dev/null 2>&1 || t80_rc=$?
@@ -65,7 +59,6 @@ t80_bad=0; scripts/agent-gate --stage design >/dev/null 2>&1 || t80_bad=$?
 cp /tmp/t80-02.bak docs/changes/CHG-1174/02-code-impact-analysis.md
 t80_rc=0; scripts/agent-gate --stage design >/dev/null 2>&1 || t80_rc=$?
 report "T80 TC-1492b design gate red without 交付触发点, green after restore" 0 "$([[ $t80_bad -eq 2 && $t80_rc -eq 0 ]] && echo 0 || echo 1)"
-# G-测试门: 04 用例矩阵 + TC 落点清单
 t80_rc=0; scripts/agent-gate --stage testplan >/dev/null 2>&1 || t80_rc=$?
 report "T80 TC-1493a testplan gate dies without the TC 落点清单 section" 2 "$t80_rc"
 mkdir -p tests && printf 'assert "t80"\n' > tests/test_a.py
@@ -77,14 +70,12 @@ t80_bad=0; scripts/agent-gate --stage testplan >/dev/null 2>&1 || t80_bad=$?
 cp /tmp/t80-04.bak docs/changes/CHG-1174/04-test-scripts.md
 t80_rc=0; scripts/agent-gate --stage testplan >/dev/null 2>&1 || t80_rc=$?
 report "T80 TC-1493b testplan gate red without upstream background, green after restore" 0 "$([[ $t80_bad -eq 2 && $t80_rc -eq 0 ]] && echo 0 || echo 1)"
-# 八件齐的存量习惯: every stage gate idempotent-green
 t80_all=0
 for t80_g in spec design testplan; do
   scripts/agent-gate --stage "$t80_g" >/dev/null 2>&1 || t80_all=1
   scripts/agent-gate --stage "$t80_g" >/dev/null 2>&1 || t80_all=1   # second pass = idempotence
 done
 report "T80 TC-1493c all-artifacts habit passes every stage gate twice (idempotent)" 0 "$t80_all"
-# narrowed begin takes the entry three alone; STAGE_GATES=0 restores the legacy full check
 mkdir -p docs/changes/CHG-1175
 printf '# i\n## 问题\np\n## 预期结果\ne\n## 目录落位\n- **目录落位**：独立目录（t80 fixture）\n## 开放问题\no\n' > docs/changes/CHG-1175/00-intent.md
 printf '{"change_id":"CHG-1175","risk_level":"L1","spec_author":"author/a-1","implementation_owner":"claude/s-9","test_owner":"claude/s-t","review_owner":"claude/s-r"}\n' > docs/changes/CHG-1175/00-governance.json
@@ -93,10 +84,8 @@ t80_rc=0; scripts/agent-gate begin CHG-1175 >/dev/null 2>&1 || t80_rc=$?
 report "T80 TC-1493d narrowed begin passes on the entry three alone" 0 "$t80_rc"
 t80_rc=0; AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1175 >/dev/null 2>&1 || t80_rc=$?
 report "T80 TC-1493e STAGE_GATES=0 restores the legacy full begin check (missing 01 dies)" 2 "$t80_rc"
-# TC-1493f (独立评审 F3): preflight shares narrowed begin scope
 t80_out=$(scripts/agent-gate preflight CHG-1175 2>&1); t80_rc=$?
 report "T80 TC-1493f preflight agrees with narrowed begin on an entry-only change" 0 "$t80_rc"
-# TC-1493g (独立评审 F1): BATCH member resolves batch_dir
 new_repo
 seed_batch_artifacts BATCH-20260101 CHG-1177:L1
 mkdir -p tests && printf 'assert "batch"\n' > tests/test_a.py
@@ -113,24 +102,20 @@ if [[ ! -f "$SESSION_GATE_SRC" ]]; then echo "SKIP T81: session-gate absent"; re
 new_repo
 t_install_session_gate
 seed_begin CHG-1176 L1 claude/s-1
-# TC-1494a: source edit without the G-测试门 face → exit 2 naming the gate
 rm docs/changes/CHG-1176/04-test-scripts.md
 t81_out=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"src/a.go"}}' | bash scripts/session-gate.sh check 2>&1); t81_rc=$?
 report "T81 TC-1494a source edit without G-测试门 dies" 2 "$t81_rc"
 check_output "T81 TC-1494a message names the missing gate and the backfill face" "G-测试门" "$t81_out"
-# TC-1494b: 04 with the TC-landing face present → release
 mkdir -p tests && printf 'assert "t81"\n' > tests/test_a.py
 printf '# tests\n- TC-001: sample case\n覆盖维度: 正常流\n' > docs/changes/CHG-1176/04-test-scripts.md
 t_tc_landing docs/changes/CHG-1176/04-test-scripts.md tests/test_a.py
 t81_rc=0
 printf '{"tool_name":"Edit","tool_input":{"file_path":"src/a.go"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1 || t81_rc=$?
 report "T81 TC-1494b source edit passes once the testplan face is in place" 0 "$t81_rc"
-# TC-1495a/b: 02 edit needs G-规格门 (01 REQ face in place)
 mv docs/changes/CHG-1176/01-spec.md docs/changes/CHG-1176/01-held.md
 t81_out=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"docs/changes/CHG-1176/02-code-impact-analysis.md"}}' | bash scripts/session-gate.sh check 2>&1); t81_rc=$?
 report "T81 TC-1495a editing 02 without 01 dies at G-规格门" 2 "$t81_rc"
 check_output "T81 TC-1495a message says which gate and what to backfill" "G-规格门" "$t81_out"
-# TC-1495a2: the same red under Claude's ABSOLUTE file_path contract (normalization)
 t81_out=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/docs/changes/CHG-1176/02-code-impact-analysis.md"}}' "$PWD" | bash scripts/session-gate.sh check 2>&1); t81_rc=$?
 report "T81 TC-1495a2 absolute hook path still dies at G-规格门 (normalized)" 2 "$t81_rc"
 check_output "T81 TC-1495a2 absolute-path message names the spec gate" "G-规格门" "$t81_out"
@@ -138,7 +123,6 @@ mv docs/changes/CHG-1176/01-held.md docs/changes/CHG-1176/01-spec.md
 t81_rc=0
 printf '{"tool_name":"Edit","tool_input":{"file_path":"docs/changes/CHG-1176/02-code-impact-analysis.md"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1 || t81_rc=$?
 report "T81 TC-1495b 02 edit passes with 01 back in place" 0 "$t81_rc"
-# TC-1495b2: editing 04 needs the whole G-设计门 face — 03.5 included
 mv docs/changes/CHG-1176/03.5-tasks.md docs/changes/CHG-1176/03.5-held.md
 t81_rc=0
 printf '{"tool_name":"Edit","tool_input":{"file_path":"docs/changes/CHG-1176/04-test-scripts.md"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1 || t81_rc=$?
@@ -147,11 +131,9 @@ mv docs/changes/CHG-1176/03.5-held.md docs/changes/CHG-1176/03.5-tasks.md
 t81_rc=0
 printf '{"tool_name":"Edit","tool_input":{"file_path":"docs/changes/CHG-1176/04-test-scripts.md"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1 || t81_rc=$?
 report "T81 TC-1495b2b 04 edit passes with 02+03+03.5 in place" 0 "$t81_rc"
-# TC-1495c: process-action faces are never blocked
 t81_rc=0
 printf '{"tool_name":"Edit","tool_input":{"file_path":"docs/changes/CHG-1176/00.5-communication.md"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1 || t81_rc=$?
 report "T81 TC-1495c 00.5 edits are process actions (never blocked)" 0 "$t81_rc"
-# TC-1495d/e: bug credential channel — skeleton alone is NOT enough; the log row completes it
 git rev-parse --git-path agent-governance/active-change | xargs rm -f
 mkdir -p "docs/bugs/BATCH-$(date -u +%Y%m%d)"
 # 独立评审 F2: the bare directory is not a defect batch (identity piece required)
@@ -168,13 +150,11 @@ report "T81 TC-1495e bug credential (skeleton + log row) releases the fix edit" 
 t81_rc=0
 printf '{"tool_name":"Edit","tool_input":{"file_path":"docs/bugs/BATCH-99990101/01-diagnosis.md"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1 || t81_rc=$?
 report "T81 TC-1495f defect-batch-dir edits are process actions (never blocked)" 0 "$t81_rc"
-# STAGE_GATES=0 turns the stage predicate layer off (unaccounted layer stays on)
 mv docs/changes/CHG-1176/01-spec.md docs/changes/CHG-1176/01-held.md
 t81_rc=0
 printf '{"tool_name":"Edit","tool_input":{"file_path":"docs/changes/CHG-1176/02-code-impact-analysis.md"}}' | AGENT_GUARD_STAGE_GATES=0 bash scripts/session-gate.sh check >/dev/null 2>&1 || t81_rc=$?
 report "T81 TC-1495g STAGE_GATES=0 skips the stage predicate layer" 0 "$t81_rc"
 mv docs/changes/CHG-1176/01-held.md docs/changes/CHG-1176/01-spec.md
-# TC-1494c (独立评审 F1): BATCH member 04 resolution
 new_repo
 t_install_session_gate
 seed_batch_artifacts BATCH-20260101 CHG-1177:L1
@@ -243,12 +223,10 @@ if [[ -s "$GT82" ]]; then
   check_output "T82 ADAPT=0 disables plan" 'plan disabled' "$out"
   out=$(scripts/agent-gate plan CHG-999 2>&1 || true)
   check_output "T82 bad change id dies E136" 'GATE-E136' "$out"
-  # E131 pins: warn-only wording + both markers
   report "T82 E131 is a hard die (R3)" 0 "$(( $(grep -c 'GATE-E131:' "$GST82" || true) >= 1 ? 0 : 1 ))"
   check_output "T82 E131 checks dogfood-next" 'dogfood-next' "$(sed -n '/^e131_dogfood_check()/,/^}/p' "$GST82")"
   check_output "T82 suite mode writes to 05" 'suite_mode=' "$(sed -n '/^record_suite_suggestion()/,/^}/p' "$GST82")"
   check_output "T82 down without reason falls back" 'falling back to adopt' "$(sed -n '/^record_suite_suggestion()/,/^}/p' "$GST82")"
-  # v3.90.5 (CHG-126): P0-0 baseline + P1-2 tc-index + P2-1 four judges
   printf '# 09\n' > docs/changes/CHG-960/09-changelog.md
   out=$(scripts/agent-gate baseline CHG-960 --write 2>&1); report "T82 baseline --write exits 0" 0 "$?"
   report "T82 baseline writes five numbers" 5 "$(grep -oE '"(stop_p50_s|full_runs|audit_p50_s|full_assertions|full_wall_s)"' docs/changes/CHG-960/baseline.json | wc -l | tr -d ' ')"
@@ -2154,6 +2132,26 @@ section_T88() {
   printf 'overrides:\n  stage_gates: 0\n' > .agent-governance.yml
   printf '{"tool_name":"Edit","file_path":"src/t88_sg.py"}\n' | env -u AGENT_GUARD_STAGE_GATES bash scripts/session-gate.sh check >/dev/null 2>&1; report "T88 FU-1723 L1 overrides.stage_gates: 0 skips stage gate" 0 $?
   check_output "T88 FU-1723 L5 policy --json outputs valid fields" '"families":12,"total_codes":162' "$(scripts/agent-gate policy --json 2>&1)"
+  report "T88 P3-1 microkernel DS <= 15360B" 1 "$([[ $(wc -c < "$ROOT/resources/DEVELOPMENT_STANDARDS.md" | tr -d ' ') -le 15360 ]] && echo 1 || echo 0)"
+  _t88_p3=$(mktemp -d); git -C "$_t88_p3" init -q
+  bash "$ROOT/scripts/bootstrap.sh" --core "$_t88_p3" >/dev/null 2>&1
+  report "T88 P3-1 default core zero-installs standards-modules" 0 "$([[ -e "$_t88_p3/docs/standards-modules" ]] && echo 1 || echo 0)"
+  bash "$ROOT/scripts/bootstrap.sh" --core --pack nonexistent "$_t88_p3" >/dev/null 2>&1; report "T88 P3-1 invalid --pack exits 2" 2 $?
+  bash "$ROOT/scripts/bootstrap.sh" --core --pack standards-modules --rules-dir .custom-agent/rules --rules-ext .rule --rules-glob-key applyTo "$_t88_p3" >/dev/null 2>&1
+  report "T88 P3-1 dynamic pack standards-modules installs 4 files" 4 "$(ls -1 "$_t88_p3/docs/standards-modules"/*.md 2>/dev/null | wc -l | tr -d ' ')"
+  report "T88 P3-1 custom agent dynamic rule slices created with custom glob key" 3 "$(grep -l 'applyTo:' "$_t88_p3/.custom-agent/rules/dev-standards-"*.rule 2>/dev/null | wc -l | tr -d ' ')"
+  bash "$ROOT/scripts/bootstrap.sh" --core --rules-dir ../escape "$_t88_p3" >/dev/null 2>&1; report "T88 P3-1 unsafe --rules-dir exits 2" 2 $?
+  printf 'user custom rule\n' > "$_t88_p3/.custom-agent/rules/user-keep.rule"
+  bash "$ROOT/scripts/bootstrap.sh" --guard "$_t88_p3" >/dev/null 2>&1
+  ( cd "$_t88_p3" && bash scripts/uninstall-standards >/dev/null 2>&1 )
+  report "T88 P3-1 uninstall removes managed slices & modules, keeps user rule" "0:0:1" "$([[ -e "$_t88_p3/.custom-agent/rules/dev-standards-core.rule" ]] && echo 1 || echo 0):$([[ -e "$_t88_p3/docs/standards-modules" ]] && echo 1 || echo 0):$([[ -f "$_t88_p3/.custom-agent/rules/user-keep.rule" ]] && echo 1 || echo 0)"
+  _t88_cur=$(mktemp -d); git -C "$_t88_cur" init -q; mkdir -p "$_t88_cur/.cursor"
+  env -u CURSOR_TRACE_ID -u CURSOR_SESSION_ID -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u AGENT_RUNTIME bash "$ROOT/scripts/bootstrap.sh" --core --adapt-agent "$_t88_cur" >/dev/null 2>&1
+  report "T88 P3-1 --adapt-agent probes .cursor -> .mdc + globs:" 3 "$(grep -l 'globs:' "$_t88_cur/.cursor/rules/dev-standards-"*.mdc 2>/dev/null | wc -l | tr -d ' ')"
+  _t88_emp=$(mktemp -d); git -C "$_t88_emp" init -q
+  env -u CURSOR_TRACE_ID -u CURSOR_SESSION_ID -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u AGENT_RUNTIME bash "$ROOT/scripts/bootstrap.sh" --core --adapt-agent "$_t88_emp" >/dev/null 2>&1
+  report "T88 P3-1 --adapt-agent empty repo falls back to .agents/rules + paths:" 3 "$(grep -l 'paths:' "$_t88_emp/.agents/rules/dev-standards-"*.md 2>/dev/null | wc -l | tr -d ' ')"
+  rm -rf "$_t88_p3" "$_t88_cur" "$_t88_emp"
   cd "$ROOT"
 }
 

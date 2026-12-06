@@ -88,7 +88,7 @@ for f in "$TESTS_DIR/lib/test-harness.sh" \
          "$TESTS_DIR/suites/suite-07-adapt.sh" "$TESTS_DIR/suites/suite-08-infra.sh"; do
   act_rm "$f"
 done
-# Remove managed dynamic client entry bridges BEFORE deleting .agent-state (Tier2 marker-verified)
+# Remove managed dynamic client entry bridges & rule slices BEFORE deleting .agent-state (Tier2 marker-verified)
 if [[ -f ".agent-state/entry-bridges.list" ]]; then
   while IFS= read -r _eb; do
     _eb="${_eb%$'\r'}"
@@ -101,6 +101,37 @@ if [[ -f ".agent-state/entry-bridges.list" ]]; then
       KEPT=$((KEPT+1))
     fi
   done < ".agent-state/entry-bridges.list"
+fi
+if [[ -f ".agent-state/rule-slices.list" ]]; then
+  while IFS=$'\t' read -r _rs _rs_rest; do
+    _rs="${_rs%$'\r'}"
+    [[ -z "$_rs" || "$_rs" == /* || "$_rs" == *".."* ]] && continue
+    [[ -e "$_rs" ]] || continue
+    if grep -qF "dev-standards-bootstrap:managed" "$_rs" 2>/dev/null; then
+      act_rm "$_rs"
+      [[ "$DRY" != 1 ]] && rmdir "$(dirname "$_rs")" 2>/dev/null || true
+    else
+      note "keep          $_rs (marker 'managed' not found — modified or user-authored; remove manually if certain)"
+      KEPT=$((KEPT+1))
+    fi
+  done < ".agent-state/rule-slices.list"
+fi
+if [[ -f ".agent-state/packs.list" ]]; then
+  while IFS= read -r _pk; do
+    _pk="${_pk%$'\r'}"
+    [[ -z "$_pk" || "$_pk" == "enterprise-masters" || "$_pk" == /* || "$_pk" == *".."* ]] && continue
+    if [[ -d "$DOCS_DIR/$_pk" ]]; then
+      while IFS= read -r _pf; do
+        if grep -qF "dev-standards-bootstrap:standards-module" "$_pf" 2>/dev/null; then
+          act_rm "$_pf"
+        else
+          note "keep          $_pf (marker 'standards-module' not found — user-authored)"
+          KEPT=$((KEPT+1))
+        fi
+      done < <(find "$DOCS_DIR/$_pk" -type f 2>/dev/null)
+      [[ "$DRY" != 1 ]] && find "$DOCS_DIR/$_pk" -depth -type d -empty -delete 2>/dev/null || true
+    fi
+  done < ".agent-state/packs.list"
 fi
 act_rm ".agent-state"
 act_rm ".dev-standards-manifest"   # v3.51.0 install baseline ledger (runtime artifact)
