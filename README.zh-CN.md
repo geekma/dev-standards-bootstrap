@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/规范版本-v4.18.1-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/规范版本-v4.19.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -267,7 +267,7 @@ dev-standards-bootstrap/
 └── resources/
     ├── AGENTS.md                           # AI Agent 入口（复制到目标仓根）
     ├── CLAUSE_REGISTRY.md                  # 条款注册表：规范条款机器索引（Rxx 行号 ID + 文件名::锚点 + 类型封闭词表）；DS 仍是正文唯一权威；供阅读包生成器消费（v3.46.0）
-    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v4.18.1（复制到 docs/）
+    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v4.19.0（复制到 docs/）
     ├── STANDARDS_CHANGELOG.md              # 规范升级历史（§2.14 升级日志唯一落点，v3.8.0 起；复制到 docs/）
     ├── METHODOLOGY.md                       # 方法论选型指南：M0-M3 分级 + 阶段×方法论×适用/不适用表（复制到 docs/）
     ├── STAGE_PLAYBOOK.md                    # 阶段执行手册：DS §2.5/§2.16.6 叙事细则载体（条款权威仍在 DS，复制到 docs/）
@@ -294,11 +294,13 @@ dev-standards-bootstrap/
         ├── lib-gov-paths.sh                # 单一真源 .agent-governance.yml paths.* 路径解析共享库（P1-1，由 gate/bootstrap/适配器/审计加载）
         ├── lib-gate-staged.sh              # agent-gate 温路径校验与阶段处理懒加载模块（CHG-158）
         ├── lib-gate-cold.sh                # agent-gate 冷路径子命令懒加载模块（ITEM-45）
+        ├── gate-policy.tsv                 # 162 条 GATE-E 规则与 12 域族单一声明式策略表（P2-1）
         ├── governance-smoke.sh             # 目标仓治理配置轻量冒烟自检（ITEM-41，→ tests/）
         ├── ui-probe.sh                     # 可选 Node+Playwright DOM 几何探针（批 F，缺依赖退出码 3，CHG-166）
         ├── uninstall-standards.sh          # 一键卸载：三层分类 + 标记核验删除 + 共享资产备份移动（v3.43.0）
         ├── coding-record.md                # docs/changes/<CHG>/04.5-coding-record.md 的编码记录模板（不下发——由 Agent 按变更生成）
         ├── stamp-provenance.sh             # 溯源盖章脚本：从运行环境读作者/主机/时间（v3.17.0；批感知 v3.18.0；--all v3.22.0）
+        ├── run-and-stamp.sh                # 运行时证据自动签名：执行命令、凭据脱敏、绑定退出码/UTC/树指纹与 CI 关联（P2-4）
         ├── bugfix-log.md                   # 仓库级缺陷修复索引模板（复制到 docs/bugfix-log.md）
         ├── bug-diagnosis.md、bug-impact.md、bug-test-plan.md、bug-matrix.md、bug-config.md、bug-tasks.md  # 缺陷文档组六件套（→ docs/bugs/_templates/）
         ├── 06.5-deployment-config.md       # 部署/配置/DB 记录模板（→ docs/；未命中须显式声明"未命中，不适用"）
@@ -339,7 +341,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：841） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2515 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2552 条 golden-case 断言，bash + git 零依赖） |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` —— 只减不增复杂度棘轮 |
 
 ```bash
@@ -360,7 +362,7 @@ bash scripts/dev/setup-branch-protection.sh --repo <owner>/<repo>  # 预览分�
 
 <div align="center">
 
-**规范版本：** v4.18.1 | **最后更新：** 2026-12-01 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
+**规范版本：** v4.19.0 | **最后更新：** 2026-12-01 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
 
 [报告缺陷](../../issues) | [功能建议](../../issues) | [阅读规范](resources/DEVELOPMENT_STANDARDS.md) | [更新日志](resources/STANDARDS_CHANGELOG.md)
 

@@ -140,3 +140,19 @@ provenance:
 # ── F2P 临时 worktree 重放环境准备（v4.15.1，CHG-165，E-3）─────────────────────────
 # 若目标仓测试命令在临时 worktree 中需要额外构建/链接步骤（如 `npm ci --offline`），可声明一行命令：
 # replay_setup_command: ""
+
+# ── 运行时参数与环境变量收敛（P2-1，CHG-172）─────────────────────────────────────
+# 仅保留 10 个核心运行时环境变量（env 仍高于 YAML 优先级）：
+#   AGENT_GUARD_ENFORCEMENT_MODE | AGENT_GUARD_VERIFY_COMMAND | AGENT_GUARD_CHANGE |
+#   AGENT_GUARD_MODEL | AGENT_GUARD_SKIP_VERIFY | AGENT_GUARD_ALLOW_UNACCOUNTED |
+#   AGENT_GUARD_ALLOW_UNCONFIRMED | AGENT_GUARD_ALLOW_NO_SHIFT |
+#   AGENT_GUARD_ALLOW_CAUSAL_SKIP | AGENT_GUARD_FORCE_OS
+# 其余调优项统一收敛至下列 `overrides:` 段（未配置时行为与默认值完全一致）：
+# overrides:
+#   review_round_limit: 3
+#   stage_gates: 1
+#   plan_strict: 0
+#   verify_cache: 1
+#   verify_cache_ttl: 30
+#   suite_mode: adopt
+#   dim_probe: 0

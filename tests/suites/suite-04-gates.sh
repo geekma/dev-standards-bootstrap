@@ -3,13 +3,8 @@
 
 section_T38() {
 # ------------------------------------------------ T38 断言预算制静态 pin（v3.45.0，REQ-965/967）
-# audit 源层脚本 ROOT 绑定真仓——soft 行为面由交付实跑承载（对齐 T35/REQ-964 偏离先例）；
-# 此处 pin 机制存在性与接线，防静默移除。
 report "T38 audit soft bucket defined" 1 "$(grep -c 'report_soft()' "$ROOT/tests/audit-standards-src.sh")"
 report "T38 audit soft env switch" 1 "$(grep -c 'SOFT="${AGENT_GUARD_AUDIT_SOFT:-}"' "$ROOT/tests/audit-standards-src.sh")"
-# v3.86.0 (CHG-113): CI must run the source audit hard. The old pin counted any
-# mention of the variable — including the ci.yml comment — so it stayed green
-# even if a future edit added `AGENT_GUARD_AUDIT_SOFT: 1` back.
 report "T38 CI does not set soft mode" 0 "$(grep -cE '^[[:space:]]*AGENT_GUARD_AUDIT_SOFT:' "$ROOT/.github/workflows/ci.yml")"
 report "T38 CI runs the source audit hard" 1 "$(grep -cF 'bash tests/audit-standards-src.sh' "$ROOT/.github/workflows/ci.yml")"
 report "T38 assertion lifecycle section" 1 "$(grep -c '^### 5.3 断言生命周期' "$ROOT/MAINTAINER.md")"
@@ -181,36 +176,28 @@ if [[ -s "$GATE42_SRC" && -s "$NC42_SRC" ]]; then
   cp "$NC42_SRC" scripts/new-change
   chmod +x scripts/new-change
   seed_project_masters
-  # TC-1035: begin 拒——00.5 缺失（presence 层 E03 点名 00.5；seed 夹具含确认标记，删除后触发）
   seed_artifacts CHG-950 L1 claude/s-42
   rm docs/changes/CHG-950/00.5-communication.md
   out=$(scripts/agent-gate begin CHG-950 2>&1 || true)
   check_output "T42 begin refuses missing 00.5 (E03 names the artifact)" "missing required artifact: docs/changes/CHG-950/00.5-communication.md" "$out"
-  # TC-1036: begin 拒——确认记录节空（无标记）
   printf '# 00.5\n## 用户整体确认记录\n' > docs/changes/CHG-950/00.5-communication.md
   out=$(scripts/agent-gate begin CHG-950 2>&1 || true)
   check_output "T42 begin refuses empty confirmation record" "GATE-E83" "$out"
-  # TC-1037: begin 过——确认标记在位
   printf '# 00.5\n## 影响范围\ns\n## 风险\nr\n## 候选方案与取舍\no\n## 测试思路\nt\n## 用户整体确认记录\n- 确认状态：已整体确认\n' > docs/changes/CHG-950/00.5-communication.md
   scripts/agent-gate begin CHG-950 >/dev/null 2>&1
   report "T42 begin passes with confirmation marker" 0 $?
-  # TC-1039: AGENT_GUARD_ALLOW_UNCONFIRMED 显式越过
   seed_artifacts CHG-953 L1 claude/s-42
   rm docs/changes/CHG-953/00.5-communication.md
   AGENT_GUARD_ALLOW_UNCONFIRMED=1 scripts/agent-gate begin CHG-953 >/dev/null 2>&1
   report "T42 ALLOW_UNCONFIRMED is the explicit bypass" 0 $?
-  # TC-1043: L0 单行声明轻量通道（无确认记录节，仅声明行）
   seed_artifacts CHG-954 L0 claude/s-42
   printf -- '- **沟通确认**：未命中，不适用（文案级变更，无行为面）\n' > docs/changes/CHG-954/00.5-communication.md
   scripts/agent-gate begin CHG-954 >/dev/null 2>&1
   report "T42 L0 single-line declaration satisfies the gate" 0 $?
-  # F2 修复负例：L0-only 声明通道不外溢到 L1/L2/L3
   seed_artifacts CHG-958 L1 claude/s-42
   printf -- '- **沟通确认**：未命中，不适用（文案级变更）\n' > docs/changes/CHG-958/00.5-communication.md
   out=$(scripts/agent-gate begin CHG-958 2>&1 || true)
   check_output "T42 L0-only declaration refused for L1 (F2)" "L0-exclusive" "$out"
-  # TC-1038: 批次成员按本变更锚点小节校验——兄弟成员的确认不外溢
-  # P7（CHG-071）：本块成员差异（951 缺 00.5 锚 / 952 缺历史相似检索行）是测试点，不收拢 helper，保留原形独立演进。
   mkdir -p docs/changes/BATCH-99092501
   { printf '# intent\n'; printf '\n## CHG-951\n\n## 目录落位\n- **目录落位**：BATCH-YYYYMMDD（batch member）\n\n## 预期结果\n## 开放问题\n'; printf '\n## CHG-952\n\n## 目录落位\n- **目录落位**：BATCH-YYYYMMDD（batch member）\n\n## 预期结果\n## 开放问题\n'; } > docs/changes/BATCH-99092501/00-intent.md
   printf '{"change_id":"CHG-951","risk_level":"L1","spec_author":"a/x","implementation_owner":"i/x","test_owner":"t/x","review_owner":"r/x"}\n{"change_id":"CHG-952","risk_level":"L1","spec_author":"a/x","implementation_owner":"i/x","test_owner":"t/x","review_owner":"r/x"}\n' > docs/changes/BATCH-99092501/00-governance.json
@@ -224,7 +211,6 @@ if [[ -s "$GATE42_SRC" && -s "$NC42_SRC" ]]; then
   check_output "T42 batch member without own 00.5 anchor refused" "GATE-E83" "$out"
   scripts/agent-gate begin CHG-952 >/dev/null 2>&1
   report "T42 batch member with own anchor passes" 0 $?
-  # TC-1040/1041/1042: new-change 两段式（wave1 三件 → 确认后补齐 → 越权旗标）
   seed_entry_templates intent '' comm '<!-- 标记待追加 -->' '' '' ''
   scripts/new-change CHG-955 --risk L1 >/dev/null 2>&1
   report "T42 wave1-only three files" 3 "$(ls docs/changes/CHG-955/*.md docs/changes/CHG-955/*.json 2>/dev/null | wc -l | tr -d ' ')"
@@ -236,21 +222,17 @@ if [[ -s "$GATE42_SRC" && -s "$NC42_SRC" ]]; then
   report "T42 full eight entry files" 8 "$(ls docs/changes/CHG-955/*.md docs/changes/CHG-955/*.json 2>/dev/null | wc -l | tr -d ' ')"
   scripts/new-change CHG-956 --risk L1 --allow-unconfirmed >/dev/null 2>&1
   report "T42 allow-unconfirmed scaffolds all eight" 8 "$(ls docs/changes/CHG-956/*.md docs/changes/CHG-956/*.json 2>/dev/null | wc -l | tr -d ' ')"
-  # TC-1043（new-change 侧）：L0 声明解锁 wave2
   scripts/new-change CHG-957 --risk L0 >/dev/null 2>&1
   printf -- '- **沟通确认**：未命中，不适用（文案级变更）\n' >> docs/changes/CHG-957/00.5-communication.md
   scripts/new-change CHG-957 --risk L0 >/dev/null 2>&1
   report "T42 L0 declaration unblocks wave2" 8 "$(ls docs/changes/CHG-957/*.md docs/changes/CHG-957/*.json 2>/dev/null | wc -l | tr -d ' ')"
-  # F2 镜像（new-change 侧）：L1 声明行不解锁 wave2（confirm_ok L0-exclusive）
   scripts/new-change CHG-959 --risk L1 >/dev/null 2>&1
   printf -- '- **沟通确认**：未命中，不适用（文案级变更）\n' >> docs/changes/CHG-959/00.5-communication.md
   out=$(scripts/new-change CHG-959 --risk L1 2>&1 || true)
   check_output "T42 L1 declaration does not unblock wave2 (NC-E09)" "NC-E09" "$out"
-  # TC-1044 实证半边：stamp --all 给 00.5 盖溯源块
   bash "$ROOT/resources/templates/stamp-provenance.sh" --all CHG-955 >/dev/null 2>&1
   grep -q '^<!-- provenance$' docs/changes/CHG-955/00.5-communication.md
   report "T42 stamp --all covers 00.5" 0 $?
-  # TC-1044: 入口模板在位 + 机校锚点串在模板中
   grep -q "用户整体确认记录" "$ROOT/resources/templates/entry/00.5-communication.md"
   report "T42 entry 00.5 template ships with confirmation anchor" 0 $?
   grep -q "00.5-communication.md" "$ROOT/scripts/bootstrap.sh"
@@ -296,9 +278,6 @@ if [[ -s "$GATE44_SRC" ]]; then
   # TC-1052: CHG 轨——02 无历史相似检索节且无未命中声明 → E84；有声明 → 过
   seed_artifacts CHG-970 L1 claude/s-44
   sed -i '' '/历史相似检索/d' docs/changes/CHG-970/02-code-impact-analysis.md 2>/dev/null || sed -i '/历史相似检索/d' docs/changes/CHG-970/02-code-impact-analysis.md
-  # CHG-117: begin narrowed to the entry gate; E84 lives on the legacy full
-  # check and the staged/stop delivery face. Pin it through the documented
-  # compatibility switch (default-on narrowing is covered by T80).
   out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-970 2>&1 || true)
   check_output "T44 CHG track refuses 02 missing 历史相似检索 (E84)" "GATE-E84" "$out"
   printf '历史相似检索：未命中（根因关键词检索）\n' >> docs/changes/CHG-970/02-code-impact-analysis.md
@@ -390,10 +369,7 @@ if [[ -s "$GATE47_SRC" ]]; then
   new_repo
   copy_gate_to scripts agent-gate
   seed_project_masters
-  # v3.62.2 (CHG-082): 本节主题=目录落位执法——显式撤掉 new_repo 的夹具豁免，
-  # 让 E86 正反向新分支可见；个别非落位用例按需临时前缀豁免。
   unset AGENT_GUARD_ALLOW_INDEPENDENT
-  # TC-1063: begin 拒——00-intent 缺落位声明（E86）
   seed_artifacts CHG-990 L1 claude/s-47
   sed -i '' '/目录落位/d' docs/changes/CHG-990/00-intent.md 2>/dev/null || sed -i '/目录落位/d' docs/changes/CHG-990/00-intent.md
   out=$(scripts/agent-gate begin CHG-990 2>&1 || true)
@@ -450,21 +426,10 @@ fi
 section_T48() {
 # ------------------------------------------------ T48 版本链同源 + 批次时序措辞（v3.62.0，REQ-1018/1020）
 # TC-1073: four-chain version sameness (SKILL/AGENTS/DS/CHANGELOG) + wording
-# "first-of-day creates the batch" present, old "same-day-many" trigger gone
-# CHG-096: TC-1073 version pins recalibrated v3.72.0→v3.73.0 (four-chain bump).
-# CHG-098: TC-1073 pins recalibrated v3.73.0→v3.74.0 (four-chain bump).
-# CHG-100: TC-1073 pins recalibrated v3.75.0→v3.76.0 (four-chain bump).
-# CHG-101: TC-1073 pins recalibrated v3.76.0→v3.77.0 (four-chain bump).
-# CHG-102: TC-1073 pins recalibrated v3.77.0→v3.78.0 (four-chain bump). The two
-# footer labels no longer spell a version literal — a label carrying a stale
-# number was itself a drift source (renamed to "carries the current version").
 report "T48 TC-1073 SKILL version line bumped" 1 "$(grep -cF "version: $CURRENT_VERSION" "$ROOT/SKILL.md")"
 report "T48 TC-1073 SKILL carries current version in 3 carriers (P1-3 slimmed)" 3 "$(grep -cF "v$CURRENT_VERSION" "$ROOT/SKILL.md")"
 report "T48 TC-1073 DS footer carries the current version" 1 "$(grep -cF "规范版本：v$CURRENT_VERSION" "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
 report "T48 TC-1073 AGENTS footer carries the current version" 1 "$(grep -cF "当前对应规范版本：v$CURRENT_VERSION" "$ROOT/resources/AGENTS.md")"
-# v3.72.0 erratum (CHG-095, TC-1275): v3.70.0 is no longer the top row (v3.72.0
-# is), but its history row must stay present — grep pattern unchanged, label now
-# states the superseded-row semantics.
 report "T48 TC-1073 CHANGELOG v3.70.0 row exists (superseded by current top)" 1 "$(cat "$ROOT/resources/STANDARDS_CHANGELOG.md" "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" | grep -c '^| v3.70.0 ')"
 report "T48 TC-1073 DS §1.1 first-of-day creates batch" 2 "$(grep -cF '当天 L0/L1 变更/缺陷首个即建' "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
 report "T48 TC-1073 DS wording spots updated" 3 "$(grep -cF '首个即建' "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
@@ -544,5 +509,36 @@ scripts/agent-gate plan-check docs/changes/CHG-1710/t_cyc.md >/dev/null 2>&1; re
 printf '%s\n' '| 任务 | 依赖 |' '|---|---|' '| T-1 | T-99 |' > docs/changes/CHG-1710/t_unk.md
 scripts/agent-gate plan-check docs/changes/CHG-1710/t_unk.md >/dev/null 2>&1; _r1=$?; scripts/agent-gate plan-check CHG-NONEXISTENT >/dev/null 2>&1; _r2=$?
 report "T48 P1-5 plan-check rejects unknown dep (rc1) & missing arg (rc2)" 1 "$([[ "$_r1" -eq 1 && "$_r2" -eq 2 ]] && echo 1 || echo 0)"
+out=$(scripts/agent-gate policy --check 2>&1); report "T48 P2-1 policy --check exits 0" 0 $?
+out=$(scripts/agent-gate policy --json 2>&1)
+check_output "T48 P2-1 policy --json counts 12 families and 10 core env" '"families":12,"total_codes":162,"core_env_vars":10' "$out"
+out=$(scripts/agent-gate policy --code GATE-E17 2>&1)
+check_output "T48 P2-1 policy --code E17 shows family and fix" 'family: spec-design' "$out"
+check_output "T48 P2-1 policy --code E17 mentions agent-gate fix" 'agent-gate fix' "$out"
+scripts/agent-gate policy --family invalid_fam >/dev/null 2>&1; report "T48 P2-1 policy --family invalid exits 2" 2 $?
+printf 'code\tfamily\tseverity\tmin_risk\tevidence\texemption\texpected\tallowed\tfix\tref\nGATE-E17\tspec-design\tgate\tall\tev\tnone\ta\tb\tc\td\nGATE-E17\tspec-design\tgate\tall\tev\tnone\ta\tb\tc\td\n' > docs/changes/CHG-1710/bad_pol.tsv
+scripts/agent-gate policy --check --file docs/changes/CHG-1710/bad_pol.tsv >/dev/null 2>&1
+report "T48 P2-1 policy --check rejects duplicate code (rc1)" 1 $?
+printf 'overrides:\n  review_round_limit: 5\n' > .agent-governance.yml
+report "T48 P2-1 overrides.review_round_limit resolves from yaml" 5 "$(bash -c '. scripts/lib-gov-paths.sh; . scripts/lib-gate-staged.sh; review_round_limit')"
+report "T48 P2-1 env overrides yaml review_round_limit" 7 "$(AGENT_GUARD_REVIEW_ROUND_LIMIT=7 bash -c '. scripts/lib-gov-paths.sh; . scripts/lib-gate-staged.sh; review_round_limit')"
+mkdir -p docs/changes/CHG-1722
+printf '%s\n' '---' 'change_id: CHG-1722' 'risk_level: L2' 'ui_change: true' 'chain_change: true' 'status: active' '---' '# 01-spec' > docs/changes/CHG-1722/01-spec.md
+report "T48 P2-2 frontmatter ui_change true" 0 "$(bash -c '. scripts/lib-json.sh; . scripts/lib-gate-staged.sh; ui_change_true docs/changes/CHG-1722/01-spec.md' && echo 0 || echo 1)"
+report "T48 P2-2 frontmatter spec_decl chain_change" "true" "$(bash -c '. scripts/lib-json.sh; . scripts/lib-gate-staged.sh; spec_decl docs/changes/CHG-1722/01-spec.md chain_change')"
+printf '%s\n' '---' 'ui_change: false' '---' '- **ui_change**: true' > docs/changes/CHG-1722/01-spec.md
+report "T48 P2-2 frontmatter ui_change false overrides bullet" 1 "$(bash -c '. scripts/lib-json.sh; . scripts/lib-gate-staged.sh; ui_change_true docs/changes/CHG-1722/01-spec.md' && echo 0 || echo 1)"
+printf '%s\n' '| REQ | DES | TASK | TC | 验证状态 |' '|---|---|---|---|---|' '| `REQ-1722` | `DES-1722` | `T2` | `TC-1722` | ✅ 已验证 |' > docs/changes/CHG-1722/01.5-rtvm-matrix.md
+scripts/agent-gate rtvm import CHG-1722 >/dev/null 2>&1; report "T48 P2-2 rtvm import exits 0" 0 $?
+scripts/agent-gate rtvm check CHG-1722 >/dev/null 2>&1; report "T48 P2-2 rtvm check exits 0" 0 $?
+check_output "T48 P2-2 rtvm stats reports 1.00 rate" '"unparsed":0,"tc_parse_rate":1\.00' "$(scripts/agent-gate rtvm stats CHG-1722 --json 2>&1)"
+check_output "T48 P2-2 rtvm render outputs md table" '\| `REQ-1722` \| `DES-1722` \| `T2` \| `TC-1722` \| ✅ 已验证 \|' "$(scripts/agent-gate rtvm render CHG-1722 2>&1)"
+rm -f docs/changes/CHG-1722/01.5-rtvm-matrix.md
+report "T48 P2-2 rtvm_has reads rtvm.json" 0 "$(bash -c '. scripts/lib-json.sh; . scripts/lib-gate-staged.sh; rtvm_has docs/changes/CHG-1722/01.5-rtvm-matrix.md TC' && echo 0 || echo 1)"
+printf '{"schema_version":1,"change_id":"CHG-1722","rows":[\n  {"req":"BAD","des":"D1","task":"T1","tc":"TC-1","status":"verified"}\n]}\n' > docs/changes/CHG-1722/rtvm.json
+out=$(scripts/agent-gate rtvm check CHG-1722 2>&1); rc=$?
+report "T48 P2-2 rtvm check rejects malformed row (rc1)" 1 "$rc"
+check_output "T48 P2-2 rtvm check names bad line" 'ERR[[:space:]]+2' "$out"
+scripts/agent-gate rtvm bogus CHG-1722 >/dev/null 2>&1; report "T48 P2-2 rtvm unknown subcommand exits 2" 2 $?
 }
 

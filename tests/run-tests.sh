@@ -359,7 +359,7 @@ _new_repo_prewarm() {
     seed_project_masters
     cp "$GATE_SRC" scripts/agent-gate
     chmod +x scripts/agent-gate
-    for _nr_lib in lib-json.sh lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh ui-probe.sh; do
+    for _nr_lib in gate-policy.tsv lib-json.sh lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh run-and-stamp.sh ui-probe.sh; do
       if [[ -f "$ROOT/resources/templates/$_nr_lib" ]]; then
         cp "$ROOT/resources/templates/$_nr_lib" "scripts/$_nr_lib"
         [[ -x "$ROOT/resources/templates/$_nr_lib" ]] && chmod +x "scripts/$_nr_lib"
@@ -412,48 +412,35 @@ AUTO=0
 AUTO_BASE=""
 DUAL_RUN=0
 SHARD=""
-WORKTREE=0
+WORKTREE=0; TIER=""; TAG=""
 WANTED=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -T)
-      # Same family as the N1 shift guard: a trailing -T with NO operand at all
-      # made `shift 2` fail while $# stayed 1, so this loop never advanced — an
-      # infinite hang in the file that ships with bootstrap --guard. Note the
-      # operand may legitimately be empty: `-T ""` is a FULL run (T68 pins that a
-      # full run refuses a held workspace lock with rc2), so only a missing
-      # operand is a usage error. v3.88.0 (CHG-116, REQ-1197): the operand may
-      # also be `auto` — changeset-driven section selection (see AUTO_RESOLVE
-      # below); it is intercepted here and never reaches the section lookup.
-      [[ $# -ge 2 ]] || { printf 'invalid -T value: section list required (usage: tests/run-tests.sh [-T sec[,sec|auto]] [-j N] [--base ref] [-l|--list])\n' >&2; exit 2; }
+      [[ $# -ge 2 ]] || { printf 'invalid -T value: section list required (usage: tests/run-tests.sh [-T sec[,sec|auto]] [-j N] [--tier fast|fixture|e2e] [--tag spec|threat|smoke] [-l|--list])\n' >&2; exit 2; }
       if [[ "$2" == "auto" ]]; then AUTO=1; else [[ -n "$2" ]] && IFS=',' read -r -a WANTED <<< "$2"; fi
       shift 2 ;;
     --base)
-      # v3.88.0 (CHG-116, REQ-1197): diff base for -T auto (default HEAD, i.e.
-      # the uncommitted working tree). Trailing-no-value dies rc2 like every
-      # other option in this file (CHG-115 R4 arity family).
       [[ $# -ge 2 && -n "$2" ]] || { printf 'invalid --base value: ref required\n' >&2; exit 2; }
       AUTO_BASE="$2"; shift 2 ;;
     -j)
-      # v3.72.0 erratum (CHG-095, DES-1868): N must be a positive integer;
-      # 1 keeps the serial dispatcher, N>=2 enables the section-level pool.
       [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || { printf 'invalid -j value: %s (usage: tests/run-tests.sh [-T sec[,sec]] [-j N] [-l|--list])\n' "${2:-}" >&2; exit 2; }
       JOBS="$2"; shift 2 ;;
+    --tier|--tier=*)
+      [[ "$1" == --tier=* ]] && _tv="${1#*=}" || { [[ $# -ge 2 ]] || { printf 'invalid --tier value: required\n' >&2; exit 2; }; _tv="$2"; shift; }
+      case "$_tv" in fast|fixture|e2e) TIER="$_tv" ;; *) printf 'invalid --tier value: %s (expected fast|fixture|e2e)\n' "$_tv" >&2; exit 2 ;; esac
+      shift ;;
+    --tag|--tag=*)
+      [[ "$1" == --tag=* ]] && _gv="${1#*=}" || { [[ $# -ge 2 ]] || { printf 'invalid --tag value: required\n' >&2; exit 2; }; _gv="$2"; shift; }
+      case "$_gv" in spec|threat|smoke) TAG="$_gv" ;; *) printf 'invalid --tag value: %s (expected spec|threat|smoke)\n' "$_gv" >&2; exit 2 ;; esac
+      shift ;;
     --shard)
-      # v3.91.7 (CHG-127): deterministic partition of SECTIONS. On hosts where a
-      # full run is Killed: 9, the honest evidence is N disjoint shards — a
-      # hand-built -T list silently misses sections (T18b was missed in v3.91.6).
       [[ "${2:-}" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] || { printf 'invalid --shard value: %s (expected i/N, e.g. 1/6)\n' "${2:-}" >&2; exit 2; }
       SHARD="$2"; shift 2 ;;
-    --worktree)
-      # v3.95.0 (CHG-132, REQ-1321): run from a disposable git worktree snapshot
-      # of the current tracked tree (uncommitted changes included via
-      # `git stash create`), so concurrent shard invocations never share cwd or
-      # .agent-state. Composes with --shard/-T/-j; refuses to nest (T87).
-      WORKTREE=1; shift ;;
+    --worktree) WORKTREE=1; shift ;;
     -l|--list) LIST_ONLY=1; shift ;;
     --dual-run) DUAL_RUN=1; shift ;;
-    *) printf 'unknown option: %s (usage: tests/run-tests.sh [-T sec[,sec]] [-j N] [--shard i/N] [--worktree] [--dual-run] [-l|--list])\n' "$1" >&2; exit 2 ;;
+    *) printf 'unknown option: %s (usage: tests/run-tests.sh [-T sec[,sec]] [-j N] [--tier fast|fixture|e2e] [--tag spec|threat|smoke] [--shard i/N] [--worktree] [--dual-run] [-l|--list])\n' "$1" >&2; exit 2 ;;
   esac
 done
 # No -T operand means "all sections". bash 3.2 + set -u forbids expanding an
@@ -534,7 +521,21 @@ if [[ -n "$SHARD" ]]; then
   fi
 fi
 
-if [[ "${LIST_ONLY}" == 1 ]]; then printf '%s\n' "${SECTIONS[@]}"; exit 0; fi
+  if [[ -n "$TIER" ]]; then
+    case "$TIER" in
+      fast) WANTED+=(T1 T1b T2 T3 T4 T26b T26c T38 T39 T40 T41 T43 T48 T88) ;;
+      e2e) WANTED+=(T11 T14 T15 T21 T49a T49b T49c T50 T51 T53 T53b T53c T53d T57 T63 T68 T87) ;;
+      fixture) for _ts in "${SECTIONS[@]}"; do case " T11 T14 T15 T21 T49a T49b T49c T50 T51 T53 T53b T53c T53d T57 T63 T68 T87 " in *" $_ts "*) ;; *) WANTED+=("$_ts") ;; esac; done ;;
+    esac
+  fi
+  if [[ -n "$TAG" ]]; then
+    case "$TAG" in
+      smoke) WANTED+=(T1 T2 T26 T48 T88) ;;
+      threat) WANTED+=(T46 T47 T88) ;;
+      spec) for _ts in "${SECTIONS[@]}"; do case " T50 T51 T57 T63 T68 T87 " in *" $_ts "*) ;; *) WANTED+=("$_ts") ;; esac; done ;;
+    esac
+  fi
+  if [[ "${LIST_ONLY}" == 1 ]]; then [[ ${#WANTED[@]} -gt 0 ]] && printf '%s\n' "${WANTED[@]}" || printf '%s\n' "${SECTIONS[@]}"; exit 0; fi
 if [[ ${#WANTED[@]} -gt 0 ]]; then
   for _w in "${WANTED[@]}"; do
     case " ${SECTIONS[*]} " in *" $_w "*) ;; *) printf 'unknown section: %s (available: bash tests/run-tests.sh -l)\n' "$_w" >&2; exit 2 ;; esac
@@ -584,6 +585,7 @@ _auto_map() { # <file> -> sections on stdout; rc1 = unmapped (caller falls back 
     tests/suites/suite-08-infra.sh)    printf 'T79 T80 T81 T82 T83 T84 T85 T86 T87 T88' ;;
     tests/*)                           printf 'T50 T51 T75 T76' ;;
     resources/templates/stamp-provenance.sh)        printf 'T16 T17 T17b' ;;
+    resources/templates/run-and-stamp.sh)           printf 'T88' ;;
     resources/templates/install-hook-adapter.sh)    printf 'T49a T49b T49c' ;;
     resources/templates/*.md)          printf 'T7b T18c T18d T43 T46 T86' ;;
     resources/templates/agent-governance.yml|resources/templates/github-*.yml) printf 'T73b' ;;
@@ -835,7 +837,7 @@ if [[ "$WORKTREE" -eq 1 ]]; then
     exit 2
   fi
   rmdir "$_wt_lock" 2>/dev/null || true
-  for _wt_rt in agent-gate:agent-gate.sh session-gate.sh:session-gate.sh stamp-provenance.sh:stamp-provenance.sh; do
+  for _wt_rt in agent-gate:agent-gate.sh session-gate.sh:session-gate.sh stamp-provenance.sh:stamp-provenance.sh run-and-stamp.sh:run-and-stamp.sh; do
     _wt_dst="$_wt_dir/scripts/${_wt_rt%%:*}"
     _wt_src="$_wt_dir/resources/templates/${_wt_rt##*:}"
     [[ -f "$_wt_dst" || ! -f "$_wt_src" ]] || install -m 755 "$_wt_src" "$_wt_dst"
@@ -991,33 +993,14 @@ if [[ "$JOBS" -ge 2 ]]; then
       esac
     fi
   done
-  # chain members are collected in SERIAL_CHAIN execution order (the order
-  # itself carries the cwd/fixture continuity), same WANTED gate as the pool
   for _s in "${SERIAL_CHAIN[@]}"; do
     if [[ ${#WANTED[@]} -eq 0 ]] || [[ " ${WANTED[*]} " == *" $_s "* ]]; then
       _serial+=("$_s")
     fi
   done
-  # pool: N jobs at a time (bash 3.2 has no `wait -n` — poll-reap instead of
-  # chunk-wait: before each spawn, idle only while the pool is full, so one
-  # slow section no longer pins the whole chunk behind `wait`; 0.3s step is
-  # scheduler noise vs section runtimes. Capture files + source-order replay
-  # below are untouched.)
-  if [[ ${#_pool[@]} -gt 0 ]]; then
+  if [[ ${#_pool[@]} -gt 0 || ${#_serial[@]} -gt 0 ]]; then
     _new_repo_prewarm
-    for _s in "${_pool[@]}"; do
-      while [[ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$JOBS" ]]; do sleep 0.3; done
-      ( _ps0=$(date +%s); NEW_REPO_SETUP_S=0; "section_${_s//-/_}"; echo $(( $(date +%s) - _ps0 )) > "${TMPDIR:-/tmp}/suite-${_s}.$$.sec"; echo "${NEW_REPO_SETUP_S:-0}" > "${TMPDIR:-/tmp}/suite-${_s}.$$.setup" ) >"${TMPDIR:-/tmp}/suite-${_s}.$$.out" 2>&1 &
-    done
-    wait
   fi
-  # chain: serial execution inside ONE shared subshell — the members depend on
-  # each other's shell state, not just cwd: T50/T51 want cwd=$ROOT, and
-  # T5→T22a→T16 continue the CHG-500 fixture repo (cwd) plus the escapes
-  # new_repo exports (e.g. AGENT_GUARD_ALLOW_INDEPENDENT, GATE-E86). One
-  # subshell reproduces the serial branch's state-continuation semantics
-  # exactly; per-section capture shape is unchanged and counters stay
-  # subshell-local (the replay re-counts from the captured files).
   if [[ ${#_serial[@]} -gt 0 ]]; then
     (
       for _s in "${_serial[@]}"; do
@@ -1026,8 +1009,23 @@ if [[ "$JOBS" -ge 2 ]]; then
         echo $(( $(date +%s) - _ss0 )) > "${TMPDIR:-/tmp}/suite-${_s}.$$.sec"
         echo "${NEW_REPO_SETUP_S:-0}" > "${TMPDIR:-/tmp}/suite-${_s}.$$.setup"
       done
-    )
+    ) &
   fi
+  if [[ ${#_pool[@]} -gt 1 && -f "$ROOT/tests/.shard-plan-costs.tsv" ]]; then
+    _lpt_pool=()
+    while IFS= read -r _ls; do [[ -n "$_ls" ]] && _lpt_pool+=("$_ls"); done < <(
+      awk -F'\t' 'NR==FNR{if(NR>1)c[$1]=$2+0; next} {printf "%06d\t%s\n", c[$1]+0, $1}' \
+        "$ROOT/tests/.shard-plan-costs.tsv" <(printf '%s\n' "${_pool[@]}") | LC_ALL=C sort -rn | cut -f2
+    )
+    [[ ${#_lpt_pool[@]} -eq ${#_pool[@]} ]] && _pool=("${_lpt_pool[@]}")
+  fi
+  if [[ ${#_pool[@]} -gt 0 ]]; then
+    for _s in "${_pool[@]}"; do
+      while [[ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$JOBS" ]]; do sleep 0.1; done
+      ( _ps0=$(date +%s); NEW_REPO_SETUP_S=0; "section_${_s//-/_}"; echo $(( $(date +%s) - _ps0 )) > "${TMPDIR:-/tmp}/suite-${_s}.$$.sec"; echo "${NEW_REPO_SETUP_S:-0}" > "${TMPDIR:-/tmp}/suite-${_s}.$$.setup" ) >"${TMPDIR:-/tmp}/suite-${_s}.$$.out" 2>&1 &
+    done
+  fi
+  wait
   # replay in SECTIONS source order: non-FAIL lines → stdout, FAIL lines →
   # stderr; counters and failed_names/fail_lines re-exported from the captured
   # files (subshell-local report() tallies are discarded by design).

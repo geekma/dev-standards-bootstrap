@@ -60,6 +60,7 @@ docs/*
 scripts/session-gate.sh
 scripts/agent-gate
 scripts/stamp-provenance.sh
+scripts/run-and-stamp.sh
 .githooks/
 .oc-xdg/
 graphify-out

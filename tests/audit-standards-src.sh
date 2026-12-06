@@ -1406,8 +1406,9 @@ nc11=$(grep -cF 'NC-E11: check-confirm failed' "$ROOT/resources/templates/new-ch
 report "A40 new-change NC-E10/NC-E11 message single-source (CHG-080/REQ-1022)" "1/1" "${nc10}/${nc11}"
 
 # ── A49 六机制机校承接面（v3.99.1，CHG-141/REQ-1375）──────────────────────
+report "A49 E104 word table single-source: die site + hint case (CHG-141)" 2 \
+  "$([[ "$(grep_count_f "$STAGED_TPL" 'HTTP|DB|响应体|快照|点击链路|截图|几何断言')" -eq 1 && "$(grep_count_f "$ROOT/resources/templates/gate-policy.tsv" 'HTTP|DB|响应体|快照|点击链路|截图|几何断言')" -ge 1 ]] && echo 2 || echo 0)"
 run_audit_rules <<'EOF'
-@STAGED	F_EQ	2	A49 E104 word table single-source: die site + hint case (CHG-141)	HTTP|DB|响应体|快照|点击链路|截图|几何断言
 @STAGED	F_GE	1	A49 E104 head comment declares the three new marker words (CHG-141)	点击链路|截图|几何断言
 @STAGED	F_EQ	1	A49 gate_version write literal matches footer (CHG-141/142/143)	gate_receipt_json "$vc_gver"
 @STAGED	F_EQ	1	A49 gate_version read literal matches write (CHG-141/142/143)	vc_r_ver" == "$vc_gver"
@@ -1672,7 +1673,7 @@ run_audit_rules <<'EOF'
 @STAGED	F_GE	1	A53 receipt carries the gate version key (CHG-110)	"gate_version":"%s"
 @STAGED	F_GE	1	A53 receipt is rc0-only and change-bound (CHG-110)	"rc":0
 @STAGED	F_GE	1	A53 TTL is env-tunable with a numeric guard (CHG-110)	AGENT_GUARD_VERIFY_CACHE_TTL
-@STAGED	F_GE	2	A53 opt-out env is honored at both read and write (CHG-110)	AGENT_GUARD_VERIFY_CACHE:-1
+@STAGED	F_GE	2	A53 opt-out env is honored at both read and write (CHG-110)	AGENT_GUARD_VERIFY_CACHE 1
 @STAGED	F_GE	1	A53 cached run surfaces a CACHED line and evidence (CHG-110)	CACHED (receipt match
 @STAGED	F_GE	1	A53 non-git repos degrade to always-run (CHG-110)	Non-git repos (empty fingerprint) degrade
 @COLD	E_GE	1	A53 usage discloses the opt-out boundary (CHG-110)	external mutable state set AGENT_GUARD_VERIFY_CACHE[=]0
@@ -1831,7 +1832,7 @@ report "A56 the generator delegates receipt trust to the single implementation (
 # in one gate and governance in another (fresh-clone-check.sh was absent twice).
 # CHG-159 REQ-1472: + lib-gate-staged.sh, test-harness.sh and suite-01..08 (the CHG-157/158 splits
 # were added to agent-gate.sh only; session-gate/audit-docs copies had silently drifted).
-a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-gate-staged.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
+a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh run-and-stamp.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-gate-staged.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
 a59_missing=0; a59_seen=0; a59_mutants=0
 for a59_f in "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/session-gate.sh" "$ROOT/resources/templates/audit-docs-consistency.sh"; do
   [[ -f "$a59_f" ]] || continue
@@ -1869,7 +1870,7 @@ fi
 # v3.93.0 (CHG-130, REQ-1297): a GATE-Exxx code must have exactly one hint arm —
 # bash only ever uses the first match, so later duplicates were dead code that
 # read like a second, different contract.
-a60_dup=$(sed -n '/^gate_hint()/,/^}/p' "$STAGED_TPL" 2>/dev/null | grep -o 'GATE-E[0-9]\+' | sort | uniq -d | wc -l | tr -d ' ')
+a60_dup=$(cut -f1 "$ROOT/resources/templates/gate-policy.tsv" 2>/dev/null | grep -o 'GATE-E[0-9]\+' | sort | uniq -d | wc -l | tr -d ' ')
 report "A60 every gate_hint code is defined exactly once (CHG-130 REQ-1297)" 0 "$a60_dup"
 
 # v3.93.0 (CHG-130, REQ-1296): the tests copy is what T26c executes; it must be
@@ -2520,13 +2521,13 @@ report "A81 bootstrap divergence_guard and its refusal-text branch name the same
 _a81_top=$(grep -oE '^\| v[0-9]+\.[0-9]+\.[0-9]+' "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1)
 _a81_note=$(grep -m1 -oE '`v1\.0\.0`–`v[0-9]+\.[0-9]+\.[0-9]+`' "$ROOT/resources/STANDARDS_CHANGELOG.md" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | tail -1)
 report "A81b changelog archive-boundary note names the newest archived version (CHG-161)" 1 "$([[ -n "$_a81_top" && "$_a81_top" == "$_a81_note" ]] && echo 1 || echo 0)"
-# A82: core doc/receipt GATE-E codes have explicit branches in gate_hint() and auto-fixable E17 references agent-gate fix (CHG-170)
-_a82_hints=$(sed -n '/^gate_hint()/,/^}/p' "$ROOT/resources/templates/lib-gate-staged.sh")
+# A82: core doc/receipt GATE-E codes exist in gate-policy.tsv and auto-fixable E17 references agent-gate fix (CHG-170/P2-1)
+_a82_hints="$ROOT/resources/templates/gate-policy.tsv"
 _a82_ok=0
 for _a82_c in E17 E46 E49 E51 E60 E86 E150 E153 E163 E164; do
-  grep -qE "GATE-${_a82_c}[)|]" <<< "$_a82_hints" && _a82_ok=$(( _a82_ok + 1 ))
+  grep -qE "^GATE-${_a82_c}[[:space:]]" "$_a82_hints" && _a82_ok=$(( _a82_ok + 1 ))
 done
-grep -E 'GATE-E17[)|]' <<< "$_a82_hints" | grep -qF 'agent-gate fix' && _a82_ok=$(( _a82_ok + 1 ))
+grep -E '^GATE-E17[[:space:]]' "$_a82_hints" | grep -qF 'agent-gate fix' && _a82_ok=$(( _a82_ok + 1 ))
 report "A82 core GATE-E codes have explicit gate_hint() branches and E17 points to agent-gate fix (CHG-170)" 11 "$_a82_ok"
 # A83: P1-1 lib-gov-paths single-source + P1-3 SKILL.md <= 4096B + bootstrap --manifest (CHG-171)
 report "A83 SKILL.md size <= 4096 bytes (P1-3)" 1 "$([[ "$(wc -c < "$SKILL" | tr -d ' ')" -le 4096 ]] && echo 1 || echo 0)"

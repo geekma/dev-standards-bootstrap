@@ -94,4 +94,24 @@ gov_load_paths() { # [repo_root] -> sets GOV_DOCS_DIR, GOV_SCRIPTS_DIR, GOV_TEST
   GOV_GITHOOKS_DIR="${AGENT_GUARD_GITHOOKS_DIR:-${_GOV_Y_GITHOOKS:-.githooks}}"
 }
 
+gov_override_get() { # <yaml_key> <env_var_name> <default> [yml_file] -> env > overrides:<key> > default
+  local k="${1:-}" ev="${2:-}" d="${3:-}" yf="${4:-${repo_root:-.}/.agent-governance.yml}" env_v="" line sec="" lk
+  if [[ "$ev" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then env_v="${!ev:-}"; fi
+  if [[ -n "$env_v" ]]; then printf '%s' "$env_v"; return 0; fi
+  if [[ -n "$yf" && -f "$yf" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line%$'\r'}"
+      case "$line" in
+        overrides:*) _gov_clean_val "${line#overrides:}"; [[ -z "$_GOV_CLEAN_VAL" ]] && sec="overrides" || sec=""; continue ;;
+        ''|'#'*|' '*|$'\t'*) ;;
+        *) sec="" ;;
+      esac
+      [[ "$sec" == "overrides" && "$line" == *:* ]] || continue
+      lk="${line%%:*}"; lk="${lk// /}"; lk="${lk//$'\t'/}"
+      if [[ "$lk" == "$k" ]]; then _gov_clean_val "${line#*:}"; printf '%s' "${_GOV_CLEAN_VAL:-$d}"; return 0; fi
+    done < "$yf"
+  fi
+  printf '%s' "$d"
+}
+
 fi

@@ -170,7 +170,7 @@ checksum_files() {
         resources/DEVELOPMENT_STANDARDS.md resources/AGENTS.md resources/CLAUSE_REGISTRY.md \
         resources/METHODOLOGY.md resources/STAGE_PLAYBOOK.md resources/STANDARDS_CHANGELOG.md \
         resources/templates/pre-commit resources/templates/pre-push resources/templates/commit-msg \
-        resources/templates/agent-governance.yml
+        resources/templates/agent-governance.yml resources/templates/gate-policy.tsv
       for _cf in resources/templates/*.sh resources/templates/github-*.yml extras/*.sh extras/*.yml packs/enterprise-masters/*.md tests/suites/suite-*.sh; do
         [[ -f "$_cf" ]] && printf '%s\n' "$_cf"
       done

@@ -2,60 +2,21 @@
 # lib-gate-staged.sh — warm-path subcommands & heavy validators lazy-loaded by agent-gate (v4.13.0, CHG-158)
 if [[ "${_LIB_GATE_STAGED_LOADED:-0}" != "1" ]]; then
 _LIB_GATE_STAGED_LOADED=1
-gate_hint() { # <GATE-Exxx> -> four-element hint block
-  case "$1" in
-    GATE-E01) printf 'expected: command runs inside a valid Git repository\nallowed: a directory with .git / git rev-parse --show-toplevel\nfix: cd to your git repository root (or run git init) and re-run\nref: standards §2.17.1' ;;
-    GATE-E02|GATE-E70) printf 'expected: a valid change id matching ^[A-Za-z0-9][A-Za-z0-9_-]*$\nallowed: e.g. CHG-123 or feat-auth-fix\nfix: pass a valid change id to scripts/new-change or scripts/agent-gate\nref: standards §1.1 / §2.17.1' ;;
-    GATE-E03|GATE-E24) printf 'expected: every required artifact exists and is non-empty at the exact path above\nallowed: <docs>/changes/<CHG>/{00-intent.md,00-governance.json,00.5-communication.md,...}\nfix: create/fill the missing file (scripts/new-change <CHG> --risk Lx) and re-run begin\nref: standards §1.1 / §2.5 stage 1' ;;
-    GATE-E43) printf 'expected: an active change pointer exists before editing/gating\nallowed: .git/agent-governance/active-change set by begin\nfix: create change artifacts and run scripts/agent-gate begin <CHG>\nref: standards §2.17.1' ;;
-    GATE-E83) printf 'expected: 00.5 carries a non-empty user-overall-confirmation record\nallowed: a conclusion line + a status line (L0 may use the single-line exemption)\nfix: present the communication draft to the user, record the confirmation, then re-run begin\nref: standards §2.17.2d' ;;
-    GATE-E86) printf 'expected: the change directory placement is declared inside its own section\nallowed: "**目录落位**：BATCH-YYYYMMDD" or "独立目录（理由）"\nfix: add the placement line (or run scripts/agent-gate fix <CHG> --dry-run), then re-run begin\nref: standards §1.1 / v3.60.0' ;;
-    GATE-E122) printf 'expected: 03 declares its relation to existing same-family implementations\nallowed: a "既有范式关系" section (reuse + anchor, or why different)\nfix: add that section to 03-modification-plan.md and re-run\nref: standards §2.5 stage 3 / v3.84.0' ;;
-    GATE-E10|GATE-E16) printf 'expected: the plan compares alternatives before choosing one\nallowed: a 候选方案/选型 table with at least two options and a verdict\nfix: add the comparison to 03-modification-plan.md, then re-run\nref: standards §2.5 stage 3' ;;
-    GATE-E47|GATE-E48) printf 'expected: the work lands in the directories declared by the governance file\nallowed: paths.* roots from .agent-governance.yml (defaults doc/scripts/tests/.githooks)\nfix: move the artifact to the declared root or fix paths.*, then re-run\nref: standards §1.1 / path-root clause' ;;
-    GATE-E60) printf 'expected: every project-master row starts with its Pxx id at line start\nallowed: "- [x] P01 ..." / "- [ ] P07 未命中"\nfix: rewrite the row with Pxx first (or run scripts/agent-gate fix <CHG> --dry-run), then re-run\nref: standards §1.3' ;;
-    GATE-E85|GATE-E115|GATE-E117) printf 'expected: 07 carries the delivery shape rows the checker names\nallowed: signature with platform/model/task id; findings table >=5 columns; source column values from the enum\nfix: patch 07-review-report.md exactly at the named row, then re-run\nref: standards §2.1.7 / §2.5 stage 8' ;;
-    GATE-E125) printf 'expected: every source-path change is accounted for by an active change or a same-day defect batch\nallowed: begin a change first, or set AGENT_GUARD_ALLOW_UNACCOUNTED=1 with a 09 justification\nfix: run scripts/agent-gate begin <CHG> (or register the bypass in 09), then re-run\nref: standards §2.17.2b signal 3' ;;
-    GATE-E04|GATE-E05|GATE-E06|GATE-E07|GATE-E08|GATE-E09|GATE-E11|GATE-E12|GATE-E13|GATE-E14|GATE-E15|GATE-E80|GATE-E84) printf 'expected: the named artifact carries its A-layer section/numbering\nallowed: the section keywords or REQ-/DES-/TC-/SC- numbering named above\nfix: add that section/numbering to the named artifact, then re-run\nref: standards §2.5 stage 1-4 / §2.2' ;;
-    GATE-E17) printf 'expected: 03.5 carries the five dispatch-input labels with real values\nallowed: 项目背景 / 变更上下文 / 证据包 / 专业与历史 / 独立与成本 (legacy changes: a 评审输入 field)\nfix: run scripts/agent-gate fix <CHG> --dry-run (or scripts/agent-gate dispatch design <CHG>) and fill the labels, then re-run\nref: standards §2.2 / review-intelligence §2 / v3.94.0' ;;
-    GATE-E19|GATE-E20|GATE-E21|GATE-E22|GATE-E23) printf 'expected: every artifact carries a script-generated provenance block\nallowed: <!-- provenance --> with author/committer/commit/host/platform/generated_at\nfix: scripts/stamp-provenance.sh --all <CHG> (never hand-write), then re-run\nref: standards §1.1 / §2.15' ;;
-    GATE-E18|GATE-E29|GATE-E30|GATE-E31|GATE-E32|GATE-E33|GATE-E34|GATE-E35|GATE-E88) printf 'expected: real, distinct execution subjects (no placeholders)\nallowed: platform/model + session-or-task id; L2/L3 four subjects pairwise distinct\nfix: edit 00-governance.json owners; keep spec_author != review_owner at minimum\nref: standards §2.1 rule 10 / §0.5.2' ;;
-    GATE-E25|GATE-E26|GATE-E27|GATE-E28) printf 'expected: one governance record per change id with a valid risk level\nallowed: change_id == dir id; risk_level L0|L1|L2|L3; batches only L0/L1\nfix: fix 00-governance.json (or move an L2/L3 change to its own directory)\nref: standards §0.5.1 / §1.1' ;;
-    GATE-E36|GATE-E37|GATE-E38) printf 'expected: L3 carries human release authorization (three fields)\nallowed: release_authorized_by / _at / _evidence, all non-empty\nfix: obtain the human authorization, record the three fields, re-run\nref: standards §2.7 / §0.5.2' ;;
-    GATE-E39|GATE-E40|GATE-E41|GATE-E42|GATE-E81|GATE-E87) printf 'expected: bug_ref points at a complete, uniquely anchored defect group\nallowed: BUG-xxx under bugs/ (standalone or BATCH-YYYYMMDD/ with a ## BUG anchor)\nfix: fix the id, add the missing six-file piece, or de-duplicate the batch, then re-run\nref: standards §2.5 stage 6 / §1.1' ;;
-    GATE-E44|GATE-E45|GATE-E46|GATE-E49|GATE-E52|GATE-E59|GATE-E61) printf 'expected: the delivery document set is complete and filled (no template markers)\nallowed: real content or an explicit 未命中（理由） declaration per row\nfix: run scripts/agent-gate fix <CHG> --dry-run (or fill/remove markers in 04.5/05/09/06.5/Pxx), then re-run stop\nref: standards §1.1 / §1.3 / §2.5 stage 7-8' ;;
-    GATE-E50|GATE-E51) printf 'expected: 09 carries ReAct Observations and every cited REQ is backfilled\nallowed: "- **Observation**: …" and the REQ ids present in 01.5-rtvm-matrix.md\nfix: add the Observation and run scripts/agent-gate fix <CHG> --dry-run to backfill RTVM rows, then re-run\nref: standards §2.16.2 / §4' ;;
-    GATE-E53|GATE-E54|GATE-E55|GATE-E56|GATE-E57|GATE-E58) printf 'expected: a defect group lives once, in one legal layout\nallowed: standalone bugs/<BUG>/ or one BATCH-YYYYMMDD/ with its anchor\nfix: merge/remove the duplicate; independent layout needs AGENT_GUARD_ALLOW_INDEPENDENT=1 + 09 reason\nref: standards §1.1' ;;
-    GATE-E62|GATE-E63) printf 'expected: all thirteen project masters exist under docs/project/\nallowed: P00..P12 with the documented names\nfix: copy <docs>/templates/project/* then fill, or set AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1 with a 09 reason\nref: standards §1.3' ;;
-    GATE-E64|GATE-E65|GATE-E118) printf 'expected: the configured verification_command passes with valid diff mode\nallowed: a command that exits 0 (see .agent-governance.yml ci.verification_command)\nfix: run it yourself, fix the failure, or correct the command/diff mode; re-run stop\nref: standards §2.17.4 / §2.13' ;;
-    GATE-E66) printf 'expected: every source-path change is accounted for by an active change\nallowed: begin <CHG> first (or a same-day defect batch); bypass only with a 09 justification\nfix: create the change artifacts and run begin, then re-run staged/stop\nref: standards §2.17.2b' ;;
-    GATE-E67|GATE-E68) printf 'expected: the commit message names its change id\nallowed: "type(scope): summary (CHG-xxx)" (merge/revert/docs-only exempt)\nfix: amend the message file or the commit message, then re-run\nref: standards §4 / commit-msg gate' ;;
-    GATE-E71|GATE-E72) printf 'expected: a closed change is never reopened\nallowed: a NEW change id (one change = one document set)\nfix: create the next change id and run begin on it\nref: standards §2.15 rule 4' ;;
-    GATE-E73|GATE-E74|GATE-E75|GATE-E89|GATE-E112) printf 'expected: session hygiene holds (batch placement / water level / red list / shift)\nallowed: join BATCH-YYYYMMDD for L0/L1; write handoff.md + a shift declaration\nfix: follow the named action; bypass keys need a 09「重要上下文」 entry\nref: standards §1.1 / §2.9.6' ;;
-    GATE-E76|GATE-E77|GATE-E78|GATE-E79|GATE-E69|GATE-E120) printf 'expected: a valid command form\nallowed: see scripts/agent-gate help (begin/preflight/--stage/metrics/plan …)\nfix: correct the arguments; scaffold needs a fresh empty change id\nref: standards §2.17.1' ;;
-    GATE-E82|GATE-E96|GATE-E98|GATE-E114|GATE-E116|GATE-E121|GATE-E123|GATE-E124) printf 'expected: 07 carries signatures, dispositions and the required verdict sections\nallowed: platform / model / task-id signatures; ≥5-column finding table; 来源 = 本次引入|既有存量\nfix: patch the named 07 section/row, then re-run\nref: standards §2.1.7 / §2.5 stage 8' ;;
-    GATE-E90|GATE-E92|GATE-E93|GATE-E94|GATE-E95|GATE-E97|GATE-E99|GATE-E100|GATE-E101|GATE-E102|GATE-E103|GATE-E104|GATE-E105|GATE-E106|GATE-E107|GATE-E108|GATE-E109|GATE-E110|GATE-E113) printf 'expected: UI / behaviour-inventory / runtime conditional evidence is present\nallowed: UJ anchors, 03.6-ui-spec, E2E cases, runtime evidence rows (HTTP|DB|响应体|快照|点击链路|截图|几何断言), waiver lines\nfix: add the conditional artifact/evidence the message names, or declare the waiver\nref: standards §2.5 stage 1-8 / v3.67.0' ;;
-    GATE-E111) printf 'expected: infra/config smoke command and fresh smoke evidence are recorded in 05-test-results.md\nallowed: ci.smoke_command in .agent-governance.yml + 冒烟证据 row (or explicit waiver)\nfix: run smoke_command and record the 冒烟证据 row in 05-test-results.md, then re-run\nref: standards §2.5 / v3.71.0' ;;
-    GATE-E131|GATE-E133|GATE-E134|GATE-E135) printf 'expected: 00-governance.json is valid single-object/JSONL syntax with readable change records\nallowed: one JSON object per line (no }{ concatenation or unclosed braces/quotes)\nfix: fix JSON syntax in 00-governance.json and ensure self-bootstrap lines match, then re-run\nref: standards §1.1 / §2.17.1' ;;
-    GATE-E137|GATE-E152) printf 'expected: cross-stage reference / G-3 blast-radius or G-13 check passes\nallowed: consistent upstream callers and valid design/test references\nfix: update 02-code-impact-analysis.md or resolve the mismatch named above, then re-run\nref: standards §2.5 / CHG-167' ;;
-    GATE-E142|GATE-E143|GATE-E144|GATE-E145|GATE-E146|GATE-E147|GATE-E148) printf 'expected: adaptive plan decision in 00-governance.json is fresh, scope-confirmed, and met by stage artifacts\nallowed: run scripts/agent-gate plan <CHG>; set AGENT_GUARD_SCOPE_CONFIRM if downgrading; backfill mapped stage masters\nfix: re-run scripts/agent-gate plan <CHG> and backfill any missing decision/master items, then re-run\nref: standards §2.17 / adaptive-gate' ;;
-    GATE-E150) printf 'expected: 05-test-results.md or test receipts match the required verification evidence\nallowed: real command output, exit code, and recorded red/green receipts\nfix: run the verification command, record real output in 05-test-results.md, and re-run\nref: standards §2.5 stage 7' ;;
-    GATE-E151) printf 'expected: core verification_owner differs from implementation_owner\nallowed: distinct subject identifiers in 00-governance.json\nfix: assign an independent verification_owner in 00-governance.json and re-run\nref: standards §2.1 / §0.5.2' ;;
-    GATE-E153) printf 'expected: .agent-state/fresh-clone-receipt.json matches current HEAD tree_sha\nallowed: fresh-clone-check.sh pass receipt on current tree\nfix: run bash tests/fresh-clone-check.sh and re-run\nref: standards §2.17.4' ;;
-    GATE-E154) printf 'expected: every unverified REQ in 01.5-rtvm-matrix.md is explicitly listed in 09-changelog.md\nallowed: all 01.5 rows ✅, or unresolved REQs declared in 09 (or "无" when none)\nfix: verify remaining REQs in 01.5 or list them in 09-changelog.md, then re-run\nref: standards §2.5 stage 9' ;;
-    GATE-E156) printf 'expected: no edits to tracked files while an evidence-round is actively running\nallowed: wait for the running round to finish, or AGENT_GUARD_ALLOW_FREEZE_WRITE=1 to mark INVALID\nfix: wait for evidence-round completion and re-run\nref: standards §2.13.5 / CHG-135' ;;
-    GATE-E157) printf 'expected: 00.5 沟通期锚点 — 专业质询三件节内(三子项或未命中豁免)；触及被测核心时另需判定卡三选一；整节缺失的存量形态告警放行(E113 范式)\nallowed: 参照物指认/动作全集初盘/缺口显式裁决 三锚点齐备，或节内单行未命中豁免\nfix: fill the 00.5 section per template (entry/00.5-communication.md), record the 判定卡 if the diff touches run-tests/agent-gate/DS\nref: standards §0.6 / v3.99.1' ;;
-    GATE-E158) printf 'expected: 01-spec 「动作全集矩阵」 section in place (ui_change: true; 整节缺失 legacy 形态告警放行)\nallowed: 对象×动作×入口维度 matrix, or the one-line 未命中 declaration\nfix: add the section per template (entry/01-spec.md) — 盘点机制: 全集枚举后逐格裁决\nref: standards §0.6 / §2.5 stage 1 / v3.99.1' ;;
-    GATE-E159) printf 'expected: 03.6 「参照界面对照表」 + P12 UI 范式卡 reference (ui_change: true; 整节缺失 legacy 形态告警放行)\nallowed: per-control 对照 or explicit 无同类界面 declaration; first ui_change change 沉淀范式卡到 P12\nfix: add the section per template (entry/03.6-ui-spec.md) — 参照机制: 指认仓内同类实现\nref: standards §0.6 / §2.5 stage 3 / v3.99.1' ;;
-    GATE-E160) printf 'expected: no unexempted test weakening or deleted/skipped assertions in diff\nallowed: keep existing assertions intact or attach owner+expiry annotation\nfix: restore the weakened test assertion or add approved owner+expiry annotation, then re-run\nref: standards §2.13 / review-intelligence §8' ;;
-    GATE-E161) printf 'expected: 01-spec 「出站出口清单」 section (when present) maps every clickable outbound target to UJ-xxx, 豁免, or 降级 with no placeholders\nallowed: UJ-xxx / 豁免（理由） / 降级（隐藏/置灰）\nfix: fill every outbound exit row in 01-spec without <...>/FILL placeholders\nref: standards §0.6 / §2.5 stage 1 / v4.5.0' ;;
-    GATE-E162) printf 'expected: entry-owns-exit delivery completeness — never mark 已交付 while an exposed downstream target is hung/unreachable or deferred via 挂接待其 owner without entry degradation\nallowed: degrade/hide the entry (已降级/已隐藏/已置灰) OR mark change status as 部分完成/阻塞\nfix: degrade the exposed entry or change 09 status from 已交付 to 阻塞/部分完成\nref: standards §0.6 / §2.5 stage 9 / v4.5.0' ;;
-    GATE-E126|GATE-E127|GATE-E128|GATE-E129|GATE-E130) printf 'expected: the stage-gate preconditions hold for this change\nallowed: required artifacts + confirmation + one non-empty reviews/Pxx.review.md per claim\nfix: backfill the named stage artifacts, then re-run the same stage command\nref: standards §2.5 / §2.17.2d' ;;
-    GATE-E132|GATE-E136|GATE-E138|GATE-E139|GATE-E140|GATE-E141|GATE-E149|GATE-E155) printf 'expected: a valid read-back subcommand form\nallowed: cost-line|plan|baseline|tc-index|resume|review-plan|dispatch|review-models <args>\nfix: pass an existing change id and a documented flag, then re-run\nref: standards §2.17 / CHG-126/127/131' ;;
-    GATE-E163) printf 'expected: L2/L3 intent/spec documents land BEFORE implementation code commits in the Git DAG\nallowed: commit docs/changes/<CHG>/00-intent.md first (or skip cleanly when change_root is gitignored); emergency escape AGENT_GUARD_ALLOW_CAUSAL_SKIP=1\nfix: split/commit the change artifacts before staging or pushing code commits\nref: standards §2.5 / v4.8.0' ;;
-    GATE-E164) printf 'expected: no unexempted hardcoded secrets, API tokens, or private keys in staged added lines\nallowed: move credentials to env/secret-manager, or mark synthetic test fixtures with agent-guard: allow-secret\nfix: remove the leaked secret from the diff or annotate synthetic fixtures with agent-guard: allow-secret\nref: standards §2.5 / v4.7.0' ;;
-    *) printf 'expected: the condition named on the line above holds\nallowed: see the clause in ref; the command is idempotent and safe to re-run\nfix: address the named condition, then run the same command again\nref: standards §2.17 / this change 09-changelog' ;;
-  esac
+_gate_policy_file() { # locate gate-policy.tsv alongside caller or repo root
+  local sd="" p=""
+  [[ "${BASH_SOURCE[0]:-}" == */* ]] && sd="${BASH_SOURCE[0]%/*}" || sd="."
+  for p in "${_AG_SELF_DIR:-}/gate-policy.tsv" "$sd/gate-policy.tsv" "$sd/../resources/templates/gate-policy.tsv" "${repo_root:-.}/${scripts_dir:-scripts}/gate-policy.tsv" "${repo_root:-.}/resources/templates/gate-policy.tsv"; do
+    [[ -n "$p" && -f "$p" ]] && { printf '%s' "$p"; return 0; }
+  done
+  return 1
+}
+gate_hint() { # <GATE-Exxx> -> four-element hint block from gate-policy.tsv
+  local pf="" out=""
+  pf=$(_gate_policy_file 2>/dev/null) || true
+  if [[ -n "$pf" ]]; then
+    out=$(awk -F'\t' -v c="$1" 'NR>1 && $1==c {gsub(/\r/,"",$10); printf "expected: %s\nallowed: %s\nfix: %s\nref: %s", $7,$8,$9,$10; ok=1; exit} END{exit (ok?0:1)}' "$pf" 2>/dev/null) && { printf '%s' "$out"; return 0; }
+  fi
+  printf 'expected: the condition named on the line above holds\nallowed: see the clause in ref; the command is idempotent and safe to re-run\nfix: address the named condition, then run the same command again\nref: standards §2.17 / this change 09-changelog'
 }
 gate_epoch() { # <iso8601Z> — GNU then BSD, 0 on failure (v3.63.0 GATE-E89 helper)
   date -u -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null || echo 0
@@ -73,8 +34,12 @@ gate_mtime() { # <file> — GNU then BSD stat, 0 on failure (v3.67.0 erratum CHG
 # at gate time, so begin/staged/stop/ci runs on unchanged content add nothing
 # (idempotent). A missing .agent-state is fail-open — no counting, no E116;
 # E114/E115 depend only on the report text, never on the ledger.
-review_round_limit() { # AGENT_GUARD_REVIEW_ROUND_LIMIT, invalid => 3
-  local l="${AGENT_GUARD_REVIEW_ROUND_LIMIT:-3}"
+_gate_opt() { # <yaml_key> <env_var> <default> -> env > overrides:<key> > default
+  if command -v gov_override_get >/dev/null 2>&1; then gov_override_get "$1" "$2" "$3" "${repo_root:-.}/.agent-governance.yml"
+  else local ev="$2"; [[ "$ev" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && ev="${!ev:-}" || ev=""; printf '%s' "${ev:-$3}"; fi
+}
+review_round_limit() { # AGENT_GUARD_REVIEW_ROUND_LIMIT / overrides.review_round_limit, invalid => 3
+  local l; l=$(_gate_opt review_round_limit AGENT_GUARD_REVIEW_ROUND_LIMIT 3)
   [[ "$l" =~ ^[0-9]+$ ]] || l=3
   printf '%s' "$l"
 }
@@ -900,24 +865,16 @@ require_section_or_decl() { # <file> <keyword> [decl_regex]
 # v3.67.0 (CHG-090, REQ-1056): the UI-change declaration is the switch for the
 # whole UX conditional lane (03.6 artifact + E2E threshold + usability UAT).
 # Anchored to the value right after the colon so a template comment that merely
-# MENTIONS "true" (e.g. `ui_change：false <!-- 改 true -->`) cannot switch it on.
-ui_change_true() { # <spec-file> -> 0 when the spec declares ui_change: true
-  # v3.67.0 (CHG-090): the switch is the DECLARATION BULLET only —
-  # `- **ui_change**: true`. Prose mentions of `ui_change:true` inside REQ
-  # text (CHG-090's own 01-spec tripped this), template comments and the
-  # documented `true|false` literal form must not arm the lane. HTML comments
-  # are stripped first; the value is anchored right after the colon and must
-  # end at a word boundary.
+ui_change_true() { # <spec-file> -> 0 when frontmatter or bullet declares ui_change: true
+  local fm=""; command -v md_frontmatter_get >/dev/null 2>&1 && fm=$(md_frontmatter_get "$1" ui_change 2>/dev/null || true)
+  case "$fm" in true) return 0 ;; false) return 1 ;; esac
   sed 's/<!--[^>]*-->//g' "$1" 2>/dev/null \
     | grep -qE '^[[:space:]]*[-*][[:space:]]*\*\*ui_change\*\*(：|:)[[:space:]]*`?true`?([[:space:]]|$|）|\))'
 }
 
-# v3.68.0 (CHG-043): declaration bullet parser for the G13/G14 lane switches —
-# same family as ui_change_true: bullet form only, HTML comments stripped,
-# 未命中/未声明 (or absent) disarms the lane. Value may be a path with spaces.
-spec_decl() { # <spec-file> <key> -> declared value or "" (lane disarmed)
-  local v
-  v=$(sed 's/<!--[^>]*-->//g' "$1" 2>/dev/null \
+spec_decl() { # <spec-file> <key> -> declared value or "" (frontmatter first, then bullet)
+  local v=""; command -v md_frontmatter_get >/dev/null 2>&1 && v=$(md_frontmatter_get "$1" "$2" 2>/dev/null || true)
+  [[ -n "$v" ]] || v=$(sed 's/<!--[^>]*-->//g' "$1" 2>/dev/null \
     | grep -m1 -E "^[[:space:]]*[-*][[:space:]]*\*\*$2\*\*(：|:)" \
     | sed -E "s/^[[:space:]]*[-*][[:space:]]*\*\*$2\*\*(：|:)[[:space:]]*//" \
     | tr -d '`' || true)
@@ -944,7 +901,7 @@ validate_dimensional_begin() { # <change-dir>
   # probes (complete_valid_change_exists): the probe answers "artifact set
   # present?", not "anchors fresh?" — E99/E100/E105/E106 belong to the real
   # enforcement points (begin / staged / stop via validate_dimensional_active).
-  [[ "${AGENT_GUARD_DIM_PROBE:-}" == "1" ]] && return 0
+  [[ "$(_gate_opt dim_probe AGENT_GUARD_DIM_PROBE 0)" == "1" ]] && return 0
   local d="$1" spec="$1/01-spec.md" oa cc inv hrec hcur f
   [[ -s "$spec" ]] || return 0
   oa=$(spec_decl "$spec" "origin_artifact")
@@ -1030,7 +987,7 @@ tc_landing_check() { # <04-file> <require-section:0|1>
 # AGENT_GUARD_STAGE_GATES=0: begin restores the legacy full eight-artifact
 # check and the session-gate check-mode stage predicates skip; an explicit
 # `--stage <gate>` invocation still validates (opt-in action).
-stage_gates_enabled() { [[ "${AGENT_GUARD_STAGE_GATES:-1}" != "0" ]]; }
+stage_gates_enabled() { [[ "$(_gate_opt stage_gates AGENT_GUARD_STAGE_GATES 1)" != "0" ]]; }
 
 stage_gate_fail() { # <gate-name> <missing-what> <backfill-what> — single E126 die site (T41)
   die "GATE-E126: stage gate $1 not satisfied: $2 — backfill $3, then re-run (stateless/idempotent; standards §2.16.2, §2.17; v3.89.0 CHG-117; AGENT_GUARD_STAGE_GATES=0 restores the legacy full begin check)"
@@ -1068,8 +1025,9 @@ entry_gate_docs_present() { # <id> — narrowed begin face (v3.89.0, DES-1960)
 # A stage gate may only open when the PREVIOUS stage's deliverables are actually
 # on disk — including the RTVM row it owes. Placeholder shapes (<REQ-xxx>) do
 # not count; only numbered ids do.
-rtvm_has() { # <file> <REQ|DES|T|TC> -> 0 when a numbered id of that dimension exists
-  local f="$1" dim="$2"
+rtvm_has() { # <file> <REQ|DES|T|TC> -> 0 when a numbered id exists (rtvm.json preferred)
+  local f="$1" dim="$2" rj="$(dirname "$1")/rtvm.json"
+  if [[ -s "$rj" ]] && command -v rtvm_json_has >/dev/null 2>&1; then rtvm_json_has "$rj" "$dim"; return $?; fi
   [[ -s "$f" ]] || return 1
   case "$dim" in
     REQ) grep -qE '(^|[|`[:space:]])`?REQ-[0-9]+' "$f" 2>/dev/null ;;
@@ -3079,7 +3037,7 @@ review_runtime_raw() { # adapter --detect run INSIDE the target repo (never the 
 }
 
 review_ui_change() { # <change-dir> -> 0 when 01-spec declares ui_change: true
-  grep -qE '^[[:space:]]*ui_change[[:space:]]*:[[:space:]]*true' "$1/01-spec.md" 2>/dev/null
+  ui_change_true "$1/01-spec.md" 2>/dev/null
 }
 
 review_roles_for() { # <change-dir> <id> -> space-separated role names
@@ -3927,7 +3885,7 @@ record_suite_suggestion() { # <change-id> — R2 advice line + 05 record; never 
   local id="$1" d mode reason dec actual actual_src f cpi s_started s_marker
   plan_enabled || return 0
   d=$(change_dir "$id"); [[ -d "$d" ]] || return 0
-  mode="${AGENT_GUARD_SUITE_MODE:-adopt}"
+  mode=$(_gate_opt suite_mode AGENT_GUARD_SUITE_MODE adopt)
   reason="${AGENT_GUARD_SUITE_DOWN_REASON:-}"
   case "$mode" in adopt|up) ;; down)
     if [[ -z "$reason" ]]; then
@@ -4277,41 +4235,29 @@ core_gate_check() { # <change-id> — E149 receipt / E150 red→green / E151 ind
     fi
   fi
 }
-unverified_req_check() { # <id> — E154: unverified RTVM REQs must be declared in 09 (no silent downgrade)
-  local id="$1" d spec rtvm log req row status unverified="" missing="" section e154=""
+unverified_req_check() { # <id> — E154: unverified RTVM REQs must be declared in 09 (rtvm.json preferred)
+  local id="$1" d spec rtvm rj log req row status unverified="" missing="" section e154=""
   d=$(change_dir "$id" 2>/dev/null) || return 0
   [[ -d "$d" ]] || return 0
-  spec="$d/01-spec.md"; rtvm="$d/01.5-rtvm-matrix.md"; log="$d/09-changelog.md"
-  # Review F3 (CHG-131): 01.5 missing while 01-spec exists used to be judged
-  # "rtvm gate green" — the matrix is a spec-stage deliverable (v3.91.5), so a
-  # spec without one is a broken artifact set at ANY stage: judge it
-  # CANNOT-PASS through the same single die site. 09 stays a silent skip when
-  # absent: its existence is the change's closed/delivery marker (begin
-  # REFUSES when 09 exists, CHG-007), so mid-change staged/pre-commit runs
-  # legitimately have no 09 yet — the E154 declaration contract bites at stop,
-  # where the changelog is already mandatory. `-f` not `-s`: only absent
-  # artifacts count here; absent matrix ROWS stay the FU-130-9 "nothing to
-  # verify" case.
+  spec="$d/01-spec.md"; rtvm="$d/01.5-rtvm-matrix.md"; rj="$d/rtvm.json"; log="$d/09-changelog.md"
   e154=""
-  if [[ -f "$spec" && ! -f "$rtvm" ]]; then
+  if [[ -f "$spec" && ! -f "$rtvm" && ! -f "$rj" ]]; then
     e154="cannot judge: 01.5-rtvm-matrix.md is missing while 01-spec exists"
-  fi
-  if [[ -z "$e154" ]]; then
-    [[ -f "$spec" && -f "$rtvm" && -f "$log" ]] || return 0
+  elif [[ -s "$rj" ]] && command -v rtvm_json_validate >/dev/null 2>&1; then
+    if ! rtvm_json_validate "$rj"; then
+      e154="rtvm.json has unparsed/malformed rows"
+    elif [[ -f "$log" ]]; then
+      unverified=$(rtvm_json_unverified "$rj" 2>/dev/null || true)
+    fi
+  elif [[ -f "$spec" && -f "$rtvm" && -f "$log" ]]; then
     for req in $(grep -oE 'REQ-[0-9]+' "$spec" | sort -u); do
-      # FU-130-9 (CHG-131): `grep … | head -1` exits rc=1 under pipefail when the
-      # REQ has no 01.5 row (e.g. 01-spec citing an older change's REQ), and set -e
-      # then aborts the WHOLE gate with zero output. An absent row is a legitimate
-      # "nothing to verify here" — absorb it and continue.
       row=$(grep -m1 -E "^\|[[:space:]]*$req[[:space:]]*\|" "$rtvm" || true)
       [[ -n "$row" ]] || continue
-      # Verification state = LAST non-empty column (the template's 验证状态 column).
       status=$(printf '%s' "$row" | awk -F'|' '{for(i=NF;i>=2;i--){gsub(/^[ \t]+|[ \t]+$/,"",$i); if($i!=""){print $i; exit}}}')
       case "$status" in *✅*|*PASS*|*Pass*|*pass*|*已验*|*通过*) ;; *) unverified="${unverified}${unverified:+ }$req" ;; esac
     done
-    # v3.92.2: the contract only bites when something is actually unverified.
-    # All-✅ changes (and fixtures with no REQ rows) have nothing to declare.
-    [[ -n "$unverified" ]] || return 0
+  fi
+  if [[ -z "$e154" && -f "$spec" && -f "$log" && -n "$unverified" ]]; then
     section=$(awk '/^#{3,4}[[:space:]]*未验证 REQ 清单/{f=1;next} f&&/^#{1,4}[[:space:]]/{exit} f{print}' "$log" 2>/dev/null)
     if [[ -z "$section" ]]; then
       e154="09-changelog.md has no 『未验证 REQ 清单』 section (must list: $unverified)"
@@ -4388,18 +4334,19 @@ coverage_gap_check() { # <change-id> <change-dir> <chosen>
   fi
   echo "agent-gate: WARN — plan coverage gap: decision.chosen=[$chosen] but 05 has no evidence for:$diffs — add '- decision-gap: coverage …' to 09 (P2-3)" >&2
   plan_mark_accepted "$cid" no
-  [[ "${AGENT_GUARD_PLAN_STRICT:-0}" == "1" ]] \
+  [[ "$(_gate_opt plan_strict AGENT_GUARD_PLAN_STRICT 0)" == "1" ]] \
     && die "GATE-E144: $cid decision.chosen has no 05 evidence for:$diffs — expected: every chosen section appears in 05 (or a declared gap); allowed: '- decision-gap: coverage <sections> — <reason>' in 09; fix: run the sections and record them, or declare the gap; ref: CHG-126 P2-3"
   return 0
 }
 
 plan_consume_check() { # <id>
-  local id="$1" d dec arts stages masters reviews missing="" soft="" reason="" a s p f pdir
+  local id="$1" d dec arts stages masters reviews missing="" soft="" reason="" a s p f pdir _ps
   plan_enabled || return 0
   d=$(change_dir "$id") || return 0
   [[ -d "$d" ]] || return 0
+  _ps=$(_gate_opt plan_strict AGENT_GUARD_PLAN_STRICT 0)
   if ! grep -q '"decision"' "$d/00-governance.json" 2>/dev/null; then
-    if [[ "${AGENT_GUARD_PLAN_STRICT:-0}" == "1" ]]; then
+    if [[ "$_ps" == "1" ]]; then
       die "GATE-E142: $id has no decision in 00-governance.json — expected: an engine decision recorded at begin (scripts/agent-gate plan $id); allowed: AGENT_GUARD_PLAN_STRICT=0 (WARN only) or AGENT_GUARD_ADAPT=0; fix: run plan, then re-run stop; ref: CHG-126 P2-2"
     fi
     echo "agent-gate: WARN — $id has no engine decision (run: scripts/agent-gate plan $id); continuing in WARN mode (P2-2)" >&2
@@ -4412,7 +4359,7 @@ plan_consume_check() { # <id>
   dec_hash=$(plan_decision_value "$d" diff_hash)
   cur="sha256:$(plan_diff_hash)"
   if [[ -n "$dec_hash" && "$cur" != "sha256:" && "$dec_hash" != "$cur" ]]; then
-    [[ "${AGENT_GUARD_PLAN_STRICT:-0}" == "1" ]] \
+    [[ "$_ps" == "1" ]] \
       && die "GATE-E147: $id decision is stale: diff_hash=$dec_hash, current=$cur — expected: re-run scripts/agent-gate plan $id after the last edit; allowed: PLAN_STRICT=0 (auto-refresh); fix: re-plan, then re-run; ref: CHG-127 G3"
     echo "agent-gate: decision refreshed for $id (stale diff_hash) (P2-2/G3)" >&2
     fresh=$(plan_json "$id")
@@ -4450,7 +4397,7 @@ plan_consume_check() { # <id>
     e148="${e148:+$e148; }hard rule(s) $must_csv require a FULL run but chosen='$chosen_now' and judgment is not AI"
   fi
   if [[ -n "$e148" ]]; then
-    [[ "${AGENT_GUARD_PLAN_STRICT:-0}" == "1" ]] \
+    [[ "$_ps" == "1" ]] \
       && die "GATE-E148: $id $e148 — expected: chosen=FULL, or an AI judgment WITH user confirmation (AGENT_GUARD_SUITE_AI_* + AGENT_GUARD_SCOPE_CONFIRM); allowed: re-plan after the user chooses (adopt/up/down) or run FULL; fix: ask the user, then re-plan and run the chosen set; ref: CHG-127 G12 / 2026-10-27 rulings"
     echo "agent-gate: WARN — $id $e148 (E148 in strict)" >&2
   fi
@@ -4504,7 +4451,7 @@ plan_consume_check() { # <id>
       echo "agent-gate: plan soft gaps declared in 09:$soft (P2-2)" >&2
     else
       echo "agent-gate: WARN — plan soft gaps:$soft — add '- decision-gap: soft <item> — <reason>' to 09 (P2-2)" >&2
-      [[ "${AGENT_GUARD_PLAN_STRICT:-0}" == "1" ]] && reason="${reason:+$reason; }soft items unmet:$soft (no '- decision-gap: soft …' line)"
+      [[ "$_ps" == "1" ]] && reason="${reason:+$reason; }soft items unmet:$soft (no '- decision-gap: soft …' line)"
     fi
   fi
   # ONE die site for E143 (T41): hard and strict-soft findings are assembled
@@ -4707,7 +4654,7 @@ validate_stop() {
   vc_hit=0
   vc_fp=""
   vc_cmd_sha=""
-  if [[ -n "$vcmd" && "${AGENT_GUARD_VERIFY_CACHE:-1}" != "0" ]]; then
+  if [[ -n "$vcmd" && "$(_gate_opt verify_cache AGENT_GUARD_VERIFY_CACHE 1)" != "0" ]]; then
     if ! declare -F suite_tree_fingerprint >/dev/null 2>&1; then
       # v3.83.0: the lib ships at scripts/ next to the gate (bootstrap --guard);
       # the BASH_SOURCE fallback covers layouts where repo_root/scripts differs.
@@ -4761,7 +4708,7 @@ validate_stop() {
     vc_r_id=$(sed -n 's/.*"change_id":"\([^"]*\)".*/\1/p' "$vc_rc_file" | head -1)
     vc_r_rc=$(sed -n 's/.*"rc":\([0-9][0-9]*\).*/\1/p' "$vc_rc_file" | head -1)
     vc_r_at=$(sed -n 's/.*"finished_at":\([0-9][0-9]*\).*/\1/p' "$vc_rc_file" | head -1)
-    vc_ttl="${AGENT_GUARD_VERIFY_CACHE_TTL:-30}"
+    vc_ttl=$(_gate_opt verify_cache_ttl AGENT_GUARD_VERIFY_CACHE_TTL 30)
     case "$vc_ttl" in ''|*[!0-9]*) vc_ttl=30 ;; esac
     if [[ "$vc_r_ver" == "$vc_gver" && "$vc_r_sha" == "$vc_cmd_sha" && "$vc_r_fp" == "$vc_fp" \
           && "$vc_r_id" == "$id" && "$vc_r_rc" == "0" && -n "$vc_r_at" ]] \
@@ -4813,7 +4760,7 @@ validate_stop() {
       bash -lc "$vcmd" || vexit=$?
     fi
     # v3.83.0 (CHG-110): successful runs refresh the receipt (rc=0 only).
-    if [[ "$vexit" == "0" && -n "$vc_cmd_sha" && "${AGENT_GUARD_VERIFY_CACHE:-1}" != "0" ]]; then
+    if [[ "$vexit" == "0" && -n "$vc_cmd_sha" && "$(_gate_opt verify_cache AGENT_GUARD_VERIFY_CACHE 1)" != "0" ]]; then
       mkdir -p "$repo_root/.agent-state" 2>/dev/null || true
       # v4.4.0 (CHG-148, FU-1012): receipt JSON lives in gate_receipt_json (the
       # derived version is its first argument); values are gate-controlled.

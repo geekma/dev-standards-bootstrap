@@ -51,7 +51,7 @@ copy_gate_to() { # <dest_dir> [bin_name]
   mkdir -p "$dest"
   cp "$GATE_SRC" "$dest/$bin"
   chmod +x "$dest/$bin"
-  for d in lib-json.sh lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh ui-probe.sh; do
+  for d in gate-policy.tsv lib-json.sh lib-gov-paths.sh lib-gate-staged.sh lib-gate-cold.sh ui-probe.sh; do
     if [[ -f "$ROOT/resources/templates/$d" ]]; then
       cp "$ROOT/resources/templates/$d" "$dest/$d"
       [[ -x "$ROOT/resources/templates/$d" ]] && chmod +x "$dest/$d"

@@ -22,17 +22,19 @@
 | `GATE-E163` | L2/L3 源码先于意图/规格提交到 Git DAG | 先提交 `docs/changes/<CHG>/00-intent.md` 再提交源码 |
 | `GATE-E164` | 暂存区新增行命中明文密钥/Token（永不降级） | 移至环境变量，或测试假数据加 `agent-guard: allow-secret` |
 
-## 2. 日常 8 个核心环境变量
+## 2. 10 个核心运行时环境变量（其余收敛至 `.agent-governance.yml` `overrides:`）
 
-> 其余均属于维护者或高级调优项，日常无需记忆；优先在 `.agent-governance.yml` 配置。
+> 非核心调优项（如 `review_round_limit`、`stage_gates`、`plan_strict`、`verify_cache`、`suite_mode`、`dim_probe`）统一收敛至 `.agent-governance.yml` 的 `overrides:` 段；环境变量覆写仍保持向后兼容，规则全集见 `scripts/agent-gate policy`。
 
 | 变量名 | 用途 | 常见取值 |
 |---|---|---|
 | `AGENT_GUARD_ENFORCEMENT_MODE` | 运行时覆盖执法严格度（最高优先） | `advisory` / `ratchet` / `strict` |
 | `AGENT_GUARD_VERIFY_COMMAND` | 覆盖 `ci.verification_command` 测试命令 | 例：`npm test` / `pytest` |
-| `AGENT_GUARD_DOCS_DIR` | 覆盖治理文档根目录 | 默认：`docs` |
-| `AGENT_GUARD_SCRIPTS_DIR` | 覆盖治理脚本根目录 | 默认：`scripts` |
+| `AGENT_GUARD_CHANGE` | 指定当前变更 ID | 例：`CHG-172` |
 | `AGENT_GUARD_MODEL` | 声明当前运行模型标识（实时适配窗口） | 由运行环境按需注入 |
-| `AGENT_GUARD_CONTEXT_WINDOW` | 声明上下文窗口大小（tokens） | 例：`128000` |
-| `AGENT_GUARD_OFFLINE` | 离线模式开关（跳过远端探测） | `1` / `0` |
-| `AGENT_GUARD_ADAPT` | 开启或关闭自适应计划引擎 | `1`（默认）/ `0` |
+| `AGENT_GUARD_SKIP_VERIFY` | 临时跳过停前测试（需在 09 登记理由） | `1` / `0` |
+| `AGENT_GUARD_ALLOW_UNACCOUNTED` | 允许无活跃变更改动并记入摩擦账本 | `1` / `0` |
+| `AGENT_GUARD_ALLOW_UNCONFIRMED` | 临时放行未确认门（需在 09 登记） | `1` / `0` |
+| `AGENT_GUARD_ALLOW_NO_SHIFT` | 同会话继续交付豁免（需在 09 登记） | `1` / `0` |
+| `AGENT_GUARD_ALLOW_CAUSAL_SKIP` | L2/L3 DAG 因果序应急豁免 | `1` / `0` |
+| `AGENT_GUARD_FORCE_OS` | 覆盖平台检测（跨平台测试/兼容用） | `Darwin` / `Linux` / `MINGW64_NT` |
