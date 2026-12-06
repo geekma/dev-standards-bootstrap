@@ -250,7 +250,7 @@ fi
 
 log_sha256=$(_sha256_file "$red_log")
 excerpt_raw=$(tail -n 15 "$red_log" 2>/dev/null | head -c 1024 || true)
-cmd_str="$*"
+cmd_str=$(printf '%s\n' "$*" | _redact_stream)
 
 signature=$(_sha256_str "v1|${change_id}|${cmd_rc}|${executed_at}|${head_sha}|${tree_sha}|${ci_run_id}|${ci_commit_sha}|${log_sha256}")
 

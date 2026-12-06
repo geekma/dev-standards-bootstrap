@@ -65,9 +65,9 @@ md_frontmatter_get() { # <file> <key> [default] -> scalar inside leading ---...-
     {
       if ($0 ~ "^[[:space:]]*" k "[[:space:]]*:") {
         sub("^[[:space:]]*" k "[[:space:]]*:[[:space:]]*", "", $0)
-        if ($0 !~ /^["\047]/) sub(/[[:space:]]+#.*$/, "", $0)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
-        if (($0 ~ /^".*"$/) || ($0 ~ /^\047.*\047$/)) $0 = substr($0, 2, length($0)-2)
+        if ($0 ~ /^"/) { if (match($0, /^"([^"\\]|\\.)*"/)) $0 = substr($0, 2, RLENGTH - 2) }
+        else if ($0 ~ /^\047/) { if (match($0, /^\047[^\047]*\047/)) $0 = substr($0, 2, RLENGTH - 2) }
+        else { sub(/[[:space:]]+#.*$/, "", $0); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0) }
         print $0; exit
       }
     }' "$f" 2>/dev/null || true)
@@ -94,11 +94,11 @@ _rtvm_row_check_awk() { # <mode:validate|rows|stats> <file>
       if (!inrows) next
       if ($0 ~ /\]/) { inrows=0; if ($0 !~ /\{/) next }
       if ($0 ~ /"rows"[[:space:]]*:[[:space:]]*\[[[:space:]]*\]/) next
-      if ($0 ~ /"rows"[[:space:]]*:[[:space:]]*\[/ && $0 !~ /\{.*"req"/) next
+      if ($0 ~ /"rows"[[:space:]]*:[[:space:]]*\[/ && $0 !~ /"rows"[[:space:]]*:[[:space:]]*\[[[:space:]]*\{/) next
       if ($0 ~ /^[[:space:]]*[\]}]+[[:space:]]*,?[[:space:]]*$/) next
       if ($0 ~ /^[[:space:]]*$/) next
       tot++
-      if ($0 ~ /\}[[:space:]]*\{/) { printf "ERR\t%d\tconcatenated row objects\n", NR > "/dev/stderr"; bad++; next }
+      if ($0 ~ /\}[[:space:]]*,?[[:space:]]*\{/) { printf "ERR\t%d\tconcatenated row objects\n", NR > "/dev/stderr"; bad++; next }
       req=jf($0,"req"); des=jf($0,"des"); task=jf($0,"task"); tc=jf($0,"tc"); st=jf($0,"status")
       if (req !~ /^REQ-[0-9]+$/) { printf "ERR\t%d\tinvalid req (%s)\n", NR, req > "/dev/stderr"; bad++; next }
       if (des == "") { printf "ERR\t%d\tempty des\n", NR > "/dev/stderr"; bad++; next }
@@ -182,7 +182,7 @@ rtvm_md_to_json() { # <01.5-rtvm-matrix.md> <change-id>
 
 rtvm_stats_json() { # <rtvm.json|01.5-rtvm-matrix.md> <change-id>
   local f="${1:-}" cid="${2:-}" src="markdown" tot=0 ok=0 bad=0 rate="null"
-  [[ -f "$f" ]] || { echo "rtvm_stats_json: file not found '$f'" >&2; return 1; }
+  [[ -s "$f" ]] || { echo "rtvm_stats_json: missing or empty file '$f'" >&2; return 1; }
   if [[ "$f" == *.json ]]; then
     src="rtvm.json"
     read -r tot ok bad < <(_rtvm_row_check_awk stats "$f" 2>/dev/null || printf '0\t0\t1\n')

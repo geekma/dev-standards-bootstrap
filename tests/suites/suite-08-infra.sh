@@ -1860,12 +1860,6 @@ EOT
   report "T87 TC-2349 a relative override is absolutized for snapshot shards" 2 "$_t87_erlo"
   report "T87 TC-2349 the shard launch actually exports the shared path" 1 \
     "$(grep -c 'AGENT_GUARD_COST_LEDGER="$_shared_ledger" bash "$SUITE"' "$ROOT/scripts/evidence-round.sh")"
-  # v3.97.1 (CHG-135, REQ-1350): freeze window — a round testifies for exactly
-  # one tracked tree. (a) a live round's lock refuses fingerprint-counted writes
-  # at pre-write, (b) the lock's own directory and gitignored paths stay
-  # writable, (c) a leaked dead-owner lock never blocks, (d) a write that still
-  # lands (raw sed, no hook) marks the round INVALID instead of leaving a
-  # clean-looking meta.tsv behind.
   _t87_fz=$(mktemp -d "${TMPDIR:-/tmp}/t87-freeze.XXXXXX")
   ( cd "$_t87_fz" && git init -q . && git config user.email t@t && git config user.name t \
       && printf '.agent-state/\n' > .gitignore && mkdir -p scripts \
@@ -1874,7 +1868,6 @@ EOT
       && git add -A && git commit -qm init ) >/dev/null 2>&1
   printf '#!/bin/bash\n[ "${PWD}" = "${DRIFT_ROOT:-}" ] && echo drift >> keep.txt\nexit 0\n' > "$_t87_fz/stub.sh"
   chmod +x "$_t87_fz/stub.sh"
-  # The round's lock is one stamped file (link(2) publish); the gate reads it.
   _t87_lock() { # <pid> [lock path]
     local lk="${2:-$_t87_fz/.agent-state/evidence-round.lock}"
     mkdir -p "$(dirname "$lk")"
@@ -1894,15 +1887,12 @@ EOT
   report "T87 TC-2351 a leaked dead-owner lock never blocks" 0 \
     "$(grep -c 'GATE-E156' <<< "$_t87_fzo3")"
   rm -f "$_t87_fz/.agent-state/evidence-round.lock"
-  # The round resolves ROOT physically (pwd -P), so the stub must compare against
-  # the physical path or macOS /tmp -> /private/tmp silently defeats the drift.
   _t87_fzp=$( cd "$_t87_fz" && pwd -P )
   ( cd "$_t87_fz" && DRIFT_ROOT="$_t87_fzp" AGENT_GUARD_EVIDENCE_SUITE="$_t87_fz/stub.sh" \
       bash scripts/evidence-round.sh --chg CHG-FZ --shards 2 --skip-precheck --no-sum >/dev/null 2>&1 ); _t87_fzrc=$?
   report "T87 TC-2351 a mid-round tracked edit makes the round INVALID (rc2)" 2 "$_t87_fzrc"
   report "T87 TC-2351 the invalid round says so in meta (tree_drift=1)" 1 \
     "$(awk -F'\t' '$1=="tree_drift"{print $2}' "$_t87_fz/.agent-state/evidence/CHG-FZ/round-1/meta.tsv" 2>/dev/null)"
-  # A second round must not start while the first one's owner is alive.
   _t87_lock "$$"
   ( cd "$_t87_fz" && AGENT_GUARD_EVIDENCE_SUITE="$_t87_fz/stub.sh" \
       bash scripts/evidence-round.sh --chg CHG-FZ3 --shards 2 --skip-precheck --no-sum \
@@ -1910,7 +1900,6 @@ EOT
   report "T87 TC-2351 a live owner refuses a second round (rc2)" 2 "$_t87_fzlrc"
   report "T87 TC-2351 the refusal names the live owner" 1 \
     "$(grep -c 'held by a live round' "$_t87_fz/live.out" 2>/dev/null || true)"
-  # A dead owner must not brick the tree: the next round reclaims and runs.
   _t87_lock 999999
   ( cd "$_t87_fz" && AGENT_GUARD_EVIDENCE_SUITE="$_t87_fz/stub.sh" \
       bash scripts/evidence-round.sh --chg CHG-FZ4 --shards 2 --skip-precheck --no-sum \
@@ -2030,7 +2019,6 @@ EOT
   report "T87 TC-10084 hot pre-write code without active change exits 2 (E43)" 2 "$_t87_hot_rc"
   report "T87 TC-10084 hot E43 fires cleanly without missing-warm error" 1 \
     "$([[ "$_t87_hot_out" == *GATE-E43* && "$_t87_hot_out" != *cannot\ locate\ lib-gate-staged* ]] && echo 1 || echo 0)"
-  # TC-10085: 热路径锁文件短路不绕过 GATE-E156，补齐温库与活跃变更后记心跳
   _t87_lock "$$" "$_t87_hot/.agent-state/evidence-round.lock"
   _t87_hot_out=$( cd "$_t87_hot" && bash scripts/agent-gate --stage pre-write --file src/a.ts 2>&1 ); _t87_hot_rc=$?
   report "T87 TC-10085 hot pre-write enforces GATE-E156 under lock without warm lib" "2:1" \
@@ -2044,17 +2032,14 @@ EOT
   report "T87 TC-10085 warm-backed pre-write code passes and logs heartbeat" "0:1" \
     "$?:$(grep -c 'CHG-999' "$_t87_hot/.agent-state/pre-write-ledger.tsv" 2>/dev/null || echo 0)"
   rm -rf "$_t87_hot"
-  # TC-10086: 模块化测试套件语法与薄调度器按需加载
   bash -n "$ROOT/tests/lib/test-harness.sh" "$ROOT/tests/suites/"*.sh >/dev/null 2>&1
   report "T87 TC-10086 modular test-harness and 8 suites pass bash -n" 0 $?
   report "T87 TC-10086 run-tests dispatcher <= 1300 lines" 1 \
     "$([[ "$(wc -l < "$ROOT/tests/run-tests.sh" | tr -d ' ')" -le 1300 ]] && echo 1 || echo 0)"
-  # TC-10087: T49a/T49b/T49c 与 new_repo CoW
   report "T87 TC-10087 SECTIONS includes T49a/T49b/T49c and drops T49" 1 \
     "$(grep -E '^SECTIONS=.*T49a T49b T49c' "$ROOT/tests/run-tests.sh" | grep -cv ' T49 ')"
   report "T87 TC-10087 new_repo supports CoW cp fallback" 1 \
     "$([[ $(grep -cE 'cp -c -pR|cp --reflink=auto' "$ROOT/tests/run-tests.sh") -ge 1 ]] && echo 1 || echo 0)"
-  # TC-10088: audit-standards-src 单趟 awk run_audit_rules 引擎
   report "T87 TC-10088 audit-standards-src defines run_audit_rules engine" 1 \
     "$(grep -c '^run_audit_rules()' "$ROOT/tests/audit-standards-src.sh")"
 }
@@ -2152,6 +2137,23 @@ section_T88() {
   GITHUB_RUN_ID="" GITHUB_SHA="" bash "$ROOT/resources/templates/run-and-stamp.sh" --change CHG-8801 --out .agent-state/rcpt-noci.json -- echo ok >/dev/null 2>&1
   bash "$ROOT/resources/templates/run-and-stamp.sh" --verify .agent-state/rcpt-noci.json --require-ci >/dev/null 2>&1
   report "T88 P2-4 --require-ci rejects receipt without CI metadata" 1 $?
+  printf '%s\n' '---' 'risk_level: "L2" # c' 'note: "a # b" # c' '---' > .agent-state/fm.md
+  report "T88 FU-1723 L4 frontmatter quoted inline comment" "L2|a # b" "$(bash -c ". \"$ROOT/resources/templates/lib-json.sh\"; printf '%s|%s' \"\$(md_frontmatter_get .agent-state/fm.md risk_level)\" \"\$(md_frontmatter_get .agent-state/fm.md note)\"")"
+  : > .agent-state/empty.rtvm.json
+  bash -c ". \"$ROOT/resources/templates/lib-json.sh\"; rtvm_stats_json .agent-state/empty.rtvm.json CHG-1 >/dev/null 2>&1"; report "T88 FU-1723 L4 empty rtvm.json rejected (rc1)" 1 $?
+  printf '{"change_id":"C1","rows":[{"req":"REQ-1","des":"D1","task":"T1","tc":"TC-1","status":"verified"},{"req":"REQ-2","des":"D2","task":"T2","tc":"TC-2","status":"verified"}]}\n' > .agent-state/cat.rtvm.json
+  bash -c ". \"$ROOT/resources/templates/lib-json.sh\"; rtvm_json_validate .agent-state/cat.rtvm.json >/dev/null 2>&1"; report "T88 FU-1723 L4 concatenated rows rejected (rc1)" 1 $?
+  report "T88 FU-1723 L3 --tier fast --tag threat --list dedups T88" 1 "$(bash "$ROOT/tests/run-tests.sh" --tier fast --tag threat --list | grep -cx 'T88')"
+  bash "$ROOT/resources/templates/run-and-stamp.sh" --change CHG-8801 --out .agent-state/rcpt-cmd.json -- echo "ghp_""abcdefghij123456" >/dev/null 2>&1
+  report "T88 FU-1723 L2 cmd token redacted in command field" 0 "$(grep -c '"command":.*ghp_' .agent-state/rcpt-cmd.json || true)"
+  bash "$ROOT/resources/templates/run-and-stamp.sh" --verify .agent-state/rcpt-cmd.json >/dev/null 2>&1; report "T88 FU-1723 L2 redacted cmd receipt verifies" 0 $?
+  cp "$ROOT/resources/templates/session-gate.sh" "$ROOT/resources/templates/lib-gov-paths.sh" scripts/
+  rm -f docs/changes/CHG-8801/04-test-scripts.md
+  printf 'overrides:\n  stage_gates: 1\n' > .agent-governance.yml
+  printf '{"tool_name":"Edit","file_path":"src/t88_sg.py"}\n' | env -u AGENT_GUARD_STAGE_GATES bash scripts/session-gate.sh check >/dev/null 2>&1; report "T88 FU-1723 L1 overrides.stage_gates: 1 blocks missing 04" 2 $?
+  printf 'overrides:\n  stage_gates: 0\n' > .agent-governance.yml
+  printf '{"tool_name":"Edit","file_path":"src/t88_sg.py"}\n' | env -u AGENT_GUARD_STAGE_GATES bash scripts/session-gate.sh check >/dev/null 2>&1; report "T88 FU-1723 L1 overrides.stage_gates: 0 skips stage gate" 0 $?
+  check_output "T88 FU-1723 L5 policy --json outputs valid fields" '"families":12,"total_codes":162' "$(scripts/agent-gate policy --json 2>&1)"
   cd "$ROOT"
 }
 

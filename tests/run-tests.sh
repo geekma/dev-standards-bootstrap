@@ -535,7 +535,7 @@ fi
       spec) for _ts in "${SECTIONS[@]}"; do case " T50 T51 T57 T63 T68 T87 " in *" $_ts "*) ;; *) WANTED+=("$_ts") ;; esac; done ;;
     esac
   fi
-  if [[ "${LIST_ONLY}" == 1 ]]; then [[ ${#WANTED[@]} -gt 0 ]] && printf '%s\n' "${WANTED[@]}" || printf '%s\n' "${SECTIONS[@]}"; exit 0; fi
+  if [[ "${LIST_ONLY}" == 1 ]]; then { [[ ${#WANTED[@]} -gt 0 ]] && printf '%s\n' "${WANTED[@]}" || printf '%s\n' "${SECTIONS[@]}"; } | awk '!seen[$0]++'; exit 0; fi
 if [[ ${#WANTED[@]} -gt 0 ]]; then
   for _w in "${WANTED[@]}"; do
     case " ${SECTIONS[*]} " in *" $_w "*) ;; *) printf 'unknown section: %s (available: bash tests/run-tests.sh -l)\n' "$_w" >&2; exit 2 ;; esac

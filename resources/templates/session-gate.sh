@@ -505,6 +505,13 @@ sg_cfg_path() { # <key> <default>
     printf '%s' "$2"
   fi
 }
+_sg_stage_gates() {
+  if command -v gov_override_get >/dev/null 2>&1; then
+    gov_override_get stage_gates AGENT_GUARD_STAGE_GATES 1 ".agent-governance.yml"
+  else
+    printf '%s' "${AGENT_GUARD_STAGE_GATES:-1}"
+  fi
+}
 sg_re_escape() { printf '%s' "$1" | sed 's/[.[\*^$]/\\&/g'; }
 DOCS_ROOT="${AGENT_GUARD_DOCS_DIR:-$(sg_cfg_path docs docs)}"
 SCRIPTS_ROOT="${AGENT_GUARD_SCRIPTS_DIR:-$(sg_cfg_path scripts scripts)}"
@@ -708,9 +715,9 @@ if [[ "$mode" == "check" ]]; then
     # 路径归属：变更产物 02/03/04 面或源码面
     local cid sgdir
     if [[ "$SG_FILE" =~ ^${CHANGE_ROOT_RE}/([^/]+)/ ]] && grep -qE '^(02|03|04)-' <<< "${SG_FILE##*/}"; then
-      # 02/03/04 阶段谓词（REQ-1203）：AGENT_GUARD_STAGE_GATES=0 时整体跳过——
+      # 02/03/04 阶段谓词（REQ-1203）：stage_gates=0 时整体跳过——
       # 仅源码面保留无账判定（REQ-1199 语义），文档产物面回归放行
-      [[ "${AGENT_GUARD_STAGE_GATES:-1}" == "0" ]] && return 0
+      [[ "$(_sg_stage_gates)" == "0" ]] && return 0
       cid="${BASH_REMATCH[1]}"
       sgdir=$(sg_change_dir "$cid")
       case "$SG_FILE" in
@@ -755,8 +762,8 @@ if [[ "$mode" == "check" ]]; then
       echo "session-gate: HARD STOP — 编辑/写入源码路径 $SG_FILE 但无活跃变更、无当日缺陷组（§2.17.2b 信号③三选项）：①建骨架 scripts/agent-gate begin <变更号>（或 new-change）；②缺陷走当日组 docs/bugs/BATCH-<UTC日>/（bug-autointent）；③忽略须 09「重要上下文」登记理由（AGENT_GUARD_ALLOW_UNACCOUNTED=1 仅显式豁免用）(v3.89.0 CHG-117)" >&2
       exit 2
     fi
-    # 阶段判定（REQ-1203）：AGENT_GUARD_STAGE_GATES=0 时整体跳过，仅剩无账判定
-    [[ "${AGENT_GUARD_STAGE_GATES:-1}" == "0" ]] && return 0
+    # 阶段判定（REQ-1203）：stage_gates=0 时整体跳过，仅剩无账判定
+    [[ "$(_sg_stage_gates)" == "0" ]] && return 0
     if [[ "$paid" == 1 && -n "$af" && -s "$af" ]]; then
       # 活跃变更在场：G-测试门（04 用例矩阵 + TC 落点清单在位）
       local id d04 src_dir ok4=1

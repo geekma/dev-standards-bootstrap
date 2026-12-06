@@ -2753,7 +2753,8 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
         END{if(NR<2){print "empty policy" > "/dev/stderr"; e=1}; exit (e?1:0)}' "$pf" || exit 1
       echo "policy: OK ($pf)" ;;
     json)
-      awk -F'\t' -v pf="$pf" 'NR>1{gsub(/\r/,""); f[$2]=1; n++} END{for(k in f) nf++; printf "{\"families\":%d,\"total_codes\":%d,\"core_env_vars\":10,\"policy_file\":\"%s\"}\n",nf+0,n+0,pf}' "$pf" ;;
+      read -r _nf _nc < <(awk -F'\t' 'NR>1{gsub(/\r/,""); f[$2]=1; n++} END{for(k in f) nf++; printf "%d %d\n",nf+0,n+0}' "$pf")
+      printf '{"families":%d,"total_codes":%d,"core_env_vars":10,"policy_file":"%s"}\n' "$_nf" "$_nc" "$(json_escape "$pf")" ;;
     code)
       awk -F'\t' -v c="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $1==c {printf "code: %s\nfamily: %s\nseverity: %s\nmin_risk: %s\nevidence: %s\nexemption: %s\nexpected: %s\nallowed: %s\nfix: %s\nref: %s\n",$1,$2,$3,$4,$5,$6,$7,$8,$9,$10; ok=1; exit} END{exit (ok?0:2)}' "$pf" || { echo "agent-gate: unknown policy code '$arg'" >&2; exit 2; } ;;
     family)
