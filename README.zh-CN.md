@@ -341,7 +341,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：841） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2515 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2552 条 golden-case 断言，bash + git 零依赖） |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` —— 只减不增复杂度棘轮 |
 
 ```bash
