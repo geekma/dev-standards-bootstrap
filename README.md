@@ -27,7 +27,7 @@ Production measurements ([arXiv:2608.22752](https://arxiv.org/abs/2608.22752)) s
 |---|---|---|
 | **Intent & design drift** | Compaction wipes rules mid-session | Doc-first gate (`begin`) blocks source edits without written intent/spec |
 | **Unverified "done" claims** | Agents claim tests passed or weaken checks | Red→green evidence loop + `GATE-E160` blocks assertion deletion/skipping |
-| **Cross-session amnesia** | Every new session restarts from scratch | State lives on disk in `docs/changes/` & the **13-volume master set** (44% avg SDLC contribution) |
+| **Cross-session amnesia** | Every new session restarts from scratch | State lives on disk in `docs/changes/` & the **13-volume master set** (3 core + 10 via `--pack enterprise-masters`, 44% avg SDLC contribution) |
 | **Repeat regressions** | Same bug fixed six times in a row | `bugfix-log.md` + **same-family** scan raises delivery attainment **~59% → 100%** |
 
 > **Evidence & data boundary**: figures above come from analyst-coded cross-checks over 11 sessions (not a controlled trial); all telemetry stays local in `.agent-state/` or derives from git history — **zero external uploads**.
@@ -105,7 +105,7 @@ scripts/uninstall-standards             # uninstall
 
 | Tier | Behavior |
 |---|---|
-| **Runtime machinery** (`agent-gate`, hooks, `.agent-state/`, `.dev-standards-manifest`) | Deleted **outright, even if modified** (prevents tampered gates from lingering) |
+| **Runtime machinery** (`agent-gate`, hooks, `.agent-state/`, `governance.manifest.json`, `.dev-standards-manifest`) | Deleted **outright, even if modified** (prevents tampered gates from lingering) |
 | **Managed templates** (standards, templates, workflows, tests) | Deleted when installer markers are intact; locally modified files are kept and reported |
 | **Shared knowledge** (`AGENTS.md`, `docs/` history, `bugfix-log.md`) | **Kept** by default; `--force` backup-moves them to `.uninstall-backup-<timestamp>/` |
 
@@ -113,7 +113,7 @@ scripts/uninstall-standards             # uninstall
 <summary>Advanced flags, custom directory roots, `--as-skill` & supply-chain details (click to expand)</summary>
 
 - **Custom directory roots**: defaults are `docs/`, `scripts/`, `tests/`, `.githooks/` (`.github/` is platform-fixed); override via `--docs-dir`, `--scripts-dir`, `--tests-dir`, `--githooks-dir`. Root keys are parsed **only inside `paths:`** (flat keys like `profile.tests` are metadata). Contract filenames (`AGENTS.md`, gate path, change/bug artifacts) stay fixed for cross-repo portability.
-- **Layers, sources & overrides**: `--layer core|claude|ci|guard|pipeline` (omitted = `--all`), `--skill-dir <path>`, `--from <local>`, `--repo <url>`, `--ref <branch-or-tag>`, `--profile solo-fast|startup|enterprise-audit|auto`, `--model-tier high|mid|low`, `--wizard [--answers t,c,m]`, `--entry-file <path>` (dynamic thin entry bridge to `AGENTS.md`); `--check` compares versions read-only (exit 1 on drift); locally modified files are skipped unless `--force` (note `--upgrade` docs: files you have modified locally, which are kept untouched and reported); `--rollback [<id>]` restores snapshots.
+- **Layers, sources & overrides**: `--layer core|claude|ci|guard|pipeline` (omitted = `--all`), `--pack <name|all>` (e.g. `enterprise-masters`, `standards-modules`), `--extras`, `--adapt-agent`, `--rules-dir <path>`, `--skill-dir <path>`, `--from <local>`, `--repo <url>`, `--ref <branch-or-tag>`, `--profile solo-fast|startup|enterprise-audit|auto`, `--model-tier high|mid|low`, `--wizard [--answers t,c,m]`, `--entry-file <path>` (dynamic thin entry bridge to `AGENTS.md`); `--check` compares versions read-only (exit 1 on drift); locally modified files are skipped unless `--force` or 3-way merged via `--upgrade --merge` (note `--upgrade` docs: files you have modified locally, which are kept untouched and reported); `--rollback [<id>]` restores snapshots.
 - **Manual client skill linking (`--as-skill`)**: besides `npx skills`, run `install.sh --as-skill <all|/path/to/skills/dev-standards-bootstrap>` passing the full link path including the skill name (symlinks checkout; Windows uses `.dev-standards-skill-copy` copy fallback), or install via marketplace (`claude plugin marketplace add geekma/dev-standards-bootstrap` / `claude plugin install dev-standards-bootstrap@geekma-dev-standards`). Check versions via `bootstrap.sh --check <target>`.
 - **Supply chain**: avoid unverified `curl | bash` on `main`; pin a release tag with verification: `curl -fsSL https://raw.githubusercontent.com/geekma/dev-standards-bootstrap/vX.Y.Z/scripts/install.sh | bash -s -- . --ref vX.Y.Z --verify-sha256`. Root [`SHA256SUMS`](SHA256SUMS) is maintained by `scripts/release.sh checksums [--check]`.
 
@@ -156,7 +156,7 @@ scripts/uninstall-standards             # uninstall
 | **Bug Log & Same-Family Scan** | `bugfix-log.md` + `docs/bugs/BATCH-YYYYMMDD/`; mandatory **same-family** scan & mutually-exclusive root cause — fixes without family scan are rejected |
 | **Gradual Rollout & Model Tiers** | `enforcement.mode` (`strict\|ratchet\|advisory`), `init --wizard` (3 questions + 7-day advisory window), `model_tier` (`high\|mid\|low` — `low` switches to `AGENTS.lite.md` & ≤2 KB single-step `next --json`), `agent-gate fix` (6 rules), `doctor [--live] [--json]`, `metrics [--summary] [--json]` |
 | **Ecosystem Alignment & Exports** | Clear division: `BMAD / Spec Kit` (specs/tasks) → `Superpowers` (execution) → `dev-standards-bootstrap` (gates/evidence/RTVM/waivers); `install-ci-adapter --diagnose-github \| --fix-pr` (Actions/CODEOWNERS/Rulesets); `agent-gate export --format sarif\|json\|csv` with SBOM/SAST/Secret signals |
-| **Telemetry & Extensions** | `scripts/friction-report.sh`, zero-dep read-only `scripts/mcp-governance-server.sh`, `ui-probe`, `mutation-spot`, L3 `release_authorized_by`, `commit-msg attribution gate` |
+| **Telemetry & Extensions** | `scripts/friction-report.sh`, zero-dep read-only `extras/mcp-governance-server.sh` (`--extras`), `ui-probe`, `mutation-spot`, L3 `release_authorized_by`, `commit-msg attribution gate` |
 | **Methodologies & Audits** | `METHODOLOGY.md` + `methodologies/` (`state-trigger-audit`, etc.); `audit-docs-consistency.sh` runs **G1–G16** invariant groups |
 
 ### Event-Driven Automation & Manual Boundaries
@@ -175,7 +175,7 @@ Once installed, gates run automatically on events — **you never invoke them ma
 <details>
 <summary>Manual debugging commands & governance details (click to expand)</summary>
 
-- **Daily CLI**: `scripts/agent-gate init --wizard|start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|export --format sarif|plan|resume|baseline|tc-index|review-models --draft`
+- **Daily CLI**: `scripts/agent-gate init --wizard|start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|policy|rtvm|plan-check|export --format sarif|plan|resume|baseline|tc-index|review-models --draft` + `scripts/run-and-stamp.sh`
 - **Same-day change batches (v3.18.0+)**: the **first L0/L1** change (or defect) of the day creates `BATCH-YYYYMMDD/`, later same-day L0/L1 join via section anchors; **L2/L3 must use their own directory**. Defect six-file sets batch daily by default.
 - **Token discipline & self-evolution**: shipped `AGENTS.md` enforces a **15-rule** resource discipline; derived skills (`derived_from: dev-standards-bootstrap`) evolve independently and are skipped on upgrade (`bootstrap.sh --derived-report`).
 
@@ -213,13 +213,18 @@ dev-standards-bootstrap/
 ├── README.md                               # English documentation (this file)
 ├── README.zh-CN.md                         # Chinese documentation
 ├── LICENSE                                 # MIT License
+├── AGENTS.md                               # Source-repo anti-bloat & governance pointer (NOT shipped)
+├── LITE_START.md                           # 5-minute quickstart guide
+├── QUICK-REFERENCE.md                      # 1-page top-15 GATE-E fixes & core env vars
+├── .complexity-budget                      # Non-increasing complexity budget ratchet (6 metrics)
 ├── .gitattributes                          # Enforces LF line endings for scripts, hooks, templates, config & markdown
 ├── SHA256SUMS                              # Core deliverable SHA-256 checksums (generated/verified by scripts/release.sh checksums [--check])
 ├── MAINTAINER.md                           # Maintainer notes (NOT shipped with the skill): file roles / change-coupling table / the two self-tests and their order / version carriers / per-version upgrade actions
-├── CAPABILITY-COMPARISON.md                # Three-way contribution analysis (model / harness / governance) behind the Measured Impact section
+├── CAPABILITY-COMPARISON.md                # Three-way contribution analysis (model / harness / governance) behind the Why section
 ├── 能力对比分析.md                          # Chinese edition of the capability comparison
 ├── .github/
-│   └── workflows/ci.yml                    # This repo's own CI (not shipped as a template): runs both self-test suites once each on every PR and push to main, and hard-gates the committed suite baseline against the run's receipt
+│   ├── workflows/ci.yml                    # This repo's own CI (not shipped as a template): runs both self-test suites once each on every PR and push to main, and hard-gates the committed suite baseline against the run's receipt
+│   └── workflows/complexity-budget.yml     # CI complexity budget ratchet workflow
 ├── .claude-plugin/
 │   ├── plugin.json                         # Claude Code plugin manifest — this repo IS the plugin (skill discovered at repo root)
 │   └── marketplace.json                    # Marketplace entry: claude plugin marketplace add geekma/dev-standards-bootstrap
@@ -236,9 +241,10 @@ dev-standards-bootstrap/
 │   │   ├── shard-plan.sh                   # Source-layer only (NOT shipped): LPT 6-shard cost balancer reading tests/.shard-plan-costs.tsv -> tests/run-tests.sh
 │   │   ├── mutation-check.sh               # Source-layer only (NOT shipped): checker self-test — four fixed mutations must turn the fast checkers red, inside throwaway copies only
 │   │   ├── ci-summary.sh                   # Source-layer only (NOT shipped): renders the CI run summary and hard-gates tests/.suite-baseline against the receipt's passed count
+│   │   ├── complexity-budget.sh            # Source-layer only (NOT shipped): enforces the 6-metric non-increasing .complexity-budget ratchet
 │   │   ├── batch-metrics.sh                # Source-layer only (NOT shipped): per-batch cost ledger (turns / edits / polls / full-suite runs / wall time) in .agent-state
 │   │   ├── replay-plan.sh                  # Source-layer only (NOT shipped): read-only replay of historical change diffs through today's `-T auto` resolver vs the sections 05 records — reports FULL-fallback rate and false negatives
-│   │   ├── lib-source-facts.sh             # Source-layer only (NOT shipped): shared read-only fact helpers used by the six tools above
+│   │   ├── lib-source-facts.sh             # Source-layer only (NOT shipped): shared read-only fact helpers used by the scripts/dev tools above
 │   │   ├── sync-local-wrappers.sh          # Source-layer only (NOT shipped): enforces 7 single-source 3-line exec wrappers -> resources/templates/*
 │   │   └── setup-branch-protection.sh      # Source-layer only (NOT shipped): prints the gh api payload for the required check (dry run); `--apply` mutates the remote
 │   ├── release.sh                          # Source-layer only (NOT shipped): release carrier check / mechanical version bump / local annotated tag; never generates the CHANGELOG prose
@@ -249,11 +255,12 @@ dev-standards-bootstrap/
 │   ├── evidence-round.sh                   # Parallel 6-shard evidence round runner with freeze guard and tree-fingerprint receipt (installed by --guard)
 │   ├── eval-cases                          # Eval-case derivation runner (experimental; source-layer wrapper of extras/eval-cases.sh)
 │   └── eval-rescore                        # Eval rescore runner (experimental; source-layer wrapper of extras/eval-rescore.sh)
-├── packs/                                  # Optional extension packs (installed via --pack enterprise-masters or --profile enterprise-audit)
-│   └── enterprise-masters/                 # Extended 10 SDLC masters (P00, P01, P03–P09, P12) complementing the 3 core masters
+├── packs/                                  # Optional extension packs (installed via --pack <name> or --profile enterprise-audit)
+│   ├── enterprise-masters/                 # Extended 10 SDLC masters (P00, P01, P03–P09, P12) complementing the 3 core masters
+│   └── standards-modules/                  # On-demand standards modules (ux-ui, ops-release, ai-review, lifecycle-ref)
 ├── extras/                                 # Optional experimental assets (installed only via --extras; excluded from default --all)
 │   ├── behavior-extract.sh, eval-cases.sh, eval-rescore.sh, github-reviewer-rescore.yml, mcp-governance-server.sh
-├── archive/                                # Source-only (NOT shipped): historical standards changelog archive v1.0.0–v4.13.1 (ITEM-40; moved out of resources/ by CHG-160)
+├── archive/                                # Source-only (NOT shipped): historical standards changelog archive v1.0.0–v4.14.2 (ITEM-40; moved out of resources/ by CHG-160)
 │   └── STANDARDS_CHANGELOG_ARCHIVE.md
 ├── screenshots/                            # README screenshots (motivation, gate blocking, artifacts, gate-5 review)
 ├── tests/
@@ -304,7 +311,6 @@ dev-standards-bootstrap/
         ├── governance-smoke.sh             # Lightweight target-repo governance smoke self-check (ITEM-41, -> tests/)
         ├── ui-probe.sh                     # Optional Node+Playwright DOM geometry probe (Batch F, exits 3 when unavailable, CHG-166)
         ├── uninstall-standards.sh          # One-step uninstall: tiered removal + marker-verified delete + backup-move for shared assets (v3.43.0)
-        ├── coding-record.md                # Per-change coding record template for docs/changes/<CHG>/04.5-coding-record.md (NOT shipped — the agent writes it per change)
         ├── stamp-provenance.sh             # Provenance stamper: reads author/host/time from the environment (v3.17.0; batch-aware v3.18.0; --all v3.22.0)
         ├── run-and-stamp.sh                # Runtime evidence signer: executes tests, redacts secrets, binds exit code/UTC/tree/CI SHA (P2-4)
         ├── bugfix-log.md                   # Repo-level bug-fix index template (copied to docs/bugfix-log.md)
@@ -317,7 +323,7 @@ dev-standards-bootstrap/
         ├── agent-governance.yml            # Team-reviewable governance config record (copied to .agent-governance.yml)
         ├── pre-commit, pre-push, commit-msg  # Git hook templates (commit-msg: attribution gate)
         ├── install-hook-adapter.sh         # Detects local AI clients (env > repo > PATH), emits dynamic/global hook contracts (--offline / --reprobe + cache), and self-verifies wiring (--verify-wiring)
-        ├── install-ci-adapter.sh           # Dynamic non-GitHub CI & branch-protection adapter (--detect / --print-contract / --print-branch-protection-contract / --verify-wiring)
+        ├── install-ci-adapter.sh           # Dynamic CI & branch-protection adapter (--detect / --print-contract / --print-branch-protection-contract / --verify-wiring / --diagnose-github / --fix-pr)
         ├── session-gate.sh                  # Session-time enforcement: start [--full] = incremental-by-default audit + defect-signal interactive options, idle = gate stop equivalent + SHIFT-GUARD
         ├── bug-autointent.sh               # Defect discovery entry: signal -> full six-piece skeleton + fingerprint rate-limit (v3.43.0)
         ├── generate-reading-pack.sh        # Reading-pack generator: clause registry -> type-filtered slice, anchors fail-closed (v3.46.0)
@@ -342,12 +348,12 @@ dev-standards-bootstrap/
 
 ### CI & Self-Tests
 
-This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden suite in parallel on every PR and push to `main` (**there is no soft mode and no double run in CI**, bounded by `timeout-minutes: 15`; aggregate `agent-governance` check by 5):
+This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden suite in parallel on every PR and push to `main` (**there is no soft mode and no double run in CI**, bounded by `timeout-minutes: 15`; aggregate `agent-governance` check by 5 minutes):
 
 | Job | Command & Role |
 |---|---|
 | **Source-layer audit** | `tests/audit-standards-src.sh` — verifies version chain, keyword matrices, and tautology-proof checks (assertions: 841) |
-| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2619 golden-case assertions, bash + git only) |
+| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2627 golden-case assertions, bash + git only) |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` — non-increasing ratchet on core complexity |
 
 ```bash

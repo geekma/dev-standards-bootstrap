@@ -1,8 +1,8 @@
 # Copy this file as .agent-governance.yml and adapt the paths for the project.
 # NOTE: this is a team-reviewable SUMMARY. The authoritative artifact set is what
-# scripts/agent-gate begin enforces (7 non-empty files below); keep both in sync.
+# scripts/agent-gate begin enforces (8 non-empty files below); keep both in sync.
 
-# ── 场景化预设 Profile（v4.18.2，CHG-170）─────────────────────────────────────
+# ── 场景化预设 Profile（v4.19.0，CHG-170）─────────────────────────────────────
 # 可选顶层键 governance_profile: solo-fast | startup | enterprise-audit（亦支持 enforcement.profile）
 #   - solo-fast        -> 默认 enforcement.mode = advisory（非安全门仅告警并记入摩擦日志）
 #   - startup          -> 默认 enforcement.mode = ratchet（存量变更 advisory，新变更 strict）
@@ -76,6 +76,7 @@ bugs_root: docs/bugs
 required_before_source_write:
   - 00-intent.md
   - 00-governance.json
+  - 00.5-communication.md
   - 01-spec.md
   - 02-code-impact-analysis.md
   - 03-modification-plan.md
@@ -160,3 +161,10 @@ provenance:
 #   verify_cache_ttl: 30
 #   suite_mode: adopt
 #   dim_probe: 0
+#
+# ── 仓库画像、变更模式与防弱化可选键（v4.7+）───────────────────────────────────────
+# code_extensions: rs,kt            # 追加源码后缀（叠加默认 22 种后缀，不覆盖）
+# scopes: []                        # 单仓多模块作用域（bootstrap --verify-profile 校验）
+# test_weakening_patterns: []       # 追加 GATE-E160 测试弱化扫描模式
+# change_card_mode: off             # on 时支持 L0/L1 单文件变更卡（00-lite-change-card.md）
+# red_classifier: ""                # 可选覆写 record-red 失败分类规则

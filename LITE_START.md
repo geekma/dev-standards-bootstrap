@@ -9,16 +9,15 @@ git clone https://github.com/geekma/dev-standards-bootstrap.git ~/.dev-standards
 bash ~/.dev-standards-bootstrap/dev-standards-bootstrap/scripts/install.sh --from ~/.dev-standards-bootstrap/dev-standards-bootstrap --verify-sha256 --dry-run .
 ```
 
-确认预览无误后，先让工具自动分析当前仓库并推荐 `--profile`，或直接用 `--profile auto` 一键落盘：
+确认预览无误后，可用 `--recommend` 自动推荐，或用 `--wizard` / `--model-tier low`（含 `AGENTS.lite.md` + `00-lite-change-card.md`）一键初始化：
 
 ```bash
-bash ~/.dev-standards-bootstrap/dev-standards-bootstrap/scripts/install.sh --from ~/.dev-standards-bootstrap/dev-standards-bootstrap --recommend .
-bash ~/.dev-standards-bootstrap/dev-standards-bootstrap/scripts/bootstrap.sh --all --profile auto .
+bash ~/.dev-standards-bootstrap/dev-standards-bootstrap/scripts/install.sh --from ~/.dev-standards-bootstrap/dev-standards-bootstrap --wizard .
+# 或非交互直装：bootstrap.sh --all --profile auto [--model-tier low] .
+# 已安装仓库也可随时跑：scripts/agent-gate init --wizard [--answers solo,low,low]
 ```
 
-- `solo-fast`：写入 `governance_profile: solo-fast`（对应 `enforcement.mode: advisory`，除密钥泄露与参数错误外仅告警并记录，适合新仓与个人试点）。
-- `startup`：写入 `governance_profile: startup`（对应 `enforcement.mode: ratchet`，存量变更只告警、新建变更严格阻断）。
-- `enterprise-audit`：写入 `governance_profile: enterprise-audit`（对应 `enforcement.mode: strict`，全量严格门禁，零配置默认等价）。
+> 3 档预设 Profile 规则（`solo-fast` / `startup` / `enterprise-audit`）见 [`README.zh-CN.md`](README.zh-CN.md#安装)。
 
 ## 2. 日常 5 条命令（4 分钟跑通首个变更）
 

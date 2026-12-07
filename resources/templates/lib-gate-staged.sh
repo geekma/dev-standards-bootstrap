@@ -381,12 +381,6 @@ gov_record() { # <governance-file> <change-id> -> that change's JSON object, one
     | grep -E "\"change_id\"[[:space:]]*:[[:space:]]*\"${id}\"" 2>/dev/null \
     | head -n 1 || true
 }
-if ! command -v json_field >/dev/null 2>&1; then
-json_field() { # <json-line> <key> -> value
-  local line="$1" key="$2"
-  printf '%s' "$line" | sed -nE "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\"([^\"]*)\".*/\1/p" 2>/dev/null | head -n 1 || true
-}
-fi
 # v3.28.0 (CHG-071 复盘): bug_ref may be a flat string OR a flat string array —
 # the old check extracted only flat strings, so every change declaring an array
 # silently skipped the six-piece validation (fail-open). Returns one value per
@@ -604,7 +598,7 @@ die_e152() { die "GATE-E152: $1"; }  # single E152 die site (T41); CHG-167 reuse
 
 unknown_stage() { # <stage> — single E78 die site (T41)
   local s="${1:-}" extra=""
-  [[ -n "$s" ]] || { s="<none>"; extra=" (expected pre-write/staged/stop/core/scope/rtvm/commit-msg/shift)"; }
+  [[ -n "$s" ]] || { s="<none>"; extra=" (expected pre-write/staged/spec/design/testplan/stop/close/ci/core/scope/rtvm/commit-msg/shift)"; }
   die "GATE-E78: unknown stage '$s'$extra"
 }
 
@@ -1241,10 +1235,6 @@ gate_staged_dispatch() {
       plan_run "$id" write | sed -n 's/^plan: /agent-gate: plan: /p' || true
     fi
     review_plan_seed "$id"
-    ;;
-  end)
-    rm -f "$active_file"
-    echo "agent-gate: active change cleared"
     ;;
   check-confirm)
     # v3.55.0 (CHG-068, REQ-1002): read-only confirmation-gate probe for

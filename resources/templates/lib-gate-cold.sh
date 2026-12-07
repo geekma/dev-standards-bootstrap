@@ -1409,7 +1409,7 @@ _cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] [explicit_tier] -> J
         pm=$(awk '/"matcher"[[:space:]]*:/{m=$0} /agent-gate.*pre-write/{if (m!=""){print m; exit}}' "$cfg" 2>/dev/null | sed -nE 's/.*"matcher"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -1 || true)
         [[ -n "$pm" ]] || pm="Edit|Write"
         local _pm_lc; _pm_lc=$(printf '%s' "$pm" | tr '[:upper:]' '[:lower:]')
-        if [[ "$_pm_lc" =~ (^|[^a-z])(bash|shell)([^a-z]|$) || "$_pm_lc" == "all" ]]; then bwi="true"; else bwi="false"; fi
+        if [[ "$_pm_lc" =~ (^|[^a-z])(bash|shell)([^a-z]|$) || "$_pm_lc" == "all" || "$_pm_lc" == "*" ]]; then bwi="true"; else bwi="false"; fi
       fi
       evs='[]'
     else
@@ -1594,30 +1594,34 @@ export_cmd() { # [--format sarif|json|csv] [--change CHG] [--sbom f] [--sast f] 
   local _sf; for _sf in "$sbom" "$sast" "$secret"; do
     [[ -z "$_sf" || -f "$_sf" ]] || { echo "agent-gate: export missing signal file: $_sf" >&2; exit 2; }
   done
+  local cdir=""
   [[ -n "$cid" ]] || cid=$(active_change_quiet)
+  [[ -n "$cid" && "$cid" != "none" ]] && cdir=$(change_dir "$cid" 2>/dev/null || printf '%s/%s' "$change_root" "$cid")
   if _fp=$(_ag_fastpath_py 2>/dev/null); then
-    _res=$(python3 "$_fp" export-evidence "$fmt" "$(_ag_py_path "$repo_root")" "$cid" "$(_ag_py_path "$sbom")" "$(_ag_py_path "$sast")" "$(_ag_py_path "$secret")" "$(_ag_py_path "$change_root")") || return $?
+    _res=$(python3 "$_fp" export-evidence "$fmt" "$(_ag_py_path "$repo_root")" "$cid" "$(_ag_py_path "$sbom")" "$(_ag_py_path "$sast")" "$(_ag_py_path "$secret")" "$(_ag_py_path "$change_root")" "$(_ag_py_path "$cdir")") || return $?
   else
+    for _sf in "$sbom" "$sast" "$secret"; do [[ -z "$_sf" ]] || json_sanity_check "$_sf" || { echo "agent-gate: export invalid signal JSON: $_sf" >&2; return 2; }; done
     [[ -n "$sbom" ]] || { [[ -f "$repo_root/.agent-state/signals/sbom.json" ]] && sbom="$repo_root/.agent-state/signals/sbom.json" || true; }
     [[ -n "$sast" ]] || { for _sf in "$repo_root/.agent-state/signals/sast.sarif" "$repo_root/.agent-state/signals/sast.json"; do [[ -f "$_sf" ]] && { sast="$_sf"; break; }; done; }
     [[ -n "$secret" ]] || { [[ -f "$repo_root/.agent-state/signals/secret.json" ]] && secret="$repo_root/.agent-state/signals/secret.json" || true; }
-    local now_utc rsk="unknown" sb_p="false" sb_fmt="none" sb_n=0 sa_p="false" sa_n=0 sc_p="false" sc_n=0
-    now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
-    cid="${cid:-none}"
-    [[ -f "$change_root/$cid/00-governance.json" ]] && rsk=$(sed -nE 's/.*"risk_level"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$change_root/$cid/00-governance.json" | head -n 1 || true)
-    if [[ -n "$sbom" ]]; then
-      sb_p="true"
-      if grep -q '"CycloneDX"' "$sbom" 2>/dev/null; then sb_fmt="cyclonedx"; sb_n=$(grep -c '"name"' "$sbom" 2>/dev/null || true); sb_n="${sb_n:-0}"
-      elif grep -q '"spdxVersion"' "$sbom" 2>/dev/null; then sb_fmt="spdx"; sb_n=$(grep -c '"SPDXID"' "$sbom" 2>/dev/null || true); sb_n="${sb_n:-0}"
-      fi
-    fi
+    local now_utc rsk="unknown" _has_gov=0 sb_p="false" sb_fmt="none" sb_n=0 sa_p="false" sa_n=0 sc_p="false" sc_n=0 _sigs _ev_j="" _sar_r="" _csv_r=""
+    now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown); cid="${cid:-none}"
+    [[ -n "$cdir" && -f "$cdir/00-governance.json" ]] && { _has_gov=1; rsk=$(sed -nE 's/.*"risk_level"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$cdir/00-governance.json" | head -n 1 || true); }
+    [[ -n "$sbom" ]] && { sb_p="true"; if grep -q '"CycloneDX"' "$sbom" 2>/dev/null; then sb_fmt="cyclonedx"; sb_n=$(grep -c '"name"' "$sbom" 2>/dev/null || true); elif grep -q '"spdxVersion"' "$sbom" 2>/dev/null; then sb_fmt="spdx"; sb_n=$(grep -c '"SPDXID"' "$sbom" 2>/dev/null || true); fi; sb_n="${sb_n:-0}"; }
     [[ -n "$sast" ]] && { sa_p="true"; sa_n=$(grep -c '"ruleId"' "$sast" 2>/dev/null || true); sa_n="${sa_n:-0}"; }
     [[ -n "$secret" ]] && { sc_p="true"; sc_n=$(grep -cE '"(RuleID|rule_id|DetectorName)"' "$secret" 2>/dev/null || true); sc_n="${sc_n:-0}"; }
-    local _sigs; _sigs=$(printf '{"sbom":{"present":%s,"format":"%s","components":%d},"sast":{"present":%s,"findings":%d},"secret":{"present":%s,"findings":%d,"redacted":true}}' "$sb_p" "$sb_fmt" "$sb_n" "$sa_p" "$sa_n" "$sc_p" "$sc_n")
+    _sigs=$(printf '{"sbom":{"present":%s,"format":"%s","components":%d},"sast":{"present":%s,"findings":%d},"secret":{"present":%s,"findings":%d,"redacted":true}}' "$sb_p" "$sb_fmt" "$sb_n" "$sa_p" "$sa_n" "$sc_p" "$sc_n")
+    [[ "$_has_gov" -eq 1 ]] && { _ev_j=$(printf '{"kind":"governance","rule_id":"GOV-META","severity":"note","status":"pass","source":"00-governance.json","detail":"risk_level=%s"}' "$(json_escape "${rsk:-unknown}")"); _sar_r=$(printf '{"ruleId":"GOV-META","level":"note","message":{"text":"[governance:pass] risk_level=%s"}}' "$(json_escape "${rsk:-unknown}")"); _csv_r=$(printf '%s,governance,GOV-META,note,pass,00-governance.json,risk_level=%s\n' "$cid" "${rsk:-unknown}"); }
+    if [[ "$sc_p" == "true" ]]; then
+      local _sev="note" _st="pass"; [[ "$sc_n" -gt 0 ]] && { _sev="error"; _st="fail"; }
+      _ev_j="${_ev_j:+${_ev_j},}$(printf '{"kind":"secret","rule_id":"SECRET-SIGNAL","severity":"%s","status":"%s","source":"signals","detail":"findings=%d [REDACTED]"}' "$_sev" "$_st" "$sc_n")"
+      _sar_r="${_sar_r:+${_sar_r},}$(printf '{"ruleId":"SECRET-SIGNAL","level":"%s","message":{"text":"[secret:%s] findings=%d [REDACTED]"}}' "$_sev" "$_st" "$sc_n")"
+      _csv_r="${_csv_r}$(printf '%s,secret,SECRET-SIGNAL,%s,%s,signals,findings=%d [REDACTED]\n' "$cid" "$_sev" "$_st" "$sc_n")"
+    fi
     case "$fmt" in
-      json) _res=$(printf '{"schema_version":"1","change_id":"%s","exported_at":"%s","evidence":[{"kind":"governance","rule_id":"GOV-META","severity":"note","status":"pass","source":"00-governance.json","detail":"risk_level=%s"}],"signals":%s}' "$(json_escape "$cid")" "$now_utc" "$(json_escape "${rsk:-unknown}")" "$_sigs") ;;
-      csv) _res=$(printf 'change_id,kind,rule_id,severity,status,source,detail\n%s,governance,GOV-META,note,pass,00-governance.json,risk_level=%s\n%s,secret,SECRET-SIGNAL,%s,%s,signals,findings=%d [REDACTED]' "$cid" "${rsk:-unknown}" "$cid" "$([[ "$sc_n" -gt 0 ]] && echo error || echo note)" "$([[ "$sc_n" -gt 0 ]] && echo fail || echo pass)" "$sc_n") ;;
-      sarif) _res=$(printf '{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":"dev-standards-bootstrap","version":"fallback"}},"results":[{"ruleId":"GOV-META","level":"note","message":{"text":"[governance:pass] risk_level=%s"}}],"properties":{"change_id":"%s","exported_at":"%s","signals":%s}}]}' "$(json_escape "${rsk:-unknown}")" "$(json_escape "$cid")" "$now_utc" "$_sigs") ;;
+      json) _res=$(printf '{"schema_version":"1","change_id":"%s","exported_at":"%s","evidence":[%s],"signals":%s}' "$(json_escape "$cid")" "$now_utc" "$_ev_j" "$_sigs") ;;
+      csv) _res=$(printf 'change_id,kind,rule_id,severity,status,source,detail\n%s' "${_csv_r%$'\n'}") ;;
+      sarif) _res=$(printf '{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":"dev-standards-bootstrap","version":"fallback"}},"results":[%s],"properties":{"change_id":"%s","exported_at":"%s","signals":%s}}]}' "$_sar_r" "$(json_escape "$cid")" "$now_utc" "$_sigs") ;;
     esac
   fi
   if [[ -n "$outf" ]]; then
@@ -1752,17 +1756,18 @@ doctor_cmd() { # [--json] [--live [--arm|--verify]] — ITEM-47 + H-1/H-3 diagno
   fi
   # H-1 static single-wiring check for .claude/settings.json
   if [[ -f "$repo_root/.claude/settings.json" ]]; then
-    local _hw_err="" _fp_dh=""
+    local _hw_err="" _fp_dh="" _hw_msg=".claude/settings.json has all 6 hooks wired once"
     if _fp_dh=$(_ag_fastpath_py 2>/dev/null); then
       _hw_err=$(python3 "$_fp_dh" doctor-hooks "$(_ag_py_path "$repo_root/.claude/settings.json")" 2>/dev/null || echo "invalid JSON")
     else
+      _hw_msg=".claude/settings.json pre-write hook wired once (fallback check)"
       local _pc_cnt
       _pc_cnt=$(grep -c 'agent-gate --stage pre-write' "$repo_root/.claude/settings.json" 2>/dev/null || true)
       if [[ "${_pc_cnt:-0}" -gt 1 ]]; then _hw_err="duplicate pre-write hooks ($_pc_cnt)"
       elif [[ "${_pc_cnt:-0}" -eq 0 ]]; then _hw_err="missing pre-write hook"; fi
     fi
     if [[ -z "$_hw_err" ]]; then
-      _doc_add "hook_wiring" "ok" ".claude/settings.json has all 6 hooks wired once" ""
+      _doc_add "hook_wiring" "ok" "$_hw_msg" ""
     else
       _doc_add "hook_wiring" "fail" "$_hw_err" "$scripts_dir/install-hook-adapter --client claude"
     fi
@@ -2908,8 +2913,8 @@ rtvm_cmd() { # check|render|import|stats <CHG|file> [--json] — P2-2 structured
 print_help_cmd() {
   cat <<'EOF'
 Usage:
-  scripts/agent-gate begin <change-id>
-  scripts/agent-gate end
+  scripts/agent-gate begin <change-id> [--scaffold [--risk L0|L1|L2|L3]]
+  scripts/agent-gate end | status [--json] | resume <change-id>
   scripts/agent-gate metrics [--summary [--json]] [--report md|html]
   scripts/agent-gate plan-check [<change-id>|<file>] [--json]  # P1-5: DAG cycle/critical-path/est-ratio check
   scripts/agent-gate doctor [--json|--live [--arm|--verify [--json]]]  # governance health & live hook wiring verification (v4.10.0/v4.18.0)
@@ -2917,15 +2922,15 @@ Usage:
   scripts/agent-gate init --wizard [--answers <t,c,m>] [--dry-run] [--json]  # v4.21.0: 3-question wizard + 7d advisory window
   scripts/agent-gate export [--format sarif|json|csv] [--change <CHG>] [--sbom <f>] [--sast <f>] [--secret <f>] [--out <f>]  # v4.21.0: evidence bundle export
   scripts/agent-gate session-start          # v3.90.2: write the session handshake (runtime/model/window, P0-1)
-  scripts/agent-gate plan <change-id> [--dry-run|--explain]  # v3.90.2: read-only test-scope decision (P1-1/P1-2)
+  scripts/agent-gate plan <change-id> [--dry-run|--explain|--json] [--refresh-profile]  # v3.90.2: read-only test-scope decision
   scripts/agent-gate baseline <change-id> [--write]          # v3.90.5: 5-number baseline snapshot (P0-0)
   scripts/agent-gate tc-index <change-id> [--write]          # v3.90.5: three-source TC index cache (P1-2)
   scripts/agent-gate review-plan <change-id> [--json|--write|--approve <model>]  # v3.90.4: runtime-aware review plan; deep/high-cost needs USER consent
   scripts/agent-gate start <change-id> [--risk L0|L1|L2|L3]  # v4.8.0: atomic scaffold + session-start + begin (ITEM-25)
   scripts/agent-gate advance [change-id]                     # v4.8.0: auto-advance next unpassed stage gate (ITEM-26)
   scripts/agent-gate next [change-id] [--json]               # v4.8.0: read-only state-machine wizard (ITEM-27)
-  scripts/agent-gate fix [change-id]                         # v4.8.0: mechanical P00-P12 / RTVM / provenance fix (ITEM-28)
-  scripts/agent-gate policy [--code <GATE-E>|--family <name>|--json|--check]  # P2-1: declarative gate policy table
+  scripts/agent-gate fix [change-id] [--dry-run] [--json] [--only <rule>]  # v4.8.0/P0-5: mechanical rtvm/masters/provenance fix
+  scripts/agent-gate policy [--code <GATE-E>|--family <name>|--file <path>|--json|--check]  # P2-1: declarative gate policy table
   scripts/agent-gate rtvm check|render|import|stats <CHG|file>  # P2-2: structured rtvm.json validator/renderer
   scripts/agent-gate record-red <change-id> [--layer unit|api|e2e|manual] [--target-tests <spec>] [--accept-unclassified <reason>] -- <cmd> # v4.8.0/v4.15.0: record classified red-first receipt
   scripts/agent-gate record-green <change-id> -- <cmd>       # v4.15.0: record matching green receipt after tree change
@@ -2934,13 +2939,12 @@ Usage:
   scripts/agent-gate ui-probe [--check|--eval-fixture <json>|--url <url>] # v4.16.0: optional Playwright DOM geometry probe (exit 3 when unavailable)
   scripts/agent-gate seed-context | confirm-context <user>   # v4.17.0: draft / confirm P12-P02-P03 project context (src: paths must exist)
   scripts/agent-gate brief <stage> [CHG]                     # v4.17.0: stage handoff brief with brief_sha (downstream must ack)
-  scripts/agent-gate dispatch --pack <stage> [CHG]           # v4.17.0: write the pack + dispatch-ledger row (L2+ refuses on gaps)
   scripts/agent-gate docs-snapshot [CHG]                     # v4.17.0: local sha256 archive of docs/ (not tracked)
   scripts/agent-gate review-models [--discover|--print-contract|--verify [path]|--draft [path]] # v4.7.0/v4.18.0: zero-dep review model discovery, schema check & unconfirmed draft
-  scripts/agent-gate dispatch <stage> [CHG] [--json]   # v3.94.0: read-only P0-P8 dispatch-prompt skeleton (never a gate)
+  scripts/agent-gate dispatch <stage> [CHG] [--json|--pack]   # v3.94.0/v4.17.0: read-only dispatch skeleton or --pack ledger
   scripts/agent-gate cost-line <change-id>        # v3.90.2: append the execution-cost line to 09 (P0-15)
   scripts/agent-gate --stage pre-write [--file path]
-  scripts/agent-gate --stage spec | --stage design | --stage testplan   # v3.89.0: stateless stage gates (CHG-117)
+  scripts/agent-gate --stage spec | --stage design | --stage testplan | --stage close [<1-8>|<CHG>]
   scripts/agent-gate --stage core   # v3.92.2: stateless E150/E151/E153 (environment + red→green + independence)
   scripts/agent-gate --stage scope  # v3.92.2: stateless E152 (change-scope budget)
   scripts/agent-gate --stage rtvm   # v3.92.2: stateless E154 (unverified RTVM REQs must be declared)
@@ -2954,7 +2958,7 @@ Usage:
   scripts/agent-gate check-smoke                 # exit 0/1/2, read-only (v3.71.0)
   scripts/agent-gate preflight <change-id> [--json] # exit 0/1/2, read-only probe (v3.72.0; v3.82.0 adds the delivery shape face E85/E114/E115/E117/E46)
 metrics prints one JSON object per change (JSON Lines) with stage timestamps and derived review/artifact telemetry.
-All projects are governed against 13 project masters (P00..P12) under docs/project/.
+All projects default to 3 core masters (P02/P10/P11; full 13 masters P00..P12 via --pack enterprise-masters) under docs/project/.
 EOF
 }
 fi

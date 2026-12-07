@@ -147,10 +147,6 @@ def cmd_metrics_summary(args):
     return 0
 
 
-def _fr_jesc(s):
-    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "").replace("\t", " ")
-
-
 def cmd_friction(args):
     if len(args) != 3:
         sys.stderr.write("lib-fastpath: friction expects 3 args\n")
@@ -185,9 +181,9 @@ def cmd_friction(args):
     top3_pct = (top3_n * 100.0 / tot) if tot > 0 else 0.0
 
     if jmode == 1:
-        kinds_str = ",".join(f'"{_fr_jesc(k)}":{v}' for k, v in sorted_kinds)
-        codes_str = ",".join(f'{{"code":"{_fr_jesc(k)}","count":{v}}}' for k, v in sorted_codes[:top])
-        chgs_str = ",".join(f'{{"change_id":"{_fr_jesc(k)}","count":{v}}}' for k, v in sorted_changes[:top])
+        kinds_str = ",".join(f'"{_jesc(k)}":{v}' for k, v in sorted_kinds)
+        codes_str = ",".join(f'{{"code":"{_jesc(k)}","count":{v}}}' for k, v in sorted_codes[:top])
+        chgs_str = ",".join(f'{{"change_id":"{_jesc(k)}","count":{v}}}' for k, v in sorted_changes[:top])
         sys.stdout.write(
             f'{{"total":{tot},"top3_share_pct":{top3_pct:.1f},"by_kind":{{{kinds_str}}},"by_code":[{codes_str}],"by_change":[{chgs_str}]}}\n'
         )
@@ -212,12 +208,6 @@ def _pc_trim(s):
     s = re.sub(r"^[ \t`]+|[ \t`]+$", "", s)
     s = re.sub(r"<!--[^>]*-->", "", s)
     return re.sub(r"^[ \t]+|[ \t]+$", "", s)
-
-
-def _fmt_num(x):
-    if float(x).is_integer():
-        return str(int(x))
-    return f"{x:g}"
 
 
 def cmd_plan_check(args):
@@ -564,11 +554,12 @@ def _read_ds_version(repo_root):
 
 
 def cmd_export_evidence(args):
-    if len(args) not in (6, 7):
-        sys.stderr.write("lib-fastpath: export-evidence expects <fmt> <repo_root> <chg> <sbom> <sast> <secret> [change_root]\n")
+    if len(args) not in (6, 7, 8):
+        sys.stderr.write("lib-fastpath: export-evidence expects <fmt> <repo_root> <chg> <sbom> <sast> <secret> [change_root] [change_dir]\n")
         return 2
     fmt, root, cid, sbom_p, sast_p, secret_p = args[:6]
-    chg_root = args[6] if len(args) == 7 and args[6] else os.path.join(root, "docs", "changes")
+    chg_root = args[6] if len(args) >= 7 and args[6] else os.path.join(root, "docs", "changes")
+    cdir_arg = args[7] if len(args) >= 8 and args[7] else ""
     if fmt not in ("sarif", "json", "csv"):
         sys.stderr.write(f"agent-gate: export invalid format '{fmt}' (expected sarif|json|csv)\n")
         return 2
@@ -583,13 +574,17 @@ def cmd_export_evidence(args):
                 cid = ""
     if not cid:
         cid = "none"
-    cdir = os.path.join(chg_root, cid) if cid != "none" else ""
+    cdir = cdir_arg if (cid != "none" and cdir_arg) else (os.path.join(chg_root, cid) if cid != "none" else "")
     cdir_rel = os.path.relpath(cdir, root).replace("\\", "/") if cdir else ""
     evidence = []
     if cdir and os.path.isfile(os.path.join(cdir, "00-governance.json")):
         try:
             with open(os.path.join(cdir, "00-governance.json"), "r", encoding="utf-8", errors="replace") as fh:
-                gd = json.loads(fh.read().splitlines()[0])
+                raw_g = fh.read().strip()
+            try:
+                gd = json.loads(raw_g)
+            except Exception:
+                gd = json.loads(raw_g.splitlines()[0])
             evidence.append({
                 "kind": "governance",
                 "rule_id": "GOV-META",
@@ -606,8 +601,8 @@ def cmd_export_evidence(args):
                 rd = json.load(fh)
             rows = rd.get("rows") if isinstance(rd, dict) else []
             if isinstance(rows, list):
-                ver = sum(1 for r in rows if isinstance(r, dict) and r.get("status") == "verified")
-                bad = [r for r in rows if isinstance(r, dict) and r.get("status") != "verified"]
+                ver = sum(1 for r in rows if isinstance(r, dict) and r.get("status") in ("verified", "waived"))
+                bad = [r for r in rows if isinstance(r, dict) and r.get("status") not in ("verified", "waived")]
                 evidence.append({
                     "kind": "rtvm",
                     "rule_id": "RTVM-MATRIX",

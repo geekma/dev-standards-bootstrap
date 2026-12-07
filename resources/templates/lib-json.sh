@@ -249,4 +249,25 @@ rtvm_stats_json() { # <rtvm.json|01.5-rtvm-matrix.md> <change-id>
   printf '{"change_id":"%s","source":"%s","total":%d,"parsed":%d,"unparsed":%d,"tc_parse_rate":%s}\n' \
     "$(json_escape "${cid:-unknown}")" "$src" "$tot" "$ok" "$bad" "$rate"
 }
+
+json_sanity_check() { # <file> — zero-dep structural JSON validator (Bash 3.2+)
+  [[ -s "${1:-}" ]] || return 1
+  awk '
+    BEGIN { b=0; k=0; q=0; esc=0; non_ws=0; first="" }
+    {
+      n = length($0)
+      for (i = 1; i <= n; i++) {
+        c = substr($0, i, 1)
+        if (first == "" && c !~ /[ \t\r\n]/) first = c
+        if (c !~ /[ \t\r\n]/) non_ws = 1
+        if (esc) { esc = 0; continue }
+        if (q) { if (c == "\\") esc = 1; else if (c == "\"") q = 0; continue }
+        if (c == "\"") { q = 1; continue }
+        if (c == "{") b++; else if (c == "}") { b--; if (b < 0) exit 1 }
+        else if (c == "[") k++; else if (c == "]") { k--; if (k < 0) exit 1 }
+      }
+    }
+    END { if (!non_ws || (first != "{" && first != "[") || q != 0 || b != 0 || k != 0) exit 1 }
+  ' "$1"
+}
 fi

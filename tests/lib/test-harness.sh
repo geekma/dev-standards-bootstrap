@@ -367,6 +367,7 @@ seed_t53_delivery() { # <chg-id>
 
 t_install_session_gate() { # -> sandbox scripts/session-gate.sh (target-repo-realistic layout)
   cp "$SESSION_GATE_SRC" scripts/session-gate.sh && chmod +x scripts/session-gate.sh
+  cp "$ROOT/resources/templates/lib-gov-paths.sh" scripts/lib-gov-paths.sh
 }
 
 t_tc_landing() { # <04-file> <test-file> — append the TC 落点清单 face to a seeded 04

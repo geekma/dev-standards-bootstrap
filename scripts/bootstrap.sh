@@ -477,7 +477,7 @@ if [[ "$upgrade" == true && "$dry_run" != true ]]; then
     # used to skip self-update in total silence while still reporting success —
     # the user believed the upgrade ran. Say it out loud instead.
     if [[ ! -d "$SKILL_ROOT/.git" ]]; then
-      echo "NOTE       self-update unavailable: skill dir is not a git checkout ($SKILL_ROOT) — using the local copy as-is. Reinstall via git clone, or run with --from-remote <url>, for a full upgrade." >&2
+      echo "NOTE       self-update unavailable: skill dir is not a git checkout ($SKILL_ROOT) — using the local copy as-is. Reinstall via git clone or scripts/install.sh for a full upgrade." >&2
     else
       echo "NOTE       self-update unavailable: git not found on PATH — using the local copy as-is." >&2
     fi
@@ -1001,9 +1001,6 @@ file_sha256() {
     printf 'unknown'
   fi
 }
-_bs_json_esc() {
-  printf '%s' "${1:-}" | tr '\t\n\r' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
-}
 _save_manifest_base() { # <dest_rel> <file>
   [[ "$dry_run" != true && "$manifest_mode" != true ]] || return 0
   [[ -f "$2" ]] || return 0
@@ -1038,13 +1035,6 @@ trap '_manifest_flush || true' EXIT
 manifest_record() { # dest_rel dest — buffer upsert; flushed once via _manifest_flush
   local c; c=$(file_cksum "$2")
   _MANIFEST_BUF="${_MANIFEST_BUF}${c} ${1}"$'\n'
-}
-manifest_user_modified() { # dest_rel dest -> 0 = entry 存在且 hash 异（用户改过）
-  local e f
-  e=$(manifest_get "$1")
-  [[ -n "$e" ]] || return 1
-  f=$(file_cksum "$2")
-  [[ "$e" != "$f" ]]
 }
 
 # D5 (v3.16.0): the standards upgrade log belongs to the SKILL, not the target.
@@ -1475,12 +1465,19 @@ install_selected_packs() {
   done
 }
 
+install_lite_files() {
+  install_file - AGENTS.lite.md resources/templates/AGENTS.lite.md
+  install_file - "$DOCS_DIR/templates/entry/00-lite-change-card.md" resources/templates/entry/00-lite-change-card.md
+  install_file - ".github/PULL_REQUEST_SUMMARY_LITE.md" resources/templates/PULL_REQUEST_SUMMARY_LITE.md
+}
+
 if [[ "$manifest_mode" == true ]]; then
   DOCS_DIR="${opt_docs:-docs}"; SCRIPTS_DIR="${opt_scripts:-scripts}"
   TESTS_DIR="${opt_tests:-tests}"; GITHOOKS_DIR="${opt_githooks:-.githooks}"
   [[ "$layers_explicit" == true ]] || layers="core claude ci guard pipeline"
   install_file() { printf '%s\n' "$2"; }
   for _ml in $layers; do run_layer "$_ml"; done
+  [[ "$opt_model_tier" == "low" ]] && install_lite_files
   install_selected_packs
   exit 0
 fi
@@ -1527,6 +1524,11 @@ done
 install_selected_packs
 
 apply_profile_yml() {
+  if [[ "$upgrade" == true && -z "$opt_model_tier" ]]; then
+    if [[ -f "$target/AGENTS.lite.md" ]] || { [[ -f "$target/.agent-governance.yml" ]] && grep -qE '^[[:space:]]*model_tier:[[:space:]]*low' "$target/.agent-governance.yml" 2>/dev/null; }; then
+      install_lite_files
+    fi
+  fi
   [[ -n "$opt_profile" || -n "$opt_model_tier" || -n "$opt_advisory_days" ]] || return 0
   if [[ "$upgrade" == true && "$_profile_explicit" != true && -z "$opt_model_tier" && -f "$target/.agent-governance.yml" ]]; then
     if grep -qE '^[[:space:]]*governance_profile:' "$target/.agent-governance.yml" 2>/dev/null; then
@@ -1538,6 +1540,7 @@ apply_profile_yml() {
   if [[ "$dry_run" == true ]]; then
     [[ -n "$opt_profile" ]] && echo "[dry-run] would set governance_profile: $opt_profile in .agent-governance.yml"
     [[ -n "$opt_model_tier" ]] && echo "[dry-run] would set model_tier: $opt_model_tier in .agent-governance.yml"
+    [[ "$opt_model_tier" == "low" ]] && install_lite_files
     return 0
   fi
   if [[ -n "$opt_profile" || -n "$opt_model_tier" || -n "$opt_advisory_days" ]] && [[ ! -f "$yf" ]] && [[ -f "$SKILL_ROOT/resources/templates/agent-governance.yml" ]]; then
@@ -1568,9 +1571,8 @@ apply_profile_yml() {
       END { if (!done) print "model_tier: " mt }
     ' "$yf" > "$yf.tmp.$$" && mv "$yf.tmp.$$" "$yf"
     echo "configured   model_tier: $opt_model_tier in .agent-governance.yml"
-    if [[ "$opt_model_tier" == "low" && ! -e "$target/AGENTS.lite.md" && -f "$SKILL_ROOT/resources/templates/AGENTS.lite.md" ]]; then
-      cp "$SKILL_ROOT/resources/templates/AGENTS.lite.md" "$target/AGENTS.lite.md"
-      echo "installed    AGENTS.lite.md (model_tier=low)"
+    if [[ "$opt_model_tier" == "low" ]]; then
+      install_lite_files
     fi
   fi
   if [[ -n "$opt_advisory_days" && -n "${_w_adv_until:-}" && -n "${_w_tmode:-}" ]]; then
@@ -2321,7 +2323,7 @@ _synthesize_governance_manifest() {
     local _p
     while IFS= read -r _p; do
       _p="${_p%$'\r'}"; [[ -n "$_p" ]] || continue
-      pk_json="${pk_json}${pk_json:+,}\"$(_bs_json_esc "$_p")\""
+      pk_json="${pk_json}${pk_json:+,}\"$(json_escape "$_p")\""
     done < "$target/.agent-state/packs.list"
   fi
   local _seen_ad="" _r_rel _r_d _r_e _r_k
@@ -2330,7 +2332,7 @@ _synthesize_governance_manifest() {
       _r_k="${_r_k%$'\r'}"; [[ -n "$_r_d" ]] || continue
       case " $_seen_ad " in *" $_r_d "*) continue ;; esac
       _seen_ad="${_seen_ad:+$_seen_ad }$_r_d"
-      ad_json="${ad_json}${ad_json:+,}{\"rules_dir\":\"$(_bs_json_esc "$_r_d")\",\"ext\":\"$(_bs_json_esc "$_r_e")\",\"glob_key\":\"$(_bs_json_esc "$_r_k")\"}"
+      ad_json="${ad_json}${ad_json:+,}{\"rules_dir\":\"$(json_escape "$_r_d")\",\"ext\":\"$(json_escape "$_r_e")\",\"glob_key\":\"$(json_escape "$_r_k")\"}"
     done < "$target/.agent-state/rule-slices.list"
   fi
   local _ck _rel _sha
@@ -2393,11 +2395,11 @@ _synthesize_governance_manifest() {
       else
         _sha="missing"
       fi
-      f_json="${f_json}${f_json:+,}{\"path\":\"$(_bs_json_esc "$_rel")\",\"cksum\":\"$(_bs_json_esc "$_ck")\",\"sha256\":\"$_sha\"}"
+      f_json="${f_json}${f_json:+,}{\"path\":\"$(json_escape "$_rel")\",\"cksum\":\"$(json_escape "$_ck")\",\"sha256\":\"$_sha\"}"
     done < "$mp"
   fi
   cat > "$gm_tmp" <<EOF
-{"schema_version":1,"skill_version":"$(_bs_json_esc "$c_ver")","profile":"$(_bs_json_esc "$eff_prof")","roots":{"docs":"$(_bs_json_esc "$DOCS_DIR")","scripts":"$(_bs_json_esc "$SCRIPTS_DIR")","tests":"$(_bs_json_esc "$TESTS_DIR")","githooks":"$(_bs_json_esc "$GITHOOKS_DIR")"},"packs":[${pk_json}],"agent_adapters":[${ad_json}],"zones":{"managed_readonly":[".dev-standards-manifest","governance.manifest.json"],"user_override":["governance.local.yml",".agent-governance.yml","$(_bs_json_esc "$DOCS_DIR")/changes/**","$(_bs_json_esc "$DOCS_DIR")/bugs/**"]},"files":[${f_json}]}
+{"schema_version":1,"skill_version":"$(json_escape "$c_ver")","profile":"$(json_escape "$eff_prof")","roots":{"docs":"$(json_escape "$DOCS_DIR")","scripts":"$(json_escape "$SCRIPTS_DIR")","tests":"$(json_escape "$TESTS_DIR")","githooks":"$(json_escape "$GITHOOKS_DIR")"},"packs":[${pk_json}],"agent_adapters":[${ad_json}],"zones":{"managed_readonly":[".dev-standards-manifest","governance.manifest.json"],"user_override":["governance.local.yml",".agent-governance.yml","$(json_escape "$DOCS_DIR")/changes/**","$(json_escape "$DOCS_DIR")/bugs/**"]},"files":[${f_json}]}
 EOF
   mv -f "$gm_tmp" "$gm_out"
   if [[ "$upgrade" == true && "$_GOV_MANIFEST_PRE" == "0" && "$_LEGACY_MANIFEST_PRE" == "1" ]]; then

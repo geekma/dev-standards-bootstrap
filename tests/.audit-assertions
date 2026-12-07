@@ -11,8 +11,8 @@ A1 pipeline scaffolds every gate-required artifact (minus entry files)
 A10 audit executed-count matches baseline (FU-022)
 A10b audit assertion-name set matches baseline (CHG-121)
 A11 layered reading map present (FU-018)
-A11 standards body size <= 160KB (ITEM-42; slimmed in v4.9.0 CHG-154)
-A11s standards body approaching hard cap (soft warn >= 155,648B)
+A11 standards body size <= 15KB (P3-1; .complexity-budget ds_bytes<=15360)
+A11s standards body approaching hard cap (soft warn >= 15,280B)
 A12 change dynamic constraints present (REQ-058)
 A12 root-cause classification present (REQ-057)
 A13 bootstrap auto-wires hooksPath (CHG-012)
@@ -52,8 +52,6 @@ A18 standards documents the changelog ownership
 A18 standards documents the self-evolution contract
 A18 upgrade preserves an explicit layer selection (D4)
 A18 upgrade refuses to clobber local changelog rows (D5)
-A19 coding-record template carries the placeholder block
-A19 coding-record template placeholder is stamped PENDING
 A19 gate checks the ISO shape of generated_at
 A19 gate extracts the provenance block
 A19 gate rejects a missing block
@@ -281,6 +279,7 @@ A36 standards pins the staged-review clause (v3.53.0, REQ-993)
 A37 gate checks history-similarity search (v3.54.0, REQ-998)
 A38 gate checks review-report signature+task id (v3.56.0, REQ-1005)
 A39 03.6-ui-spec template exists
+A39 CLAUSE_REGISTRY points to gate-policy.tsv single source (Q1-A)
 A39 P12 product-context template exists
 A39 audit carries the G11 UJ coverage criterion
 A39 audit carries the G12 five-party criterion
@@ -409,7 +408,7 @@ A48 rescore workflow push paths carry no source-repo path (CHG-102)
 A48 rescore workflow push paths list nine installed anchors (CHG-102)
 A48 run-tests honors the receipt path override (CHG-113)
 A48 source dogfood entry ships and parses (CHG-113)
-A48 standards body ratchet (CHG-107; ratcheted v4.9.0 CHG-154)
+A48 standards body ratchet (CHG-107; ratcheted P3-1)
 A48 suite usage line exposes -j (CHG-103)
 A48 suite-lock lib sources cleanly
 A48 update-assertion-count honors the receipt path override (CHG-113)
@@ -536,6 +535,7 @@ A58j fresh-clone tool falls back to the shipped cross-doc audit
 A58k legacy profile.tests does not hijack the install root
 A58l tracked .agent-state is untracked, file kept
 A58m every path-root reader scopes to paths:
+A59 all four exclusion consumers delegate to lib-gov-paths.sh (CHG-175 F1)
 A59 is_code_path replicas carry the same tool set (CHG-130 REQ-1294)
 A59 mutation of the exclusion face is detectable (CHG-130 REQ-1294)
 A5b delivery template carries TEMPLATE-MARKER sentinel: 06-delivery-summary.md

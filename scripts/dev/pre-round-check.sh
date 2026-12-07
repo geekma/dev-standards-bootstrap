@@ -127,15 +127,23 @@ else record R2 ok "every scripts/ and tests/ manifest source is copied by T21"; 
 # Non-extension names (agent-gate, new-change, ...) are exempt by construction:
 # is_code_path classifies by extension, not by directory.
 _r3_bad=""
+_r3_gov="$ROOT/resources/templates/lib-gov-paths.sh"
+_r3_use_gov=0
+[[ -f "$_r3_gov" ]] && grep -q 'gov_is_non_code_path' "$GATE" && _r3_use_gov=1
 while IFS=$'\t' read -r _dest _src; do
   case "$_dest" in
-    *'$SCRIPTS_DIR/'*) _dir=scripts; _rel="${_dest#*\$SCRIPTS_DIR/}" ;;
-    *'$TESTS_DIR/'*) _dir=tests; _rel="${_dest#*\$TESTS_DIR/}" ;;
+    *'$SCRIPTS_DIR/'*) _dir=scripts; _short=s; _rel="${_dest#*\$SCRIPTS_DIR/}" ;;
+    *'$TESTS_DIR/'*) _dir=tests; _short=t; _rel="${_dest#*\$TESTS_DIR/}" ;;
     *) continue ;;
   esac
-  case "$_rel" in *.sh) ;; *) continue ;; esac
-  _re="\${${_dir}_re}/${_rel//./\\.}"
-  grep -qF "$_re" "$GATE" || _r3_bad+="$_dir/$_rel "
+  case "$_rel" in *.sh|*.py) ;; *) continue ;; esac
+  _esc="${_rel//./\\.}"
+  _esc2="${_rel//./\\\\.}"
+  if [[ "$_r3_use_gov" -eq 1 ]]; then
+    grep -qF "\${${_short}}/${_esc2}" "$_r3_gov" || grep -qF "\${${_short}}/${_esc}" "$_r3_gov" || grep -qF "\${${_dir}_re}/${_esc}" "$GATE" || _r3_bad+="$_dir/$_rel "
+  else
+    grep -qF "\${${_dir}_re}/${_esc}" "$GATE" || _r3_bad+="$_dir/$_rel "
+  fi
 done <<< "$MANIFEST"
 if [[ -n "$_r3_bad" ]]; then record R3 fail "installed code files missing from is_code_path(): $_r3_bad"
 else record R3 ok "every installed code file is whitelisted by the gate"; fi
