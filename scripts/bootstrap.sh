@@ -109,6 +109,8 @@ Flags (layers; default --core when none given):
   --dry-run                          预览安装/升级变更（打印 [dry-run] 计划与统计，不改动目标仓磁盘）。
   --profile <solo-fast|startup|enterprise-audit|auto>
                                      预设治理强度（auto 自动按场景推荐；省略时保留既有配置）。
+  --model-tier <high|mid|low>        指定模型能力档位（low 自动落盘 AGENTS.lite.md 并启用单步 ≤2KB 向导）。
+  --wizard [--answers <t,c,m>]       交互式 3 问题初始化向导（默认 7 天 advisory 观察期，自动配置 profile/tier）。
   --entry-file <relpath>             为非原生读 AGENTS.md 的客户端生成/同步轻量入口桥接文件（可重复；
                                      含 AGENT_GUARD_ENTRY_FILE 与运行时自动探测，升级自动跟随）。
   --rollback                         回退最近一次升级快照（支持 --rollback [<id>] <目标> 或 --snapshot <id>）
@@ -168,6 +170,10 @@ opt_scripts=""
 opt_tests=""
 opt_githooks=""
 opt_profile=""
+opt_model_tier=""
+wizard_mode=false
+opt_answers=""
+opt_advisory_days=""
 opt_packs=()
 opt_rules_dir=""
 opt_rules_ext=""
@@ -185,6 +191,8 @@ for arg in "$@"; do
       githooks)   opt_githooks="$arg" ;;
       snapshot)   opt_snapshot="$arg" ;;
       profile)    opt_profile="$arg" ;;
+      model-tier) opt_model_tier="$arg" ;;
+      answers)    opt_answers="$arg" ;;
       pack)       opt_packs+=("$arg") ;;
       rules-dir)  opt_rules_dir="$arg" ;;
       rules-ext)  opt_rules_ext="$arg" ;;
@@ -231,6 +239,11 @@ for arg in "$@"; do
     --githooks-dir=*) opt_githooks="${arg#*=}" ;;
     --profile)        pending=profile ;;
     --profile=*)      opt_profile="${arg#*=}" ;;
+    --model-tier)     pending=model-tier ;;
+    --model-tier=*)   opt_model_tier="${arg#*=}" ;;
+    --wizard)         wizard_mode=true ;;
+    --answers)        pending=answers ;;
+    --answers=*)      opt_answers="${arg#*=}" ;;
     --pack)           pending=pack ;;
     --pack=*)         opt_packs+=("${arg#*=}") ;;
     --rules-dir)      pending=rules-dir ;;
@@ -258,6 +271,12 @@ if [[ -n "$opt_profile" ]]; then
   case "$opt_profile" in
     solo-fast|startup|enterprise-audit|auto) ;;
     *) echo "bootstrap: invalid --profile '$opt_profile' (allowed: solo-fast|startup|enterprise-audit|auto)" >&2; exit 2 ;;
+  esac
+fi
+if [[ -n "$opt_model_tier" ]]; then
+  case "$opt_model_tier" in
+    high|mid|low) ;;
+    *) echo "bootstrap: invalid --model-tier '$opt_model_tier' (allowed: high|mid|low)" >&2; exit 2 ;;
   esac
 fi
 _discover_packs() {
@@ -603,7 +622,50 @@ if [[ "$recommend_profile" == true ]]; then
 fi
 
 _profile_explicit=false
-if [[ "$opt_profile" == "auto" ]]; then
+if [[ "$wizard_mode" == true ]]; then
+  _w_tm="" _w_cp="" _w_mt="" _w_extra="" _w_tier="" _w_tmode="" _w_edoc="AGENTS.md" _w_adv_until=""
+  if [[ -n "$opt_answers" ]]; then
+    _w_oifs="$IFS"; IFS=','
+    read -r _w_tm _w_cp _w_mt _w_extra <<< "$opt_answers" || true
+    IFS="$_w_oifs"
+    [[ -z "$_w_extra" && -n "$_w_tm" && -n "$_w_cp" && -n "$_w_mt" ]] || { echo "bootstrap: --answers must be <team>,<compliance>,<model_tier>" >&2; exit 2; }
+  elif [[ -t 0 ]]; then
+    printf 'Q1 Team size (solo|team|org) [team]: ' >&2; IFS= read -r _w_tm || true
+    printf 'Q2 Compliance (low|standard|high) [standard]: ' >&2; IFS= read -r _w_cp || true
+    printf 'Q3 Primary model tier (low|mid|high) [mid]: ' >&2; IFS= read -r _w_mt || true
+  else
+    IFS= read -r _w_tm || true; IFS= read -r _w_cp || true; IFS= read -r _w_mt || true
+  fi
+  _w_tm="${_w_tm:-team}"; _w_cp="${_w_cp:-standard}"; _w_mt="${_w_mt:-mid}"
+  case "$_w_tm" in solo|team|org) ;; *) echo "bootstrap: invalid wizard team '$_w_tm'" >&2; exit 2 ;; esac
+  case "$_w_cp" in low|standard|high) ;; *) echo "bootstrap: invalid wizard compliance '$_w_cp'" >&2; exit 2 ;; esac
+  case "$_w_mt" in low|mid|high) ;; *) echo "bootstrap: invalid wizard model_tier '$_w_mt'" >&2; exit 2 ;; esac
+  if [[ "$_w_cp" == "high" || "$_w_tm" == "org" ]]; then
+    opt_profile="enterprise-audit"; _w_tier="enterprise"; _w_tmode="strict"
+  elif [[ "$_w_tm" == "solo" && "$_w_cp" == "low" ]]; then
+    opt_profile="solo-fast"; _w_tier="lite"; _w_tmode="advisory"
+  else
+    opt_profile="startup"; _w_tier="standard"; _w_tmode="ratchet"
+  fi
+  opt_model_tier="${opt_model_tier:-$_w_mt}"
+  [[ "$opt_model_tier" == "low" ]] && _w_edoc="AGENTS.lite.md"
+  opt_advisory_days=7
+  _w_adv_until=$(date -u -v+7d +%Y-%m-%d 2>/dev/null || date -u -d '+7 days' +%Y-%m-%d 2>/dev/null || true)
+  if [[ -z "$_w_adv_until" ]] && command -v python3 >/dev/null 2>&1; then
+    _w_adv_until=$(python3 -c 'import datetime; print((datetime.datetime.utcnow()+datetime.timedelta(days=7)).strftime("%Y-%m-%d"))' 2>/dev/null || true)
+  fi
+  _w_adv_until="${_w_adv_until:-$(date -u +%Y-%m-%d 2>/dev/null || echo 2026-12-14)}"
+  _profile_explicit=true
+  if [[ "$dry_run" == true ]]; then
+    if [[ "$json_out" == true ]]; then
+      printf '{"wizard":true,"dry_run":true,"team_size":"%s","compliance":"%s","model_tier":"%s","tier":"%s","governance_profile":"%s","entry_doc":"%s","enforcement_mode":"advisory","advisory_until":"%s","target_mode":"%s"}\n' \
+        "$_w_tm" "$_w_cp" "$opt_model_tier" "$_w_tier" "$opt_profile" "$_w_edoc" "$_w_adv_until" "$_w_tmode"
+    else
+      echo "[dry-run] wizard: tier=$_w_tier profile=$opt_profile model_tier=$opt_model_tier entry_doc=$_w_edoc mode=advisory (until $_w_adv_until -> $_w_tmode)"
+    fi
+    exit 0
+  fi
+elif [[ "$opt_profile" == "auto" ]]; then
   detect_recommended_profile "$target"
   if [[ "$REC_SCENARIO" == "upgrade" && -f "$GOV_YML" ]]; then
     opt_profile=""
@@ -1465,8 +1527,8 @@ done
 install_selected_packs
 
 apply_profile_yml() {
-  [[ -n "$opt_profile" ]] || return 0
-  if [[ "$upgrade" == true && "$_profile_explicit" != true && -f "$target/.agent-governance.yml" ]]; then
+  [[ -n "$opt_profile" || -n "$opt_model_tier" || -n "$opt_advisory_days" ]] || return 0
+  if [[ "$upgrade" == true && "$_profile_explicit" != true && -z "$opt_model_tier" && -f "$target/.agent-governance.yml" ]]; then
     if grep -qE '^[[:space:]]*governance_profile:' "$target/.agent-governance.yml" 2>/dev/null; then
       return 0
     fi
@@ -1474,28 +1536,57 @@ apply_profile_yml() {
   local yf="$target/.agent-governance.yml" utc_today
   utc_today=$(date -u +%Y-%m-%d 2>/dev/null || echo "")
   if [[ "$dry_run" == true ]]; then
-    echo "[dry-run] would set governance_profile: $opt_profile in .agent-governance.yml"
+    [[ -n "$opt_profile" ]] && echo "[dry-run] would set governance_profile: $opt_profile in .agent-governance.yml"
+    [[ -n "$opt_model_tier" ]] && echo "[dry-run] would set model_tier: $opt_model_tier in .agent-governance.yml"
     return 0
   fi
-  if [[ ! -f "$yf" ]]; then
-    printf 'governance_profile: %s\n' "$opt_profile" > "$yf"
-  else
-    awk -v p="$opt_profile" '
-      BEGIN { done=0 }
-      /^[[:space:]]*governance_profile:/ {
-        if (!done) { print "governance_profile: " p; done=1 }
-        next
-      }
-      { print }
-      END { if (!done) print "\ngovernance_profile: " p }
-    ' "$yf" > "$yf.tmp.$$" && mv "$yf.tmp.$$" "$yf"
+  if [[ -n "$opt_profile" || -n "$opt_model_tier" || -n "$opt_advisory_days" ]] && [[ ! -f "$yf" ]] && [[ -f "$SKILL_ROOT/resources/templates/agent-governance.yml" ]]; then
+    cp "$SKILL_ROOT/resources/templates/agent-governance.yml" "$yf"
   fi
-  if [[ "$opt_profile" == "startup" && -d "$target/$DOCS_DIR/changes" && -n "$utc_today" ]]; then
+  if [[ -n "$opt_profile" ]]; then
+    if [[ ! -f "$yf" ]]; then
+      printf 'governance_profile: %s\n' "$opt_profile" > "$yf"
+    else
+      awk -v p="$opt_profile" '
+        BEGIN { done=0 }
+        /^[[:space:]]*governance_profile:/ {
+          if (!done) { print "governance_profile: " p; done=1 }
+          next
+        }
+        { print }
+        END { if (!done) print "\ngovernance_profile: " p }
+      ' "$yf" > "$yf.tmp.$$" && mv "$yf.tmp.$$" "$yf"
+    fi
+    echo "configured   governance_profile: $opt_profile in .agent-governance.yml"
+  fi
+  if [[ -n "$opt_model_tier" ]]; then
+    [[ -f "$yf" ]] || : > "$yf"
+    awk -v mt="$opt_model_tier" '
+      BEGIN { done=0 }
+      /^[[:space:]]*model_tier:/ { if (!done) { print "model_tier: " mt; done=1 }; next }
+      { print }
+      END { if (!done) print "model_tier: " mt }
+    ' "$yf" > "$yf.tmp.$$" && mv "$yf.tmp.$$" "$yf"
+    echo "configured   model_tier: $opt_model_tier in .agent-governance.yml"
+    if [[ "$opt_model_tier" == "low" && ! -e "$target/AGENTS.lite.md" && -f "$SKILL_ROOT/resources/templates/AGENTS.lite.md" ]]; then
+      cp "$SKILL_ROOT/resources/templates/AGENTS.lite.md" "$target/AGENTS.lite.md"
+      echo "installed    AGENTS.lite.md (model_tier=low)"
+    fi
+  fi
+  if [[ -n "$opt_advisory_days" && -n "${_w_adv_until:-}" && -n "${_w_tmode:-}" ]]; then
+    awk -v au="$_w_adv_until" -v tm="$_w_tmode" '
+      BEGIN { in_e=0; has_e=0 }
+      /^enforcement:[[:space:]]*$/ { has_e=1; in_e=1; print "enforcement:\n  mode: advisory\n  advisory_until: \"" au "\"\n  target_mode: " tm "\n  ratchet_since: \"" au "\""; next }
+      in_e && (/^[[:space:]]+/ || /^[[:space:]]*$/ || /^[[:space:]]*#/) { next }
+      { in_e=0; print }
+      END { if (!has_e) printf "\nenforcement:\n  mode: advisory\n  advisory_until: \"%s\"\n  target_mode: %s\n  ratchet_since: \"%s\"\n", au, tm, au }
+    ' "$yf" > "$yf.tmp.$$" && mv "$yf.tmp.$$" "$yf"
+    echo "configured   7-day advisory window until $_w_adv_until (target_mode=$_w_tmode)"
+  elif [[ "$opt_profile" == "startup" && -d "$target/$DOCS_DIR/changes" && -n "$utc_today" ]]; then
     if ! grep -qE '^enforcement:' "$yf" 2>/dev/null; then
       printf '\nenforcement:\n  mode: ratchet\n  ratchet_since: "%s"\n' "$utc_today" >> "$yf"
     fi
   fi
-  echo "configured   governance_profile: $opt_profile in .agent-governance.yml"
 }
 apply_profile_yml
 
@@ -1517,6 +1608,7 @@ sync_client_entry_bridges() {
       return 0
     fi
     [[ "$p" == "AGENTS.md" ]] && return 0
+    [[ "$src_kind" != "explicit" && "$p" == "AGENTS.lite.md" ]] && return 0
     case " $seen " in
       *" $p "*) return 0 ;;
     esac
@@ -1529,7 +1621,12 @@ sync_client_entry_bridges() {
     done
   fi
   if [[ -n "${AGENT_GUARD_ENTRY_FILE:-}" ]]; then
-    _add_bridge_cand "$AGENT_GUARD_ENTRY_FILE" explicit
+    local _ef_ifs="$IFS"; IFS=','
+    for rel in $AGENT_GUARD_ENTRY_FILE; do
+      IFS="$_ef_ifs"
+      [[ -n "$rel" ]] && _add_bridge_cand "$rel" explicit
+    done
+    IFS="$_ef_ifs"
   fi
   if [[ -f "$list_file" ]]; then
     while IFS= read -r rel; do
@@ -1537,15 +1634,22 @@ sync_client_entry_bridges() {
       [[ -n "$rel" ]] && _add_bridge_cand "$rel" saved
     done < "$list_file"
   fi
-  case "${AGENT_RUNTIME:-}" in
-    gemini)   _add_bridge_cand "GEMINI.md" runtime ;;
-    cursor)   _add_bridge_cand ".cursor/rules/dev-standards.mdc" runtime ;;
-    windsurf) _add_bridge_cand ".windsurfrules" runtime ;;
-    copilot)  _add_bridge_cand ".github/copilot-instructions.md" runtime ;;
-  esac
-  [[ -n "${GEMINI_CLI:-}" ]] && _add_bridge_cand "GEMINI.md" runtime
-  [[ -n "${CURSOR_TRACE_ID:-}${CURSOR_SESSION_ID:-}" ]] && _add_bridge_cand ".cursor/rules/dev-standards.mdc" runtime
-  [[ -n "${WINDSURF_SESSION:-}" ]] && _add_bridge_cand ".windsurfrules" runtime
+  if [[ -f "$target/.agent-state/runtime-profile.json" ]]; then
+    local _rp_ef
+    _rp_ef=$(sed -nE 's/.*"entry_bridge"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$target/.agent-state/runtime-profile.json" 2>/dev/null | head -n 1 || true)
+    [[ -n "$_rp_ef" ]] && _add_bridge_cand "$_rp_ef" runtime
+  fi
+  if [[ -d "$target" ]]; then
+    local _eb_found _eb_l1 _t_norm="${target%/}"
+    while IFS= read -r _eb_found; do
+      [[ -f "$_eb_found" ]] || continue
+      IFS= read -r _eb_l1 < "$_eb_found" || true
+      _eb_l1="${_eb_l1%$'\r'}"
+      [[ "$_eb_l1" == "<!-- $marker -->" ]] || continue
+      _eb_found="${_eb_found#"${_t_norm}/"}"
+      [[ -n "$_eb_found" ]] && _add_bridge_cand "$_eb_found" saved
+    done < <(find "${_t_norm:-/}" -maxdepth 2 \( -name .git -o -name .agent-state -o -name node_modules -o -name "$SCRIPTS_DIR" -o -name "$TESTS_DIR" -o -name "$DOCS_DIR" -o -name "$GITHOOKS_DIR" \) -prune -o -type f -exec grep -lF "<!-- $marker -->" {} + 2>/dev/null | LC_ALL=C sort || true)
+  fi
   [[ ${#cands[@]} -gt 0 ]] || return 0
 
   for rel in "${cands[@]}"; do
@@ -2040,36 +2144,57 @@ auto_wire_guard() {
       echo "NOTE         core.hooksPath is '$cur' (custom) — left untouched; wire $GITHOOKS_DIR manually if intended" >&2
     fi
   fi
-  # 2) client hook adapter: v3.63.0 (REQ-1034, DES-1823) — probe the TARGET
-  #    repo's own directory evidence instead of this shell's env. Bootstrap is
-  #    routinely run outside any client (CI, plain terminal), where env probes
-  #    see nothing and wiring was silently skipped (NOTE). Each detected client
-  #    marker maps to an explicit --client install; repos showing no marker at
-  #    all keep the old NOTE (Git hooks + CI still enforce).
+  # 2) client hook adapter (FU-1733: dynamic repo-scoped probing, no closed client array)
   if [[ -f "$target/$SCRIPTS_DIR/install-hook-adapter" ]]; then
     wired_any=0
-    declare -a evidence=(opencode:.opencode claude:.claude cursor:.cursor gemini:.gemini codex:.codex)
-    for ev in "${evidence[@]}"; do
-      c="${ev%%:*}"; dir="${ev#*:}"
-      [[ -d "$target/$dir" ]] || continue
-      # v3.63.0 (R07 closeout): gemini/codex have no repo-scoped hook surface —
-      # the adapter honestly declares it; do NOT print "auto-wired" for them.
-      case "$c" in
-        gemini|codex)
-          echo "NOTE         $c detected ($dir/) — no repo-scoped hook surface; Git hooks + CI + AGENTS.md enforce (see install-hook-adapter)" >&2
-          continue ;;
-      esac
-      if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --client "$c" >/dev/null 2>&1); then
-        echo "auto-wired   client adapter for $c (evidence: $dir/)"
+    local _aw_seen=" " _aw_dir _aw_name _aw_base _aw_hf _aw_wired
+    if [[ -f "$target/.agents/hooks.json" ]]; then
+      if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --verify-wiring .agents/hooks.json >/dev/null 2>&1); then
+        echo "auto-wired   client adapter verified (.agents/hooks.json)"
         wired_any=1
       else
-        echo "NOTE         client adapter for $c ($dir/ detected) failed to wire — run $SCRIPTS_DIR/install-hook-adapter --client $c inside the repo for details" >&2
+        echo "NOTE         .agents/hooks.json present but incomplete — run $SCRIPTS_DIR/install-hook-adapter --print-contract" >&2
       fi
-    done
+    fi
+    if [[ ! -d "$target/.opencode" && ( -f "$target/opencode.json" || -f "$target/opencode.jsonc" ) ]]; then
+      _aw_seen="${_aw_seen}opencode "
+      if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --client opencode >/dev/null 2>&1); then
+        echo "auto-wired   client adapter for opencode (evidence: opencode.json)"
+        wired_any=1
+      else
+        echo "NOTE         client marker opencode.json detected — run $SCRIPTS_DIR/install-hook-adapter --client opencode inside the repo for details" >&2
+      fi
+    fi
+    while IFS= read -r _aw_dir; do
+      _aw_base="${_aw_dir##*/}"
+      case "$_aw_base" in
+        .|..|.git|.github|.githooks|.agent-state|.agents|.vscode|.idea|.husky|.circleci|.gitlab|.devcontainer|.venv|.tox|.pytest_cache|.mypy_cache|.next|.nuxt|.turbo|.cache|.cargo|.gradle|.mvn|.DS_Store) continue ;;
+      esac
+      _aw_name="${_aw_base#.}"
+      [[ -n "$_aw_name" ]] || continue
+      case "$_aw_seen" in *" $_aw_name "*) continue ;; esac
+      _aw_seen="${_aw_seen}${_aw_name} "
+      _aw_wired=0
+      if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --client "$_aw_name" >/dev/null 2>&1); then
+        echo "auto-wired   client adapter for $_aw_name (evidence: ${_aw_base}/)"
+        wired_any=1; _aw_wired=1
+      else
+        for _aw_hf in hooks.json settings.json; do
+          [[ -f "$target/${_aw_base}/${_aw_hf}" ]] || continue
+          if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --verify-wiring "${_aw_base}/${_aw_hf}" >/dev/null 2>&1); then
+            echo "auto-wired   client adapter for $_aw_name (evidence: ${_aw_base}/${_aw_hf})"
+            wired_any=1; _aw_wired=1; break
+          fi
+        done
+      fi
+      if [[ "$_aw_wired" -eq 0 ]]; then
+        echo "NOTE         client marker ${_aw_base}/ detected — no built-in repo-scoped hook wired; Git hooks + CI + AGENTS.md enforce (run $SCRIPTS_DIR/install-hook-adapter --print-contract to wire dynamically)" >&2
+      fi
+    done < <(find "$target" -maxdepth 1 -mindepth 1 -type d -name '.*' 2>/dev/null | LC_ALL=C sort || true)
     if [[ "$wired_any" == 1 ]]; then
-      echo "auto-wired   client session-enforcement installed — commit the generated adapter files (.opencode/plugins/, .claude/settings.json, .cursor/hooks.json) so teammates inherit the wiring"
+      echo "auto-wired   client session-enforcement installed — commit the generated adapter files so teammates inherit the wiring"
     else
-      echo "NOTE         no supported coding client markers in the repo (.opencode/.claude/.cursor/.gemini/.codex) — Git hooks + CI still enforce; run $SCRIPTS_DIR/install-hook-adapter inside your client later" >&2
+      echo "NOTE         no repo-scoped coding client hook markers detected — Git hooks + CI still enforce; run $SCRIPTS_DIR/install-hook-adapter --print-contract inside your client later" >&2
     fi
   fi
   # 3) verification command autodetect: replace the placeholder only; user

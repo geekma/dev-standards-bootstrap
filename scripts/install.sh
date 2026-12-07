@@ -56,6 +56,9 @@ Flags:
   --dry-run                preview install / upgrade / --as-skill changes with zero writes
   --recommend              read-only scenario analysis + profile recommendation (solo-fast|startup|enterprise-audit)
   --profile <name|auto>    preset governance profile (solo-fast|startup|enterprise-audit|auto; default: auto on fresh install; preserves existing on upgrade)
+  --model-tier <tier>      target model tier (high|mid|low; low installs AGENTS.lite.md and enables <=2KB atomic guidance)
+  --wizard                 run 3-question interactive setup wizard (sets profile, model_tier, and 7-day advisory window)
+  --answers <t,c,m>        non-interactive answers for --wizard (solo|team|org,low|standard|high,low|mid|high)
   --entry-file <relpath>   generate/sync a thin entry bridge to AGENTS.md for clients that read a dedicated rule file (repeatable)
   --json                   pass --json through (for --recommend)
   --verify-sha256          verify skill checkout files against SHA256SUMS before installing (fail-closed)
@@ -106,6 +109,8 @@ for arg in "$@"; do
       as-skill)      as_skill_given=true; as_skill="$arg" ;;
       layer)         layers_given=true; passthrough+=("--$arg") ;;
       profile)       profile_given=true; passthrough+=("--profile=$arg") ;;
+      model-tier)    passthrough+=("--model-tier=$arg") ;;
+      answers)       passthrough+=("--answers=$arg") ;;
       entry-file)    passthrough+=("--entry-file=$arg") ;;
     esac
     pending=""
@@ -122,6 +127,11 @@ for arg in "$@"; do
     --json)      passthrough+=("--json") ;;
     --profile)   pending="profile" ;;
     --profile=*) profile_given=true; passthrough+=("$arg") ;;
+    --model-tier)   pending="model-tier" ;;
+    --model-tier=*) passthrough+=("$arg") ;;
+    --wizard)       profile_given=true; passthrough+=("--wizard") ;;
+    --answers)      pending="answers" ;;
+    --answers=*)    passthrough+=("$arg") ;;
     --entry-file)   pending="entry-file" ;;
     --entry-file=*) passthrough+=("$arg") ;;
     --verify-sha256) verify_sha256=true ;;

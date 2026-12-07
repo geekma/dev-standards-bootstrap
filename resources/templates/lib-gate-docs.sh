@@ -139,11 +139,9 @@ delivery_markers_ok() { # <file> -> 0 when 交付触发点 + 背景输入 both c
   if grep -qE 'FILL|待填|<[^>]*>' <<< "$t"$'\n'"$b"; then return 1; fi
   return 0
 }
-
 marker_cites() { # <file> <upstream-anchor ERE> -> 0 when 背景输入 names that input
   marker_text "$1" "背景输入" | grep -qE "$2"
 }
-
 stage_gate_check() { # <spec|design|testplan> — active-change scoped, disk anchors only
   local stage="$1" id d gaps
   id=$(active_change)
@@ -225,7 +223,6 @@ stage_gate_check() { # <spec|design|testplan> — active-change scoped, disk anc
   record_stage_receipt "$id" "$stage"
   echo "agent-gate: stage gate $stage green ($id)"
 }
-
 # v3.68.0 (CHG-043): G13/G14 stop lane — the delivery backstop for the
 # reference-corruption incident class (all downstream checks validated against
 # a lossy transcription; nobody compared back to the approved origin artifact):
@@ -253,12 +250,10 @@ shift_gate_check() { # <change-id> — E112 single die site
   [[ "$l_delivered" > "$l_started" ]] || return 0
   die "GATE-E112: change $id was delivered earlier in this session but has neither handoff.md nor a 09 「换挡声明」 line — shift the session (write handoff), record the declaration, or set AGENT_GUARD_ALLOW_NO_SHIFT=1 with the justification in 09 (standards §2.9.6, v3.71.0)"
 }
-
 _hol_no_comments() { # <file> -> stdout without HTML comments (single/multi-line)
   [[ -f "$1" ]] || return 0
   awk '{ l=$0; while(1){ if(c){p=index(l,"-->"); if(!p){l="";break}; l=substr(l,p+3); c=0} p=index(l,"<!--"); if(!p) break; q=index(substr(l,p+4),"-->"); if(q) l=substr(l,1,p-1) substr(l,p+4+q+2); else {l=substr(l,1,p-1); c=1; break} } print l }' "$1" 2>/dev/null
 }
-
 is_l1_spec_delta() { # <dir> <id> -> 0 when L0/L1 lightweight spec-delta 3-artifact mode
   local d="$1" id="$2" rec rk
   [[ -s "$d/spec-delta.md" && ! -f "$d/01-spec.md" ]] || return 1
@@ -266,7 +261,6 @@ is_l1_spec_delta() { # <dir> <id> -> 0 when L0/L1 lightweight spec-delta 3-artif
   rk=$(json_field "$rec" risk_level 2>/dev/null || true)
   [[ "$rk" == "L0" || "$rk" == "L1" ]]
 }
-
 validate_l1_spec_delta() { # <spec-delta.md>
   local f="$1"
   [[ -s "$f" ]] || die_e03 "missing required artifact: $f"
@@ -274,7 +268,6 @@ validate_l1_spec_delta() { # <spec-delta.md>
   grep -q "目标" "$f" 2>/dev/null || die_e04 "$f missing 目标 section (L1 spec-delta)"
   grep -q "验证" "$f" 2>/dev/null || die_e05 "$f missing 验证 section (L1 spec-delta)"
 }
-
 holistic_gate_check() { # <id> — Batch G (v4.17.0): arm the cold verifier only for >=4.17.0 changes or explicit G-blocks
   local id="$1" d rec risk sv _act=0 _explicit=0
   d=$(change_dir "$id")
@@ -294,7 +287,6 @@ holistic_gate_check() { # <id> — Batch G (v4.17.0): arm the cold verifier only
   load_gate_cold
   _cold_holistic_verify "$d" "$id" "${risk:-L1}" "$_act"
 }
-
 validate_dimensional_stop() { # <change-dir>
   local d="$1" spec="$1/01-spec.md" oa cc inv ids cov orph uj res05 res07 led row jsec="" bhv="" n_bhv="" n_wv=""
   [[ -s "$spec" ]] || return 0
@@ -503,7 +495,6 @@ EOF
   fi
   return 0
 }
-
 # v3.68.0 (CHG-043): resolve the active change and run the G13/G14 BEGIN lane
 # at staged/stop as well — begin gates them before coding, this catches
 # mid-flight anchor rot (prototype edited after extraction) at commit staging
@@ -518,7 +509,6 @@ validate_dimensional_active() {
   [[ -n "$d" && -d "$d" ]] || return 0
   validate_dimensional_begin "$d"
 }
-
 # v3.55.0 (CHG-068): communication-first gate semantics, single source —
 # shared by validate_artifact_content (GATE-E83 die) and the check-confirm
 # subcommand (exit-code protocol). Sets CONFIRM_REASON ("" = confirmed).
@@ -604,7 +594,6 @@ confirmation_gate_reason() { # <id> <dir>
   fi
   return 0
 }
-
 required_docs_present() { # <id> [entry]
   local id="$1" scope="${2:-full}" doc d
   local docs=("${required_docs[@]}")
@@ -629,7 +618,6 @@ required_docs_present() { # <id> [entry]
     validate_artifact_content "$id"
   fi
 }
-
 # --- A-layer artifact content checks (DEVELOPMENT_STANDARDS §2.5) -----------
 # Presence alone is not acceptance: a hollow skeleton with no numbering system
 # must not pass as a complete artifact set. These checks are deterministic
@@ -653,7 +641,6 @@ validate_entry_content() { # <id> — shared by the entry gate and the full gate
       || die "GATE-E83: communication-first gate: $CONFIRM_REASON — record the user overall confirmation (standards §2.17.2d; L0 single-line declaration allowed; AGENT_GUARD_ALLOW_UNCONFIRMED=1 is the explicit automation bypass)"
   fi
 }
-
 validate_artifact_content() {
   local id="$1" d
   d=$(change_dir "$id")
@@ -772,7 +759,6 @@ validate_artifact_content() {
   # header, single source — A43 forbids copying it into narrative layers).
   validate_dimensional_begin "$d"
 }
-
 # Placeholder owner values are governance debt, not a real assignment: an
 # owner set to PENDING/TODO/TBD/待定 must fail the gate now instead of
 # silently passing role-independence checks later. (v3.5.0)
@@ -783,7 +769,6 @@ reject_placeholder_owner() { # file field value
     PENDING|TODO|TBD|*待定*) die "GATE-E18: $file field '$field' must name a concrete owner (placeholder '$value' rejected)" ;;
   esac
 }
-
 # v3.17.0 file provenance (standards §1.1). The block is written by
 # scripts/stamp-provenance.sh from the RUNNING ENVIRONMENT (git identity,
 # hostname, platform, UTC time) — values a hand-writer cannot know, which is
@@ -827,7 +812,6 @@ validate_provenance() { # file
   grep -qE '^generated_by:[[:space:]]*stamp-provenance\.sh' <<< "$blk" \
     || die "GATE-E23: cannot finish: $f provenance block was not produced by scripts/stamp-provenance.sh (a hand-written block cannot pass this)"
 }
-
 validate_governance_state() {
   local id="$1" file risk implementation test_owner review_owner declared_id d rec
   d=$(change_dir "$id")
@@ -1027,7 +1011,6 @@ validate_governance_state() {
     done
   fi
 }
-
 validate_active_change() {
   local id
   id=$(active_change)
@@ -1038,7 +1021,6 @@ validate_active_change() {
   required_docs_present "$id"
   validate_governance_state "$id"
 }
-
 # be deleted once filled (same trick as bugfix-log.md's '### BUG-xxx' placeholder,
 # which deliberately fails the '[0-9]' count).
 check_delivery_doc() { # change-dir filename content-regex label
@@ -1070,7 +1052,6 @@ check_delivery_doc() { # change-dir filename content-regex label
   grep -qE "$pat" "$f" \
     || die "GATE-E46: cannot finish: $f must declare '未命中，不适用' with evidence, or carry real $label rows (standards §1.1)"
 }
-
 # REQ-962 (v3.44.0): a lightweight-channel declaration stub may only carry the
 # delivery bar for L0 (standards §1.1 two-tier non-placeholder sets). Off-L0 it
 # is the channel escaping its lane → literal GATE-E52 (T30 static Exx check).
@@ -1101,7 +1082,6 @@ stub_guard() { # file risk id
   fi
   return 0
 }
-
 # Delivery evidence a change must carry before it may leave the machine: the
 # v3.7.0 coding record, test results, a changelog, and the v2.21.0 ReAct
 # Observation records in it (standards §2.16.2). Shared by --stage stop and
@@ -1123,7 +1103,6 @@ validate_delivery() { # change-id
   fi
   validate_delivery_shape_back "$id"
 }
-
 validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side effects)
   local id="$1" d rec risk="" l1sd=0 \
     dcl='^[[:space:]]*-[[:space:]]*\*\*.*\*\*(：|:)[[:space:]]*未命中，不适用（.+）'
@@ -1149,7 +1128,6 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
       || die_e85 "$d/07-review-report.md lacks an independent-review signature with a traceable subtask/session id (§2.1.7 'platform / model / task-… or ses-…') — self-reviews posing as reviews are a gate-5 violation (standards §2.5 stage 8, v3.56.0 CHG-069)"
   fi
 }
-
 validate_delivery_shape_back() { # change-id — probe-safe face 2 (no side effects)
   local id="$1" d
   d=$(change_dir "$id")
@@ -1187,7 +1165,6 @@ validate_delivery_shape_back() { # change-id — probe-safe face 2 (no side effe
     validate_provenance "$pf"
   done
 }
-
 # v3.35.0 (BUG-005, standards §1.1): defect doc groups live in a per-day batch;
 # v3.36.0 (BUG-006, standards §1.1): the batch is FLAT — six pieces live DIRECTLY
 # in <bugs_root>/BATCH-YYYYMMDD/ and same-day members are separated by
@@ -1229,7 +1206,6 @@ bug_group_dir() { # <BUG-id> -> prints the group dir (exit 1 if absent)
   if [[ -n "$flat" ]]; then printf '%s' "$flat"; return 0; fi
   return 1
 }
-
 # v3.40.0 (CHG-045, FU-106②): P3 lightweight channel for defect doc groups.
 # A group whose 01-diagnosis HEAD carries the EXACT line `severity: P3` (copy-class
 # defect) may omit 02-impact/05-config/06-tasks entirely. Everything else stays
@@ -1253,9 +1229,7 @@ bug_p3_lightweight() { # <group-or-batch-dir> [<BUG-id>] -> 0 if channel applies
     head -20 "$dir/01-diagnosis.md" 2>/dev/null | grep -qE '^severity:[[:space:]]*P3[[:space:]]*$'
   fi
 }
-
 die_e81() { die "GATE-E81: $*"; }
-
 # E-5 (CHG-164):同缺陷指纹计数与第 2/3 次升级门槛
 bug_fingerprint_check() { # <change-id>
   local id="$1" d rec risk brefs bref bgdir diagf sec_txt fp diag_owner
@@ -1270,12 +1244,10 @@ bug_fingerprint_check() { # <change-id>
   [[ -n "${brefs// /}" ]] || return 0
   risk=$(json_field "$rec" risk_level 2>/dev/null || echo L1)
   [[ -d "$bugs_root" ]] || return 0
-
   f_list=()
   while IFS= read -r df; do
     [[ -s "$df" ]] && f_list+=("$df")
   done < <(find "$bugs_root" -name '01-diagnosis.md' -type f 2>/dev/null | LC_ALL=C sort)
-
   for bref in $brefs; do
     bgdir=$(bug_group_dir "$bref" 2>/dev/null || true)
     [[ -n "$bgdir" && -s "$bgdir/01-diagnosis.md" ]] || continue
@@ -1344,7 +1316,6 @@ bug_fingerprint_check() { # <change-id>
       /^[[:space:]]*\|[[:space:]]*诊断人 \/ 处置主体[[:space:]]*\|/ {
         v=$3; gsub(/<!--[^>]*-->/,"",v); gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); print v; exit
       }' 2>/dev/null || true)
-
     prev_cnt=0; last_owner=""
     if [[ ${#f_list[@]} -gt 0 ]]; then
       read -r prev_cnt last_owner <<< "$(awk -v target_id="$bref" -v target_fp="$fp" '
@@ -1383,7 +1354,6 @@ bug_fingerprint_check() { # <change-id>
           printf "%d\t%s\n", cnt+0, last
         }' "${f_list[@]}" 2>/dev/null || echo "0	")"
     fi
-
     e5_msg=""
     if [[ "${prev_cnt:-0}" -ge 1 ]]; then
       has_esc=0
@@ -1413,7 +1383,6 @@ bug_fingerprint_check() { # <change-id>
     fi
   done
 }
-
 # E-3 (CHG-165): F2P worktree replay gate (ratchet L2+, advisory L0/L1, 30% rollback valve)
 f2p_replay_check() { # <change-id> [base-sha]
   local id="$1" base_override="${2:-}" d rec bref sv risk has_chg=0 br_f base_sha="" f
@@ -1427,7 +1396,6 @@ f2p_replay_check() { # <change-id> [base-sha]
   sv=$(json_field "$rec" standards_version_at_begin)
   risk=$(json_field "$rec" risk_level)
   [[ -n "$bref" && -n "$sv" ]] || return 0
-
   br_f=$(git -C "$repo_root" rev-parse --git-path "agent-governance/begin-receipts/${id}.json" 2>/dev/null || true)
   [[ -n "$br_f" && "$br_f" != /* ]] && br_f="$repo_root/$br_f"
   [[ -s "$br_f" ]] && base_sha=$(sed -n 's/.*"begin_sha":"\([^"]*\)".*/\1/p' "$br_f" 2>/dev/null | head -1 || true)
@@ -1441,12 +1409,10 @@ f2p_replay_check() { # <change-id> [base-sha]
     done <<< "$(cd "$repo_root" && { git diff --name-only 2>/dev/null; git diff --name-only --cached 2>/dev/null; [[ -n "$base_sha" ]] && git diff --name-only "$base_sha"..HEAD 2>/dev/null; } | awk 'NF' | sort -u)"
   fi
   [[ "$has_chg" -eq 1 ]] || return 0
-
   load_gate_cold
   if f2p_replay_run "$id" "$d" "$risk" "$base_override"; then
     return 0
   fi
-
   local skip_env="${AGENT_GUARD_ALLOW_F2P_SKIP:-0}"
   if [[ "$skip_env" == "1" ]]; then
     local ctx=""
@@ -1465,7 +1431,6 @@ f2p_replay_check() { # <change-id> [base-sha]
       return 0
     fi
   fi
-
   local hist_f="$repo_root/.agent-state/f2p-history.tsv" tot=0 unv=0
   if [[ "$_F2P_STATUS" == "unverifiable" && -s "$hist_f" ]]; then
     read -r tot unv <<< "$(awk -F'\t' '{t++; if($3=="unverifiable") u++} END{printf "%d %d\n", t+0, u+0}' "$hist_f" 2>/dev/null || echo "0 0")"
@@ -1475,16 +1440,13 @@ f2p_replay_check() { # <change-id> [base-sha]
       return 0
     fi
   fi
-
   if [[ "$risk" == "L0" || "$risk" == "L1" ]]; then
     friction_append F2P_ADVISORY "$risk" "$id: $_F2P_STATUS ($_F2P_DETAIL)"
     echo "agent-gate: WARN — F2P replay ($risk advisory): status=$_F2P_STATUS — $_F2P_DETAIL" >&2
     return 0
   fi
-
   die_e150 "$id F2P replay failed (status=$_F2P_STATUS): $_F2P_DETAIL — expected: baseline+test=red-assertion and fixed=rc0; allowed: AGENT_GUARD_ALLOW_F2P_SKIP=1 with reason in 09「重要上下文」; ref: CHG-165 REQ-1651"
 }
-
 # v3.28.0 (CHG-071 / BUG-040~055 复盘): defect doc groups are enforced by
 # EXISTENCE of <bugs_root>/<BUG-id>/, not only through a change's bug_ref —
 # 16 groups shipped with only 01-diagnosis.md (and self-checked "[x] done" in
@@ -1610,7 +1572,6 @@ GATE-E57: defect group $gid is missing:$missing — complete the six-piece ancho
     done
   fi
 }
-
 # v3.28.0: defect groups bound to the active change (bug_ref) must carry the
 # provenance header on all six pieces — stamp with
 # `scripts/stamp-provenance.sh --bug <BUG-id>` at delivery time. Relies on
@@ -1626,7 +1587,6 @@ validate_bug_ref_provenance() {
     done
   done
 }
-
 # v3.35.0 (standards §1.3): the changelog of a delivered change must carry the
 # project-master backfill checklist — one row per master P00..P12, each either
 # `[x]` (backfilled) or explicitly `未命中（理由）`. An unchecked `[ ]` row
@@ -1636,7 +1596,6 @@ enterprise_masters_active() {
   [[ -f "$docs_dir/project/P00-project-charter.md" ]] && return 0
   return 1
 }
-
 validate_master_backfill() { # change-dir
   local d="$1" p row masters=(P02 P10 P11)
   grep -q "项目总册回填清单" "$d/09-changelog.md" \
@@ -1651,7 +1610,6 @@ validate_master_backfill() { # change-dir
       || die "GATE-E61: cannot finish: 项目总册回填清单 row $p is neither '[x]' nor '未命中（理由）' (standards §1.3)"
   done
 }
-
 validate_project_masters() {
   local f missing="" mfiles=(P02-architecture-master.md P10-change-ledger.md P11-decision-log.md)
   [[ -d "$docs_dir/project" ]] || die "GATE-E62: project masters not initialized: $docs_dir/project/ missing — copy <docs>/templates/project/ (skill resources/templates/project/) first (standards §1.3); set AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1 only with a recorded justification"
@@ -1666,14 +1624,12 @@ validate_project_masters() {
 # v3.90.3 (CHG-125, P2): R3 hard gates. All of them act ONLY on the active change
 # and each has its own off switch, so a single bad gate cannot disable the rest.
 stage_close_enabled() { [[ "${AGENT_GUARD_STAGE_CLOSE:-1}" != "0" ]]; }
-
 stage_history_last() { # <change> <field> [stage] -> last matching value
   local id="$1" field="$2" want="${3:-}" hf="$repo_root/.agent-state/stage-close.tsv"
   [[ -s "$hf" ]] || return 0
   awk -F'\t' -v c="$id" -v w="$want" -v fld="$field" '
     $2==c && (w=="" || $3==w) { v=$fld } END { if (v!="") print v }' "$hf"
 }
-
 stage_backfilled() { # <d> <stage> <change> -> csv of Pxx backfilled at this stage FOR THIS CHANGE
   # v3.90.5: project masters are repo-global. A `filled-at` line must name the
   # change it belongs to, otherwise CHG-A's stage-1 marker would leak into
@@ -1690,7 +1646,6 @@ stage_backfilled() { # <d> <stage> <change> -> csv of Pxx backfilled at this sta
   fi
   printf '%s' "${out:-none}"
 }
-
 stage_master_expected() { # <Pxx> -> mapped stage number(s), space-separated (empty = unmapped)
   # §5.5 table: a master may legitimately be touched again at a later stage
   # (P11 decision changes at 7, P09 closes at 8, P12 note at 8) — list them all
@@ -1707,7 +1662,6 @@ stage_master_expected() { # <Pxx> -> mapped stage number(s), space-separated (em
     *) echo "" ;;
   esac
 }
-
 stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 ordering
   local id="$1" argn="${2:-}" d os reason f rec n prev late line at hts p first missing="" exp_stage
   stage_close_enabled || { echo "agent-gate: stage close disabled (AGENT_GUARD_STAGE_CLOSE=0)"; return 0; }
@@ -1727,7 +1681,6 @@ stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 o
   n="$argn"
   [[ "$n" =~ ^[1-8]$ ]] || n=$(( $(stage_history_last "$id" 3) + 1 ))
   [[ "$n" -ge 1 && "$n" -le 8 ]] || n=1
-
   # v3.91.5 (2026-10-27 user directive): closing a stage CERTIFIES that stage's
   # RTVM dimension is already backfilled. Late "fill the matrix at the end" is
   # rejected here, at the stage boundary, not only at stop.
@@ -1741,7 +1694,6 @@ stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 o
     4) rtvm_has "$d/01.5-rtvm-matrix.md" TC \
          || stage_gate_fail "G-RTVM门 (stage 4)" "01.5 has no TC row — the test-plan stage was not backfilled" "01.5 TC-xxx row, filled before closing stage 4" ;;
   esac
-
   # A) late backfill: a master marked for a FUTURE stage, or stamped after that
   # stage already closed, is evidence of "fill it all at the end" (Q7 forbids it).
   late=""
@@ -1772,7 +1724,6 @@ stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 o
     if [[ -n "$at" && -n "$hts" && "$at" > "$hts" ]]; then late="$late $p(at=$at>closed[$fa]=$hts)"; fi
   done
   [[ -z "$late" ]] || die "GATE-E145: $id stage $n late backfill:$late — expected: a master is filled at its mapped stage (filled-at stage=M chg=$id; revision lines exempt); allowed: re-open the stage and fill it there; fix: move the content to the mapped stage and update the marker; ref: CHG-127 G14 / final-plan §5.5"
-
   # B) the next stage must read what the previous stage backfilled.
   prev=$(stage_history_last "$id" 5 "$(( n - 1 ))")
   if [[ -n "$prev" && "$prev" != "none" ]]; then
@@ -1782,7 +1733,6 @@ stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 o
     done
     [[ -z "$missing" ]] || die "GATE-E146: $id stage $n did not read the previous stage's backfill:$missing — expected: the first Observation after '阶段 $(( n - 1 )) 关闭' names every backfilled master; allowed: an Observation line quoting the anchors; fix: add the read-back Observation, then re-run; ref: CHG-126 P2-5 / Q7"
   fi
-
   rec=$(stage_backfilled "$d" "$n" "$id")
   f="$repo_root/.agent-state/stage-close.json"
   mkdir -p "$(dirname "$f")" 2>/dev/null || true
@@ -1796,7 +1746,6 @@ stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 o
   printf -- '- 阶段 %s 关闭：%s；回填：%s\n' "$n" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$rec" >> "$d/09-changelog.md" 2>/dev/null || true
   echo "agent-gate: stage close recorded for $id (stage=$n backfilled=$rec, $f)"
 }
-
 confirm_required_check() { # <id> <code> — E129 (staged) / E130 (preflight) for L2/L3
   local id="$1" code="$2" d risk
   [[ "${AGENT_GUARD_ALLOW_UNCONFIRMED:-}" == "1" ]] && return 0
@@ -1813,5 +1762,4 @@ confirm_required_check() { # <id> <code> — E129 (staged) / E130 (preflight) fo
   fi
   die "GATE-E130: $id is $risk but 00.5 has no user-overall-confirmation — expected: '确认状态：已整体确认' before the preflight probe accepts evidence; allowed: record the user's overall confirmation; fix: record it, then re-run preflight; ref: CHG-125 P2-3 / standards §2.17.2d"
 }
-
 # v3.90.5 (CHG-126, P2-2/P2-3): consume the decision the engine already wrote.

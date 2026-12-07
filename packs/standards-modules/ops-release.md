@@ -35,3 +35,9 @@
 - **依赖供应链**：新增/升级依赖须说明理由（替代对比）、核查许可证与 CVE、锁定精确版本；第三方/AI SDK 升级按 §2.6 记入 `06.5`。
 - **接口生命周期与弃用**：对外接口向后兼容（新字段只增不改语义）；破坏性变更须保留 ≥1 版本 `deprecated` 过渡期并在 `01-spec`/`09`/P03 接口索引册登记。
 - **检查器规约与渐进执法**：新增门禁须两段式（结构 guard + 三值断言裁决 `CLEAR_FAIL` 才罚，含显式失败路径）；支持 `strict`/`ratchet`/`advisory`（`GATE-E164`/`E163`/CLI 错误永不降级）；返工分治区分重跑证据轮与延后补钉。
+
+## 6. 生态分工与集成边界（Ecosystem Alignment，P3-5）
+
+- **标准研发工具链分工**：`BMAD / Spec Kit`（需求、规格与任务真源）→ `Superpowers`（编码执行与子任务调度）→ `dev-standards-bootstrap`（风险分级、确定性门禁、运行证据、RTVM 追溯、豁免台账、边界诊断与审计导出）。
+- **平台合并边界（GitHub）**：通过 `scripts/install-ci-adapter --diagnose-github`（只读离线检查 Actions `permissions:` / `fetch-depth: 0`、`CODEOWNERS`、Ruleset `agent-governance` 必需检查与 SBOM/Secret/SAST 信号）及 `--fix-pr` 生成最小修复包（`CODEOWNERS` / `ruleset-main.json` / `PR_BODY.md`）。
+- **多格式证据与安全信号导出**：`scripts/agent-gate export --format sarif|json|csv [--sbom <f>] [--sast <f>] [--secret <f>]` 聚合本地门禁证据与 CycloneDX/SPDX SBOM、SARIF SAST 及脱敏 Secret 扫描结果（严禁输出原始密钥）。

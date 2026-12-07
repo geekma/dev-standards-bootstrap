@@ -124,7 +124,7 @@ cd "$repo_root"
 
 _AG_YML_DOCS="" _AG_YML_SCRIPTS="" _AG_YML_TESTS="" _AG_YML_GITHOOKS=""
 _AG_YML_CHANGE_ROOT="" _AG_YML_BUGS_ROOT="" _AG_YML_EXT=""
-_AG_YML_ENF_MODE="" _AG_YML_RATCHET_SINCE="" _AG_YML_PROFILE="" _AG_YML_LOADED=0
+_AG_YML_ENF_MODE="" _AG_YML_RATCHET_SINCE="" _AG_YML_PROFILE="" _AG_YML_ADV_UNTIL="" _AG_YML_TARGET_MODE="" _AG_YML_LOADED=0
 
 _ag_clean_yml_val() {
   if command -v _gov_clean_val >/dev/null 2>&1; then
@@ -164,6 +164,8 @@ _load_gov_yml() {
         mode) [[ -z "$_AG_YML_ENF_MODE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_ENF_MODE="$_AG_YML_CLEAN"; } ;;
         ratchet_since) [[ -z "$_AG_YML_RATCHET_SINCE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_RATCHET_SINCE="$_AG_YML_CLEAN"; } ;;
         profile) [[ -z "$_AG_YML_PROFILE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_PROFILE="$_AG_YML_CLEAN"; } ;;
+        advisory_until) [[ -z "$_AG_YML_ADV_UNTIL" ]] && { _ag_clean_yml_val "$v"; _AG_YML_ADV_UNTIL="$_AG_YML_CLEAN"; } ;;
+        target_mode) [[ -z "$_AG_YML_TARGET_MODE" ]] && { _ag_clean_yml_val "$v"; _AG_YML_TARGET_MODE="$_AG_YML_CLEAN"; } ;;
       esac
     fi
     case "$k" in
@@ -203,7 +205,6 @@ cfg_path() { # key default
   [[ -n "$v" ]] || v="$d"
   printf '%s' "$v"
 }
-
 _load_gov_yml
 docs_dir="${AGENT_GUARD_DOCS_DIR:-${_AG_YML_DOCS:-docs}}"
 scripts_dir="${AGENT_GUARD_SCRIPTS_DIR:-${_AG_YML_SCRIPTS:-scripts}}"
@@ -228,7 +229,6 @@ _re_escape_var "$scripts_dir"; scripts_re="$_RE_ESC_VAL"
 _re_escape_var "$tests_dir"; tests_re="$_RE_ESC_VAL"
 _re_escape_var "$githooks_dir"; githooks_re="$_RE_ESC_VAL"
 _re_escape_var "$change_root"; change_root_re="$_RE_ESC_VAL"
-
 enforcement_mode() {
   local m="${AGENT_GUARD_ENFORCEMENT_MODE:-${_AG_YML_ENF_MODE:-}}"
   if [[ -z "$m" ]]; then
@@ -239,6 +239,12 @@ enforcement_mode() {
         solo-fast) m="advisory" ;; startup) m="ratchet" ;; enterprise-audit) m="strict" ;;
         *) echo "agent-gate: WARN invalid profile '$_AG_YML_PROFILE' — falling back to strict" >&2; m="strict" ;;
       esac
+    fi
+  fi
+  if [[ -z "${AGENT_GUARD_ENFORCEMENT_MODE:-}" && "$m" == "advisory" && "${_AG_YML_ADV_UNTIL:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    local _today; _today=$(date -u +%Y-%m-%d 2>/dev/null || echo "")
+    if [[ -n "$_today" && "$_today" > "$_AG_YML_ADV_UNTIL" ]]; then
+      m="${_AG_YML_TARGET_MODE:-}"; [[ -n "$m" ]] || case "${_AG_YML_PROFILE:-}" in startup) m="ratchet" ;; enterprise-audit) m="strict" ;; *) m="advisory" ;; esac
     fi
   fi
   case "${m:-strict}" in
@@ -332,7 +338,6 @@ _freeze_norm() { # <absolute path> -> normalized absolute path
   done
   printf '%s\n' "${_out:-/}"
 }
-
 validate_freeze_window() {
   local lock="$repo_root/.agent-state/evidence-round.lock"
   [[ -e "$lock" && -f "$lock" ]] || return 0
@@ -421,6 +426,8 @@ case "$command" in
   plan-check)    shift; load_gate_cold; plan_check_cmd "$@" ;;
   metrics)       shift; load_gate_cold; emit_metrics "$@" ;;
   doctor)        shift; load_gate_cold; doctor_cmd "$@" ;;
+  init)          shift; load_gate_cold; init_cmd "$@" ;;
+  export)        shift; load_gate_cold; export_cmd "$@" ;;
   --stage)
     [[ $# -ge 2 && -n "${2:-}" ]] || { load_gate_staged; unknown_stage "${2:-}"; }
     if [[ "$2" == "pre-write" ]]; then

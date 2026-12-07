@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/规范版本-v4.20.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/规范版本-v4.21.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -113,7 +113,7 @@ scripts/uninstall-standards             # 正式卸载
 <summary>高级参数、自定义目录根、多客户端 `--as-skill` 与供应链说明（低频配置，按需展开）</summary>
 
 - **自定义目录根**：默认 `docs/`、`scripts/`、`tests/`、`.githooks/`（`.github/` 平台强制固定）；可通过 `--docs-dir`、`--scripts-dir`、`--tests-dir`、`--githooks-dir` 覆盖。四个根键仅在 `.agent-governance.yml` 的 `paths:` 块内解析（扁平键如 `profile.tests` 仅作画像元数据）。`AGENTS.md`、门禁落点名、变更产物与缺陷六件套等契约名刻意不可配置。
-- **分层、来源与显式覆盖**：支持 `--layer core|claude|ci|guard|pipeline` 按层安装（省略即 `--all`）、`--skill-dir <路径>`、`--from <本地>`、`--repo <url>`、`--ref <分支或tag>`、`--profile solo-fast|startup|enterprise-audit|auto`、`--entry-file <路径>`（非原生读 `AGENTS.md` 客户端动态桥接）；`--check` 做只读版本比对（有漂移退出 1）；你本地改过的文件会原样保留并报告（`--force` 可显式覆盖或越过脏树）；`--rollback [<id>]` 回退最近升级快照。
+- **分层、来源与显式覆盖**：支持 `--layer core|claude|ci|guard|pipeline` 按层安装（省略即 `--all`）、`--skill-dir <路径>`、`--from <本地>`、`--repo <url>`、`--ref <分支或tag>`、`--profile solo-fast|startup|enterprise-audit|auto`、`--model-tier high|mid|low`、`--wizard [--answers t,c,m]`、`--entry-file <路径>`（非原生读 `AGENTS.md` 客户端动态桥接）；`--check` 做只读版本比对（有漂移退出 1）；你本地改过的文件会原样保留并报告（`--force` 可显式覆盖或越过脏树）；`--rollback [<id>]` 回退最近升级快照。
 - **客户端技能目录手动链接（`--as-skill`）**：除 `npx skills` 外，可执行 `install.sh --as-skill <all|/path/to/skills/dev-standards-bootstrap>` 传入含 skill 名的完整链接路径创建 symlink（Windows 自动回退安全拷贝，含 `.dev-standards-skill-copy`），或通过插件市场配置。检查版本可执行 `bootstrap.sh --check <目标仓>`。
 - **供应链安全**：不建议未校验直接 `curl | bash` 拉取 `main`；远程拉取请钉住发布 tag 并开启校验：`curl -fsSL https://raw.githubusercontent.com/geekma/dev-standards-bootstrap/vX.Y.Z/scripts/install.sh | bash -s -- . --ref vX.Y.Z --verify-sha256`。根目录 [`SHA256SUMS`](SHA256SUMS) 由 `scripts/release.sh checksums [--check]` 维护。
 
@@ -154,7 +154,8 @@ scripts/uninstall-standards             # 正式卸载
 | **交付与质量门** | `E153` 新鲜克隆收据、`E150` 先红后绿、`E151` 验证人≠实现人、`E152` 范围预算、`E154` 未验证 REQ 清单、`GATE-E163` 因果 DAG 序、`GATE-E164` 明文密钥拦截（永不降级） |
 | **RTVM + 一次变更一组文档** | `REQ→DES→TASK→TC` 全链路闭环；每次变更新开 `docs/changes/<CHG>/`（满足**最低文档集八类映射**，含 `04.5-coding-record.md`），携带全局唯一 `change_uid` |
 | **缺陷六件套与同族推演** | `bugfix-log.md` 索引 + `docs/bugs/BATCH-YYYYMMDD/`；强制**同族推演**与互斥根因分类，未做同族扫描直接拒绝 |
-| **渐进执法与自愈诊断** | `enforcement.mode`（`strict\|ratchet\|advisory`）、`agent-gate fix` 6 规则自修、`doctor [--live --arm\|--verify] [--json]` 体检、`metrics [--summary] [--json]` 度量 |
+| **渐进执法与模型分级** | `enforcement.mode`（`strict\|ratchet\|advisory`）、`init --wizard`（3 问题 + 默认 7 天 `advisory` 观察期）、`model_tier`（`high\|mid\|low`——`low` 自动切 `AGENTS.lite.md` 与 ≤2 KB 单步 `next --json`）、`agent-gate fix` 6 规则、`doctor [--live] [--json]`、`metrics [--summary] [--json]` |
+| **生态分工与证据导出** | 工具链定位：`BMAD / Spec Kit`（规格/任务真源）→ `Superpowers`（执行引擎）→ `dev-standards-bootstrap`（门禁/证据/RTVM/豁免）；`install-ci-adapter --diagnose-github \| --fix-pr`（Actions/CODEOWNERS/Rulesets）；`agent-gate export --format sarif\|json\|csv`（聚合 SBOM/SAST/Secret 信号） |
 | **可观测与标准扩展** | `scripts/friction-report.sh`（摩擦趋势 + Top-3 占比）、零依赖只读 `scripts/mcp-governance-server.sh`、`ui-probe`、`mutation-spot`、L3 `release_authorized_by` 人类授权、`commit-msg attribution gate` |
 | **方法论与跨文档审计** | `METHODOLOGY.md` + `methodologies/`（含 `state-trigger-audit` 三向遍历）；`audit-docs-consistency.sh` 运行 **G1–G16** 一致性审计 |
 
@@ -174,7 +175,7 @@ scripts/uninstall-standards             # 正式卸载
 <details>
 <summary>常用手动排查命令与治理细节（按需展开）</summary>
 
-- **日常命令**：`scripts/agent-gate start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|plan|resume|baseline|tc-index|review-models --draft`
+- **日常命令**：`scripts/agent-gate init --wizard|start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|export --format sarif|plan|resume|baseline|tc-index|review-models --draft`
 - **同日变更批次（v3.18.0+）**：当天**首个 L0/L1** 变更/缺陷**即建** `BATCH-YYYYMMDD/`，后续同日 L0/L1 以锚段并入；**L2/L3 必须独立目录**。缺陷六件套默认按天入扁平批次。
 - **执行侧纪律 & 自进化**：`AGENTS.md` 内置**十五条**资源纪律；声明 `derived_from: dev-standards-bootstrap` 的派生 Skill 在升级时自动跳过（`bootstrap.sh --derived-report` 可盘点）。
 
@@ -267,7 +268,7 @@ dev-standards-bootstrap/
 └── resources/
     ├── AGENTS.md                           # AI Agent 入口（复制到目标仓根）
     ├── CLAUSE_REGISTRY.md                  # 条款注册表：规范条款机器索引（Rxx 行号 ID + 文件名::锚点 + 类型封闭词表）；DS 仍是正文唯一权威；供阅读包生成器消费（v3.46.0）
-    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v4.20.0（复制到 docs/）
+    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v4.21.0（复制到 docs/）
     ├── STANDARDS_CHANGELOG.md              # 规范升级历史（§2.14 升级日志唯一落点，v3.8.0 起；复制到 docs/）
     ├── METHODOLOGY.md                       # 方法论选型指南：M0-M3 分级 + 阶段×方法论×适用/不适用表（复制到 docs/）
     ├── STAGE_PLAYBOOK.md                    # 阶段执行手册：DS §2.5/§2.16.6 叙事细则载体（条款权威仍在 DS，复制到 docs/）
@@ -346,7 +347,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：841） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2587 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2619 条 golden-case 断言，bash + git 零依赖） |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` —— 只减不增复杂度棘轮 |
 
 ```bash
@@ -367,7 +368,7 @@ bash scripts/dev/setup-branch-protection.sh --repo <owner>/<repo>  # 预览分�
 
 <div align="center">
 
-**规范版本：** v4.20.0 | **最后更新：** 2026-12-07 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
+**规范版本：** v4.21.0 | **最后更新：** 2026-12-07 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
 
 [报告缺陷](../../issues) | [功能建议](../../issues) | [阅读规范](resources/DEVELOPMENT_STANDARDS.md) | [更新日志](resources/STANDARDS_CHANGELOG.md)
 

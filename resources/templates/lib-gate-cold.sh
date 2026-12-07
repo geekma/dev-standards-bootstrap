@@ -439,12 +439,38 @@ next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
       done <<< "$_blk_raw"
     fi
   fi
+  local _n_tier="mid" _n_edoc="AGENTS.md" _n_gmode="guided" _n_sp="" _n_js _n_bytes
+  _n_tier=$(_cold_resolve_model_tier "" "" "" 2>/dev/null || echo mid)
+  if [[ -s "$repo_root/.agent-state/runtime-profile.json" ]] && ! grep -qE '^[[:space:]]*model_tier:' "$repo_root/.agent-governance.yml" 2>/dev/null; then
+    local _rt_mt; _rt_mt=$(sed -nE 's/.*"model_tier"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$repo_root/.agent-state/runtime-profile.json" | head -n 1 || true)
+    case "$_rt_mt" in high|mid|low) _n_tier="$_rt_mt" ;; esac
+  fi
+  case "$_n_tier" in low) _n_edoc="AGENTS.lite.md"; _n_gmode="atomic" ;; high) _n_gmode="full" ;; esac
   if [[ "$jmode" -eq 1 ]]; then
-    printf '{"change_id":"%s","current_stage":"%s","next_command":"%s","blockers":%s}\n' \
-      "$(json_escape "${id:-none}")" "$(json_escape "$cur_stage")" "$(json_escape "$next_cmd_str")" \
-      "$(djson_arr ${blockers[@]+"${blockers[@]}"})"
+    if [[ "$_n_tier" == "low" ]]; then
+      _n_sp="Run: $next_cmd_str; read AGENTS.lite.md (1 step only)"
+      local -a _low_b=()
+      local _nb
+      for _nb in ${blockers[@]+"${blockers[@]}"}; do
+        [[ ${#_low_b[@]} -ge 3 ]] && break
+        _low_b+=("$(printf '%.140s' "$_nb")")
+      done
+      _n_js=$(printf '{"change_id":"%s","current_stage":"%s","next_command":"%s","blockers":%s,"model_tier":"low","entry_doc":"%s","guidance_mode":"%s","step_prompt":"%s"}' \
+        "$(json_escape "${id:-none}")" "$(json_escape "$cur_stage")" "$(json_escape "$next_cmd_str")" \
+        "$(djson_arr ${_low_b[@]+"${_low_b[@]}"})" "$_n_edoc" "$_n_gmode" "$(json_escape "$_n_sp")")
+      _n_bytes=$(LC_ALL=C printf '%s\n' "$_n_js" | wc -c | tr -d '[:space:]')
+      if [[ "${_n_bytes:-0}" -gt 2048 ]]; then
+        _n_js=$(printf '{"change_id":"%s","current_stage":"%s","next_command":"%s","blockers":["truncated; run scripts/agent-gate fix --dry-run"],"model_tier":"low","entry_doc":"%s","guidance_mode":"%s","step_prompt":"%s"}' \
+          "$(json_escape "$(printf '%.64s' "${id:-none}")")" "$(json_escape "$cur_stage")" "$(json_escape "$(printf '%.200s' "$next_cmd_str")")" "$_n_edoc" "$_n_gmode" "$(json_escape "$(printf '%.200s' "$_n_sp")")")
+      fi
+      printf '%s\n' "$_n_js"
+    else
+      printf '{"change_id":"%s","current_stage":"%s","next_command":"%s","blockers":%s,"model_tier":"%s","entry_doc":"%s","guidance_mode":"%s"}\n' \
+        "$(json_escape "${id:-none}")" "$(json_escape "$cur_stage")" "$(json_escape "$next_cmd_str")" \
+        "$(djson_arr ${blockers[@]+"${blockers[@]}"})" "$_n_tier" "$_n_edoc" "$_n_gmode"
+    fi
   else
-    echo "next: change=${id:-none} stage=$cur_stage next_command='$next_cmd_str'"
+    echo "next: change=${id:-none} stage=$cur_stage next_command='$next_cmd_str' model_tier=$_n_tier entry_doc=$_n_edoc"
     if [[ -n "${blockers[*]+x}" ]]; then
       local _b
       for _b in "${blockers[@]}"; do echo "  blocker: $_b"; done
@@ -1316,8 +1342,24 @@ _cold_json_field_raw() { # <json> <key> -> raw scalar token without quotes
   local k="$2"
   printf '%s' "$1" | tr -d '\n\r' | sed -nE "s/.*\"${k}\"[[:space:]]*:[[:space:]]*([^,}]+).*/\\1/p" | head -1 | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//; s/[[:space:]]*$//'
 }
-_cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] -> JSON line (dynamically probed for any running agent)
-  local rt="${1:-unknown}" fam="${2:-unknown}" do_write="${3:-1}" cfg="" now_utc mid mwin sub hcli bwi="unknown" pm="unknown" evs='"unknown"' cov="unknown" vby="live-probe" safe_rt js
+_cold_resolve_model_tier() { # <mid> <mwin> [explicit] -> high|mid|low
+  local mid="${1:-}" mwin="${2:-}" exp="${3:-}" ytier="" mlc=""
+  if [[ -n "$exp" ]]; then
+    case "$exp" in high|mid|low) printf '%s' "$exp"; return 0 ;; esac
+    echo "agent-gate: WARN invalid model_tier '$exp' — falling back to mid" >&2; printf 'mid'; return 0
+  fi
+  if [[ -f "$repo_root/.agent-governance.yml" ]]; then
+    ytier=$(sed -nE 's/^[[:space:]]*model_tier:[[:space:]]*([^#]*).*$/\1/p' "$repo_root/.agent-governance.yml" 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+    case "$ytier" in high|mid|low) printf '%s' "$ytier"; return 0 ;; esac
+  fi
+  mlc=$(printf '%s' "$mid" | tr '[:upper:]' '[:lower:]')
+  if [[ "$mwin" =~ ^[0-9]+$ && "$mwin" -gt 0 && "$mwin" -lt 65536 ]] || [[ "$mlc" =~ (haiku|mini|nano|lite|small|7b|8b|14b|32b|flash-lite) ]]; then printf 'low'
+  elif [[ "$mlc" =~ (opus|pro|o1|o3|gpt-5|sonnet-4|deepseek-r1|max|ultra) ]] || [[ "$mwin" =~ ^[0-9]+$ && "$mwin" -ge 200000 ]]; then printf 'high'
+  else printf 'mid'
+  fi
+}
+_cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] [explicit_tier] -> JSON line (dynamically probed for any running agent)
+  local rt="${1:-unknown}" fam="${2:-unknown}" do_write="${3:-1}" exp_tier="${4:-}" cfg="" now_utc mid mwin sub hcli bwi="unknown" pm="unknown" evs='"unknown"' cov="unknown" vby="live-probe" safe_rt js mtier edoc="AGENTS.md" gmode="guided"
   cfg="${AGENT_GUARD_HOOK_CONFIG:-}"
   if [[ -z "$cfg" || ! -f "$cfg" ]]; then
     cfg=""
@@ -1353,34 +1395,9 @@ _cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] -> JSON line (dynami
   [[ "$fam" == "unknown" && -n "$cfg" ]] && { case "$cfg" in *.js|*.ts) fam="plugin-api" ;; *) fam="json-hooks" ;; esac; }
   if [[ -n "$cfg" && -f "$cfg" ]]; then
     vby="live-probe(${cfg#"$repo_root/"})"
-    if has_real_python3 && [[ "$cfg" == *.json ]]; then
-      local _pout
-      _pout=$(python3 - "$cfg" <<'PY' 2>/dev/null || true
-import json, re, sys
-try:
-    d = json.load(open(sys.argv[1], encoding='utf-8'))
-except Exception:
-    sys.exit(0)
-hooks = d.get("hooks") if isinstance(d, dict) else {}
-if not isinstance(hooks, dict): hooks = {}
-evs = [str(k) for k in hooks.keys()]
-pm = "unknown"
-for st, lst in hooks.items():
-    if not isinstance(lst, list): continue
-    for e in lst:
-        if not isinstance(e, dict): continue
-        m = str(e.get("matcher", "") or "")
-        for hk in (e.get("hooks") if isinstance(e.get("hooks"), list) else [e]):
-            cmd = hk.get("command", "") if isinstance(hk, dict) else ""
-            if "agent-gate" in str(cmd) and "pre-write" in str(cmd):
-                pm = m if m else "all"
-                break
-bwi = '"unknown"'
-if pm not in ("", "unknown"):
-    bwi = "true" if (pm in ("all", "*") or re.search(r'(^|\W)(bash|shell)(\W|$)', pm, re.I)) else "false"
-print(json.dumps(evs, ensure_ascii=False, separators=(',', ':')) + "\t" + pm + "\t" + bwi)
-PY
-)
+    local _fp_ri="" _pout=""
+    if [[ "$cfg" == *.json ]] && _fp_ri=$(_ag_fastpath_py 2>/dev/null); then
+      _pout=$(python3 "$_fp_ri" runtime-inspect "$(_ag_py_path "$cfg")" 2>/dev/null || true)
       if [[ -n "$_pout" ]]; then
         evs="${_pout%%$'\t'*}"
         local _rest="${_pout#*$'\t'}"
@@ -1425,9 +1442,12 @@ PY
   now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
   [[ "$bwi" == "true" || "$bwi" == "false" ]] || bwi='"unknown"'
   [[ "$sub" == "true" || "$sub" == "false" ]] || sub="\"$(json_escape "$sub")\""
-  js=$(printf '{"schema_version":"1","source":"generated-at-runtime","client":"%s","runtime_family":"%s","hook_events":%s,"pre_write_matcher":"%s","bash_write_interception":%s,"coverage_level":"%s","subagents":%s,"headless_cli":"%s","model_id":"%s","context_window":"%s","verified_at":"%s","verified_by":"%s"}' \
+  mtier=$(_cold_resolve_model_tier "$mid" "$mwin" "$exp_tier")
+  case "$mtier" in low) edoc="AGENTS.lite.md"; gmode="atomic" ;; high) gmode="full" ;; esac
+  js=$(printf '{"schema_version":"1","source":"generated-at-runtime","client":"%s","runtime_family":"%s","hook_events":%s,"pre_write_matcher":"%s","bash_write_interception":%s,"coverage_level":"%s","subagents":%s,"headless_cli":"%s","model_id":"%s","context_window":"%s","model_tier":"%s","entry_doc":"%s","guidance_mode":"%s","verified_at":"%s","verified_by":"%s"}' \
     "$(json_escape "$rt")" "$(json_escape "$fam")" "$evs" "$(json_escape "$pm")" "$bwi" "$(json_escape "$cov")" \
-    "$sub" "$(json_escape "$hcli")" "$(json_escape "$mid")" "$(json_escape "$mwin")" "$now_utc" "$(json_escape "$vby")")
+    "$sub" "$(json_escape "$hcli")" "$(json_escape "$mid")" "$(json_escape "$mwin")" \
+    "$mtier" "$edoc" "$gmode" "$now_utc" "$(json_escape "$vby")")
   if [[ "$do_write" -eq 1 ]] && mkdir -p "$repo_root/.agent-state/runtime-profiles" 2>/dev/null; then
     safe_rt=$(printf '%s' "$rt" | tr -c 'A-Za-z0-9_.-' '_')
     printf '%s\n' "$js" > "$repo_root/.agent-state/runtime-profile.json" 2>/dev/null || true
@@ -1455,23 +1475,157 @@ _cold_coverage_level() { # <rt> <fam> -> full | write-tool-only | git-only | unk
   js=$(_cold_generate_runtime_profile "$rt" "$fam" 1)
   _cold_json_field_raw "$js" coverage_level
 }
-runtime_profile_cmd() { # [--json | --no-write] — dynamically generate current agent profile
-  local wr=1 raw rt fam
+runtime_profile_cmd() { # [--json | --no-write | --model-tier high|mid|low] — dynamically generate current agent profile
+  local wr=1 raw rt fam mtier=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --json) ;;
       --no-write) wr=0 ;;
-      -h|--help) echo "Usage: scripts/agent-gate runtime-profile [--json] [--no-write]"; return 0 ;;
+      --model-tier) shift; [[ $# -gt 0 ]] || { echo "agent-gate: --model-tier requires high|mid|low" >&2; exit 2; }; mtier="$1" ;;
+      --model-tier=*) mtier="${1#*=}" ;;
+      -h|--help) echo "Usage: scripts/agent-gate runtime-profile [--json] [--no-write] [--model-tier high|mid|low]"; return 0 ;;
       *) echo "agent-gate: runtime-profile unknown option '$1'" >&2; exit 2 ;;
     esac
     shift
   done
+  if [[ -n "$mtier" ]]; then
+    case "$mtier" in high|mid|low) ;; *) echo "agent-gate: invalid --model-tier '$mtier' (expected high|mid|low)" >&2; exit 2 ;; esac
+  fi
   raw=$(review_runtime_raw)
   rt=$(printf '%s\n' "$raw" | sed -n 's/^[[:space:]]*runtime:[[:space:]]*\([^ ]*\).*/\1/p' | head -1 || true)
   fam=$(printf '%s\n' "$raw" | sed -n 's/.*family:[[:space:]]*\([^)]*\)).*/\1/p' | head -1 || true)
   [[ -n "$rt" && "$rt" != "unknown" ]] || rt="${AGENT_RUNTIME:-unknown}"
   [[ -n "$fam" ]] || fam="unknown"
-  _cold_generate_runtime_profile "$rt" "$fam" "$wr"
+  _cold_generate_runtime_profile "$rt" "$fam" "$wr" "$mtier"
+}
+_cold_utc_plus_days() {
+  local d="${1:-7}" out=""
+  out=$(date -u -v+"${d}"d +%Y-%m-%d 2>/dev/null || date -u -d "+${d} days" +%Y-%m-%d 2>/dev/null || true)
+  if [[ -z "$out" ]] && has_real_python3; then
+    out=$(python3 -c "import datetime,sys; print((datetime.datetime.utcnow()+datetime.timedelta(days=int(sys.argv[1]))).strftime('%Y-%m-%d'))" "$d" 2>/dev/null || true)
+  fi
+  printf '%s' "${out:-$(date -u +%Y-%m-%d 2>/dev/null || echo 2026-12-14)}"
+}
+_cold_wizard_map() {
+  local tm="$1" cp="$2" mt="$3"
+  case "$tm" in solo|team|org) ;; *) return 2 ;; esac
+  case "$cp" in low|standard|high) ;; *) return 2 ;; esac
+  case "$mt" in low|mid|high) ;; *) return 2 ;; esac
+  if [[ "$cp" == "high" || "$tm" == "org" ]]; then _WIZ_PROF="enterprise-audit"; _WIZ_TIER="enterprise"; _WIZ_TMODE="strict"
+  elif [[ "$tm" == "solo" && "$cp" == "low" ]]; then _WIZ_PROF="solo-fast"; _WIZ_TIER="lite"; _WIZ_TMODE="advisory"
+  else _WIZ_PROF="startup"; _WIZ_TIER="standard"; _WIZ_TMODE="ratchet"
+  fi
+  [[ "$mt" == "low" ]] && _WIZ_EDOC="AGENTS.lite.md" || _WIZ_EDOC="AGENTS.md"
+}
+init_cmd() { # --wizard [--answers <team,compliance,tier>] [--dry-run] [--json]
+  local wiz=0 ans="" dry=0 jmode=0 tm="" cp="" mt="" _extra="" adv_until yf="$repo_root/.agent-governance.yml"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --wizard) wiz=1 ;; --dry-run) dry=1 ;; --json) jmode=1 ;;
+      --answers) shift; [[ $# -gt 0 ]] || { echo "agent-gate: --answers requires team,compliance,tier" >&2; exit 2; }; ans="$1" ;;
+      --answers=*) ans="${1#*=}" ;;
+      -h|--help) echo "Usage: scripts/agent-gate init --wizard [--answers solo|team|org,low|standard|high,low|mid|high] [--dry-run] [--json]"; return 0 ;;
+      *) echo "agent-gate: init unknown option '$1'" >&2; exit 2 ;;
+    esac; shift
+  done
+  [[ "$wiz" -eq 1 ]] || { echo "agent-gate: init requires --wizard" >&2; exit 2; }
+  if [[ -n "$ans" ]]; then
+    local _oifs="$IFS"; IFS=','; read -r tm cp mt _extra <<< "$ans" || true; IFS="$_oifs"
+    [[ -z "$_extra" && -n "$tm" && -n "$cp" && -n "$mt" ]] || { echo "agent-gate: --answers must be <team>,<compliance>,<tier>" >&2; exit 2; }
+  elif [[ -t 0 ]]; then
+    printf 'Q1 Team size (solo|team|org) [team]: ' >&2; IFS= read -r tm || true
+    printf 'Q2 Compliance (low|standard|high) [standard]: ' >&2; IFS= read -r cp || true
+    printf 'Q3 Model tier (low|mid|high) [mid]: ' >&2; IFS= read -r mt || true
+  else
+    IFS= read -r tm || true; IFS= read -r cp || true; IFS= read -r mt || true
+  fi
+  tm="${tm:-team}"; cp="${cp:-standard}"; mt="${mt:-mid}"
+  _cold_wizard_map "$tm" "$cp" "$mt" || { echo "agent-gate: invalid wizard answers '$tm,$cp,$mt'" >&2; exit 2; }
+  adv_until=$(_cold_utc_plus_days 7)
+  if [[ "$dry" -eq 0 ]]; then
+    if [[ ! -f "$yf" ]]; then
+      local _tpl=""; for _tpl in "$repo_root/$docs_dir/templates/agent-governance.yml" "$repo_root/resources/templates/agent-governance.yml"; do [[ -f "$_tpl" ]] && cp "$_tpl" "$yf" && break; done
+      [[ -f "$yf" ]] || : > "$yf"
+    fi
+    awk -v p="$_WIZ_PROF" -v mt="$mt" -v au="$adv_until" -v tm="$_WIZ_TMODE" '
+      BEGIN { dp=0; dm=0; in_e=0; has_e=0 }
+      /^[[:space:]]*governance_profile:/ { if (!dp) { print "governance_profile: " p; dp=1 }; next }
+      /^[[:space:]]*model_tier:/ { if (!dm) { print "model_tier: " mt; dm=1 }; next }
+      /^enforcement:[[:space:]]*$/ { has_e=1; in_e=1; print "enforcement:\n  mode: advisory\n  advisory_until: \"" au "\"\n  target_mode: " tm "\n  ratchet_since: \"" au "\""; next }
+      in_e && (/^[[:space:]]+/ || /^[[:space:]]*$/ || /^[[:space:]]*#/) { next }
+      { in_e=0; print }
+      END { if (!dp) print "governance_profile: " p; if (!dm) print "model_tier: " mt; if (!has_e) printf "enforcement:\n  mode: advisory\n  advisory_until: \"%s\"\n  target_mode: %s\n  ratchet_since: \"%s\"\n", au, tm, au }
+    ' "$yf" > "$yf.tmp.$$" && mv "$yf.tmp.$$" "$yf"
+    if [[ "$mt" == "low" && ! -e "$repo_root/AGENTS.lite.md" ]]; then
+      local _lt=""; for _lt in "$repo_root/$docs_dir/templates/AGENTS.lite.md" "$repo_root/resources/templates/AGENTS.lite.md" "${_AG_SELF_DIR:-.}/../resources/templates/AGENTS.lite.md"; do [[ -f "$_lt" ]] && cp "$_lt" "$repo_root/AGENTS.lite.md" && break; done
+      [[ -e "$repo_root/AGENTS.lite.md" ]] || printf '# AGENTS.lite (model_tier=low)\n\n1. Run `scripts/agent-gate next --json` for one step at a time.\n2. Run `scripts/agent-gate --stage staged` before commit.\n' > "$repo_root/AGENTS.lite.md"
+    fi
+    local _raw _rt _fam; _raw=$(review_runtime_raw); _rt=$(printf '%s\n' "$_raw" | sed -n 's/^[[:space:]]*runtime:[[:space:]]*\([^ ]*\).*/\1/p' | head -1 || true); _fam=$(printf '%s\n' "$_raw" | sed -n 's/.*family:[[:space:]]*\([^)]*\)).*/\1/p' | head -1 || true)
+    _cold_generate_runtime_profile "${_rt:-${AGENT_RUNTIME:-unknown}}" "${_fam:-unknown}" 1 "$mt" >/dev/null 2>&1 || true
+  fi
+  if [[ "$jmode" -eq 1 ]]; then
+    printf '{"wizard":true,"dry_run":%s,"team_size":"%s","compliance":"%s","model_tier":"%s","tier":"%s","governance_profile":"%s","entry_doc":"%s","enforcement_mode":"advisory","advisory_until":"%s","target_mode":"%s"}\n' \
+      "$([[ "$dry" -eq 1 ]] && echo true || echo false)" "$tm" "$cp" "$mt" "$_WIZ_TIER" "$_WIZ_PROF" "$_WIZ_EDOC" "$adv_until" "$_WIZ_TMODE"
+  else
+    echo "init --wizard: tier=$_WIZ_TIER profile=$_WIZ_PROF model_tier=$mt entry_doc=$_WIZ_EDOC mode=advisory (until $adv_until -> $_WIZ_TMODE)$([[ "$dry" -eq 1 ]] && echo ' [dry-run]')"
+  fi
+}
+export_cmd() { # [--format sarif|json|csv] [--change CHG] [--sbom f] [--sast f] [--secret f] [--out f]
+  local fmt="json" cid="" sbom="" sast="" secret="" outf="" _fp="" _res=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --format) shift; [[ $# -gt 0 ]] || { echo "agent-gate: --format requires sarif|json|csv" >&2; exit 2; }; fmt="$1" ;;
+      --format=*) fmt="${1#*=}" ;;
+      --change) shift; [[ $# -gt 0 ]] || { echo "agent-gate: --change requires id" >&2; exit 2; }; cid="$1" ;;
+      --change=*) cid="${1#*=}" ;;
+      --sbom) shift; [[ $# -gt 0 ]] || { echo "agent-gate: --sbom requires path" >&2; exit 2; }; sbom="$1" ;;
+      --sbom=*) sbom="${1#*=}" ;;
+      --sast) shift; [[ $# -gt 0 ]] || { echo "agent-gate: --sast requires path" >&2; exit 2; }; sast="$1" ;;
+      --sast=*) sast="${1#*=}" ;;
+      --secret) shift; [[ $# -gt 0 ]] || { echo "agent-gate: --secret requires path" >&2; exit 2; }; secret="$1" ;;
+      --secret=*) secret="${1#*=}" ;;
+      --out) shift; [[ $# -gt 0 ]] || { echo "agent-gate: --out requires path" >&2; exit 2; }; outf="$1" ;;
+      --out=*) outf="${1#*=}" ;;
+      -h|--help) echo "Usage: scripts/agent-gate export [--format sarif|json|csv] [--change <CHG>] [--sbom <f>] [--sast <f>] [--secret <f>] [--out <f>]"; return 0 ;;
+      *) echo "agent-gate: export unknown option '$1'" >&2; exit 2 ;;
+    esac; shift
+  done
+  case "$fmt" in sarif|json|csv) ;; *) echo "agent-gate: export invalid format '$fmt' (expected sarif|json|csv)" >&2; exit 2 ;; esac
+  local _sf; for _sf in "$sbom" "$sast" "$secret"; do
+    [[ -z "$_sf" || -f "$_sf" ]] || { echo "agent-gate: export missing signal file: $_sf" >&2; exit 2; }
+  done
+  [[ -n "$cid" ]] || cid=$(active_change_quiet)
+  if _fp=$(_ag_fastpath_py 2>/dev/null); then
+    _res=$(python3 "$_fp" export-evidence "$fmt" "$(_ag_py_path "$repo_root")" "$cid" "$(_ag_py_path "$sbom")" "$(_ag_py_path "$sast")" "$(_ag_py_path "$secret")" "$(_ag_py_path "$change_root")") || return $?
+  else
+    [[ -n "$sbom" ]] || { [[ -f "$repo_root/.agent-state/signals/sbom.json" ]] && sbom="$repo_root/.agent-state/signals/sbom.json" || true; }
+    [[ -n "$sast" ]] || { for _sf in "$repo_root/.agent-state/signals/sast.sarif" "$repo_root/.agent-state/signals/sast.json"; do [[ -f "$_sf" ]] && { sast="$_sf"; break; }; done; }
+    [[ -n "$secret" ]] || { [[ -f "$repo_root/.agent-state/signals/secret.json" ]] && secret="$repo_root/.agent-state/signals/secret.json" || true; }
+    local now_utc rsk="unknown" sb_p="false" sb_fmt="none" sb_n=0 sa_p="false" sa_n=0 sc_p="false" sc_n=0
+    now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
+    cid="${cid:-none}"
+    [[ -f "$change_root/$cid/00-governance.json" ]] && rsk=$(sed -nE 's/.*"risk_level"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$change_root/$cid/00-governance.json" | head -n 1 || true)
+    if [[ -n "$sbom" ]]; then
+      sb_p="true"
+      if grep -q '"CycloneDX"' "$sbom" 2>/dev/null; then sb_fmt="cyclonedx"; sb_n=$(grep -c '"name"' "$sbom" 2>/dev/null || true); sb_n="${sb_n:-0}"
+      elif grep -q '"spdxVersion"' "$sbom" 2>/dev/null; then sb_fmt="spdx"; sb_n=$(grep -c '"SPDXID"' "$sbom" 2>/dev/null || true); sb_n="${sb_n:-0}"
+      fi
+    fi
+    [[ -n "$sast" ]] && { sa_p="true"; sa_n=$(grep -c '"ruleId"' "$sast" 2>/dev/null || true); sa_n="${sa_n:-0}"; }
+    [[ -n "$secret" ]] && { sc_p="true"; sc_n=$(grep -cE '"(RuleID|rule_id|DetectorName)"' "$secret" 2>/dev/null || true); sc_n="${sc_n:-0}"; }
+    local _sigs; _sigs=$(printf '{"sbom":{"present":%s,"format":"%s","components":%d},"sast":{"present":%s,"findings":%d},"secret":{"present":%s,"findings":%d,"redacted":true}}' "$sb_p" "$sb_fmt" "$sb_n" "$sa_p" "$sa_n" "$sc_p" "$sc_n")
+    case "$fmt" in
+      json) _res=$(printf '{"schema_version":"1","change_id":"%s","exported_at":"%s","evidence":[{"kind":"governance","rule_id":"GOV-META","severity":"note","status":"pass","source":"00-governance.json","detail":"risk_level=%s"}],"signals":%s}' "$(json_escape "$cid")" "$now_utc" "$(json_escape "${rsk:-unknown}")" "$_sigs") ;;
+      csv) _res=$(printf 'change_id,kind,rule_id,severity,status,source,detail\n%s,governance,GOV-META,note,pass,00-governance.json,risk_level=%s\n%s,secret,SECRET-SIGNAL,%s,%s,signals,findings=%d [REDACTED]' "$cid" "${rsk:-unknown}" "$cid" "$([[ "$sc_n" -gt 0 ]] && echo error || echo note)" "$([[ "$sc_n" -gt 0 ]] && echo fail || echo pass)" "$sc_n") ;;
+      sarif) _res=$(printf '{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":"dev-standards-bootstrap","version":"fallback"}},"results":[{"ruleId":"GOV-META","level":"note","message":{"text":"[governance:pass] risk_level=%s"}}],"properties":{"change_id":"%s","exported_at":"%s","signals":%s}}]}' "$(json_escape "${rsk:-unknown}")" "$(json_escape "$cid")" "$now_utc" "$_sigs") ;;
+    esac
+  fi
+  if [[ -n "$outf" ]]; then
+    mkdir -p "$(dirname "$outf")" && printf '%s\n' "$_res" > "$outf"
+    echo "export: wrote $fmt bundle to $outf"
+  else
+    printf '%s\n' "$_res"
+  fi
 }
 _cold_stat_num() { # <file> <key> -> integer or 0
   [[ -s "$1" ]] || { printf '0'; return 0; }
@@ -1598,47 +1752,9 @@ doctor_cmd() { # [--json] [--live [--arm|--verify]] — ITEM-47 + H-1/H-3 diagno
   fi
   # H-1 static single-wiring check for .claude/settings.json
   if [[ -f "$repo_root/.claude/settings.json" ]]; then
-    local _hw_err=""
-    if has_real_python3; then
-      _hw_err=$(python3 - "$repo_root/.claude/settings.json" <<'PY' 2>/dev/null || echo "invalid JSON"
-import json, re, sys
-p = sys.argv[1]
-try:
-    d = json.load(open(p, encoding='utf-8'))
-except Exception:
-    print("invalid JSON"); sys.exit(0)
-hooks = d.get("hooks") or {}
-ANCHOR = '"${CLAUDE_PROJECT_DIR:-.}"/'
-def norm(c):
-    c = c or ""
-    c = re.sub(r'^MSYS_NO_PATHCONV=1\s+(?:"[^"]*?bash(?:\.exe)?"|(?:[^\n]*[/\\\s])?bash(?:\.exe)?)\s+', '', c)
-    c = re.sub(r'^bash\s+', '', c)
-    if c.startswith(ANCHOR): c = c[len(ANCHOR):]
-    return re.sub(r'^\./', '', c)
-WIRINGS = [
-    ("SessionStart", "", "scripts/session-gate.sh start"),
-    ("PreToolUse", "Edit|Write", "scripts/agent-gate --stage pre-write"),
-    ("Stop", "", "scripts/agent-gate --stage stop"),
-    ("UserPromptSubmit", "", "scripts/session-gate.sh count turn"),
-    ("PostToolUse", "Bash|Grep|Glob|Read|Task", "scripts/session-gate.sh count tool -"),
-    ("PreToolUse", "Bash|Edit|Write|Task|Grep|Glob|Read", "scripts/session-gate.sh check"),
-]
-counts = {w: 0 for w in WIRINGS}
-for st, lst in (hooks.items() if isinstance(hooks, dict) else []):
-    if not isinstance(lst, list): continue
-    for e in lst:
-        if not isinstance(e, dict): continue
-        m = e.get("matcher") or ""
-        for hk in e.get("hooks") or []:
-            if isinstance(hk, dict):
-                k = (st, m, norm(hk.get("command")))
-                if k in counts: counts[k] += 1
-dups = [f"{k[0]}({k[1]})={v}" for k, v in counts.items() if v > 1]
-miss = [f"{k[0]}({k[1]})" for k, v in counts.items() if v == 0]
-if dups: print("duplicate hooks: " + ", ".join(dups))
-elif miss: print("missing hooks: " + ", ".join(miss))
-PY
-)
+    local _hw_err="" _fp_dh=""
+    if _fp_dh=$(_ag_fastpath_py 2>/dev/null); then
+      _hw_err=$(python3 "$_fp_dh" doctor-hooks "$(_ag_py_path "$repo_root/.claude/settings.json")" 2>/dev/null || echo "invalid JSON")
     else
       local _pc_cnt
       _pc_cnt=$(grep -c 'agent-gate --stage pre-write' "$repo_root/.claude/settings.json" 2>/dev/null || true)
@@ -2797,7 +2913,9 @@ Usage:
   scripts/agent-gate metrics [--summary [--json]] [--report md|html]
   scripts/agent-gate plan-check [<change-id>|<file>] [--json]  # P1-5: DAG cycle/critical-path/est-ratio check
   scripts/agent-gate doctor [--json|--live [--arm|--verify [--json]]]  # governance health & live hook wiring verification (v4.10.0/v4.18.0)
-  scripts/agent-gate runtime-profile [--json] [--no-write]  # v4.18.0: dynamically generate runtime capability profile
+  scripts/agent-gate runtime-profile [--json] [--no-write] [--model-tier high|mid|low]  # v4.18.0/v4.21.0: runtime & model_tier profile
+  scripts/agent-gate init --wizard [--answers <t,c,m>] [--dry-run] [--json]  # v4.21.0: 3-question wizard + 7d advisory window
+  scripts/agent-gate export [--format sarif|json|csv] [--change <CHG>] [--sbom <f>] [--sast <f>] [--secret <f>] [--out <f>]  # v4.21.0: evidence bundle export
   scripts/agent-gate session-start          # v3.90.2: write the session handshake (runtime/model/window, P0-1)
   scripts/agent-gate plan <change-id> [--dry-run|--explain]  # v3.90.2: read-only test-scope decision (P1-1/P1-2)
   scripts/agent-gate baseline <change-id> [--write]          # v3.90.5: 5-number baseline snapshot (P0-0)

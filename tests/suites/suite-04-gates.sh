@@ -111,9 +111,9 @@ REG47
   report "T40 profile excludes other-stack row" 0 "$(printf '%s' "$out47f" | grep -c 'R04')"
   report "T40 profile includes frontend row" 1 "$(printf '%s' "$out47f" | grep -c 'R03')"
   report "T40 profile header line" 1 "$(printf '%s' "$out47f" | grep -c '技术栈：frontend')"
+  out47n="$(bash resources/generate-reading-pack.sh L1-standards 2>/dev/null)"; rc47n=$?
   report "T40 gen-cmd line omits --verify in normal mode" 0 "$(printf '%s' "$out47n" | grep -c '生成命令.*--verify')"
   report "T40 gen-cmd line carries profile in profile mode" 1 "$(printf '%s' "$out47f" | grep -c '生成命令.*--profile frontend')"
-  out47n="$(bash resources/generate-reading-pack.sh L1-standards 2>/dev/null)"; rc47n=$?
   report "T40 no-profile includes tagged rows (backward compat)" "1:0" "$(printf '%s' "$out47n" | grep -c '条款数：3'):$rc47n"
   bash resources/generate-reading-pack.sh L1-standards --profile nosql 2>/dev/null
   report "T40 unknown profile refused" 2 $?

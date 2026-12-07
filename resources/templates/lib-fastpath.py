@@ -4,6 +4,12 @@
 Strictly stdlib-only (sys, re). Disabled cleanly via AGENT_GUARD_FORCE_BASH=1.
 Every subcommand maintains byte-for-byte stdout/stderr/exit-code parity with Bash/awk.
 """
+import csv
+import datetime
+import glob
+import io
+import json
+import os
 import re
 import sys
 
@@ -459,9 +465,322 @@ def cmd_rtvm_check(args):
     return 1 if bad > 0 else 0
 
 
+def cmd_runtime_inspect(args):
+    if len(args) != 1:
+        sys.stderr.write("lib-fastpath: runtime-inspect expects <cfg>\n")
+        return 2
+    try:
+        with open(args[0], "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+    except Exception:
+        return 0
+    hooks = d.get("hooks") if isinstance(d, dict) else {}
+    if not isinstance(hooks, dict):
+        hooks = {}
+    evs = [str(k) for k in hooks.keys()]
+    pm = "unknown"
+    for lst in hooks.values():
+        if not isinstance(lst, list):
+            continue
+        for e in lst:
+            if not isinstance(e, dict):
+                continue
+            m = str(e.get("matcher", "") or "")
+            for hk in (e.get("hooks") if isinstance(e.get("hooks"), list) else [e]):
+                cmd = hk.get("command", "") if isinstance(hk, dict) else ""
+                if "agent-gate" in str(cmd) and "pre-write" in str(cmd):
+                    pm = m if m else "all"
+                    break
+    bwi = '"unknown"'
+    if pm not in ("", "unknown"):
+        bwi = "true" if (pm in ("all", "*") or re.search(r'(^|\W)(bash|shell)(\W|$)', pm, re.I)) else "false"
+    sys.stdout.write(json.dumps(evs, ensure_ascii=False, separators=(",", ":")) + "\t" + pm + "\t" + bwi + "\n")
+    return 0
+
+
+def cmd_doctor_hooks(args):
+    if len(args) != 1:
+        sys.stderr.write("lib-fastpath: doctor-hooks expects <settings>\n")
+        return 2
+    try:
+        with open(args[0], "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+    except Exception:
+        sys.stdout.write("invalid JSON\n")
+        return 0
+    hooks = d.get("hooks") or {}
+    anchor = '"${CLAUDE_PROJECT_DIR:-.}"/'
+
+    def norm(c):
+        c = c or ""
+        c = re.sub(r'^MSYS_NO_PATHCONV=1\s+(?:"[^"]*?bash(?:\.exe)?"|(?:[^\n]*[/\\\s])?bash(?:\.exe)?)\s+', "", c)
+        c = re.sub(r"^bash\s+", "", c)
+        if c.startswith(anchor):
+            c = c[len(anchor):]
+        return re.sub(r"^\./", "", c)
+
+    wirings = [
+        ("SessionStart", "", "scripts/session-gate.sh start"),
+        ("PreToolUse", "Edit|Write", "scripts/agent-gate --stage pre-write"),
+        ("Stop", "", "scripts/agent-gate --stage stop"),
+        ("UserPromptSubmit", "", "scripts/session-gate.sh count turn"),
+        ("PostToolUse", "Bash|Grep|Glob|Read|Task", "scripts/session-gate.sh count tool -"),
+        ("PreToolUse", "Bash|Edit|Write|Task|Grep|Glob|Read", "scripts/session-gate.sh check"),
+    ]
+    counts = {w: 0 for w in wirings}
+    for st, lst in (hooks.items() if isinstance(hooks, dict) else []):
+        if not isinstance(lst, list):
+            continue
+        for e in lst:
+            if not isinstance(e, dict):
+                continue
+            m = e.get("matcher") or ""
+            for hk in e.get("hooks") or []:
+                if isinstance(hk, dict):
+                    k = (st, m, norm(hk.get("command")))
+                    if k in counts:
+                        counts[k] += 1
+    dups = [f"{k[0]}({k[1]})={v}" for k, v in counts.items() if v > 1]
+    miss = [f"{k[0]}({k[1]})" for k, v in counts.items() if v == 0]
+    if dups:
+        sys.stdout.write("duplicate hooks: " + ", ".join(dups) + "\n")
+    elif miss:
+        sys.stdout.write("missing hooks: " + ", ".join(miss) + "\n")
+    return 0
+
+
+def _read_ds_version(repo_root):
+    for rel in ("docs/DEVELOPMENT_STANDARDS.md", "resources/DEVELOPMENT_STANDARDS.md"):
+        p = os.path.join(repo_root, rel)
+        if os.path.isfile(p):
+            try:
+                with open(p, "r", encoding="utf-8", errors="replace") as fh:
+                    m = re.search(r"规范版本：v([0-9]+\.[0-9]+\.[0-9]+)", fh.read())
+                    if m:
+                        return m.group(1)
+            except Exception:
+                pass
+    return "unknown"
+
+
+def cmd_export_evidence(args):
+    if len(args) not in (6, 7):
+        sys.stderr.write("lib-fastpath: export-evidence expects <fmt> <repo_root> <chg> <sbom> <sast> <secret> [change_root]\n")
+        return 2
+    fmt, root, cid, sbom_p, sast_p, secret_p = args[:6]
+    chg_root = args[6] if len(args) == 7 and args[6] else os.path.join(root, "docs", "changes")
+    if fmt not in ("sarif", "json", "csv"):
+        sys.stderr.write(f"agent-gate: export invalid format '{fmt}' (expected sarif|json|csv)\n")
+        return 2
+    now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not cid:
+        ac = os.path.join(root, ".git", "agent-governance", "active-change")
+        if os.path.isfile(ac):
+            try:
+                with open(ac, "r", encoding="utf-8", errors="replace") as fh:
+                    cid = fh.read().strip()
+            except Exception:
+                cid = ""
+    if not cid:
+        cid = "none"
+    cdir = os.path.join(chg_root, cid) if cid != "none" else ""
+    cdir_rel = os.path.relpath(cdir, root).replace("\\", "/") if cdir else ""
+    evidence = []
+    if cdir and os.path.isfile(os.path.join(cdir, "00-governance.json")):
+        try:
+            with open(os.path.join(cdir, "00-governance.json"), "r", encoding="utf-8", errors="replace") as fh:
+                gd = json.loads(fh.read().splitlines()[0])
+            evidence.append({
+                "kind": "governance",
+                "rule_id": "GOV-META",
+                "severity": "note",
+                "status": "pass",
+                "source": f"{cdir_rel}/00-governance.json",
+                "detail": f"risk_level={gd.get('risk_level', 'unknown')}",
+            })
+        except Exception:
+            pass
+    if cdir and os.path.isfile(os.path.join(cdir, "rtvm.json")):
+        try:
+            with open(os.path.join(cdir, "rtvm.json"), "r", encoding="utf-8", errors="replace") as fh:
+                rd = json.load(fh)
+            rows = rd.get("rows") if isinstance(rd, dict) else []
+            if isinstance(rows, list):
+                ver = sum(1 for r in rows if isinstance(r, dict) and r.get("status") == "verified")
+                bad = [r for r in rows if isinstance(r, dict) and r.get("status") != "verified"]
+                evidence.append({
+                    "kind": "rtvm",
+                    "rule_id": "RTVM-MATRIX",
+                    "severity": "warning" if bad else "note",
+                    "status": "warn" if bad else "pass",
+                    "source": f"{cdir_rel}/rtvm.json",
+                    "detail": f"verified={ver}/{len(rows)}",
+                })
+        except Exception:
+            pass
+    fr_f = os.path.join(root, ".agent-state", "gate-friction.tsv")
+    if os.path.isfile(fr_f):
+        counts = {}
+        try:
+            with open(fr_f, "r", encoding="utf-8", errors="replace") as fh:
+                for raw in fh:
+                    cols = raw.rstrip("\r\n").split("\t")
+                    if len(cols) >= 1 and cols[0]:
+                        counts[cols[0]] = counts.get(cols[0], 0) + 1
+        except Exception:
+            pass
+        for code, cnt in sorted(counts.items()):
+            evidence.append({
+                "kind": "friction",
+                "rule_id": code,
+                "severity": "error" if code == "GATE-E164" else "warning",
+                "status": "fail" if code == "GATE-E164" else "warn",
+                "source": ".agent-state/gate-friction.tsv",
+                "detail": f"events={cnt}",
+            })
+    for rp in sorted(glob.glob(os.path.join(root, ".agent-state", "rcpt-*.json"))):
+        try:
+            with open(rp, "r", encoding="utf-8", errors="replace") as fh:
+                rd = json.load(fh)
+            ec = rd.get("exit_code", -1)
+            evidence.append({
+                "kind": "receipt",
+                "rule_id": "RUN-STAMP",
+                "severity": "note" if ec == 0 else "error",
+                "status": "pass" if ec == 0 else "fail",
+                "source": os.path.relpath(rp, root).replace("\\", "/"),
+                "detail": f"exit_code={ec} ci_run={rd.get('ci_run_id', '')}",
+            })
+        except Exception:
+            pass
+
+    sig_dir = os.path.join(root, ".agent-state", "signals")
+    explicit_sbom, explicit_sast, explicit_secret = bool(sbom_p), bool(sast_p), bool(secret_p)
+    if not sbom_p and os.path.isfile(os.path.join(sig_dir, "sbom.json")):
+        sbom_p = os.path.join(sig_dir, "sbom.json")
+    if not sast_p:
+        for cand in ("sast.sarif", "sast.json"):
+            if os.path.isfile(os.path.join(sig_dir, cand)):
+                sast_p = os.path.join(sig_dir, cand)
+                break
+    if not secret_p and os.path.isfile(os.path.join(sig_dir, "secret.json")):
+        secret_p = os.path.join(sig_dir, "secret.json")
+
+    sbom_sig = {"present": False, "format": "none", "components": 0}
+    if sbom_p:
+        try:
+            with open(sbom_p, "r", encoding="utf-8", errors="replace") as fh:
+                sd = json.load(fh)
+            if isinstance(sd, dict) and sd.get("bomFormat") == "CycloneDX":
+                n = len(sd.get("components") or [])
+                sbom_sig = {"present": True, "format": "cyclonedx", "components": n}
+            elif isinstance(sd, dict) and sd.get("spdxVersion"):
+                n = len(sd.get("packages") or [])
+                sbom_sig = {"present": True, "format": "spdx", "components": n}
+            else:
+                sbom_sig = {"present": True, "format": "unknown", "components": 0}
+            evidence.append({
+                "kind": "sbom", "rule_id": "SBOM-SIGNAL", "severity": "note", "status": "pass",
+                "source": os.path.basename(sbom_p),
+                "detail": f"format={sbom_sig['format']} components={sbom_sig['components']}",
+            })
+        except Exception as exc:
+            if explicit_sbom:
+                sys.stderr.write(f"agent-gate: export invalid --sbom JSON ({sbom_p}): {exc}\n")
+                return 2
+
+    sast_sig = {"present": False, "findings": 0}
+    if sast_p:
+        try:
+            with open(sast_p, "r", encoding="utf-8", errors="replace") as fh:
+                sd = json.load(fh)
+            res_list = []
+            for run in (sd.get("runs") or [] if isinstance(sd, dict) else []):
+                if isinstance(run, dict) and isinstance(run.get("results"), list):
+                    res_list.extend(run["results"])
+            sast_sig = {"present": True, "findings": len(res_list)}
+            for r in res_list[:20]:
+                if not isinstance(r, dict):
+                    continue
+                rid = str(r.get("ruleId") or "SAST")
+                lvl = str(r.get("level") or "warning")
+                msg = str((r.get("message") or {}).get("text") or "")[:120]
+                evidence.append({
+                    "kind": "sast", "rule_id": rid, "severity": lvl, "status": "warn",
+                    "source": os.path.basename(sast_p), "detail": msg,
+                })
+            if not res_list:
+                evidence.append({
+                    "kind": "sast", "rule_id": "SAST-SIGNAL", "severity": "note", "status": "pass",
+                    "source": os.path.basename(sast_p), "detail": "findings=0",
+                })
+        except Exception as exc:
+            if explicit_sast:
+                sys.stderr.write(f"agent-gate: export invalid --sast JSON ({sast_p}): {exc}\n")
+                return 2
+
+    sec_sig = {"present": False, "findings": 0, "redacted": True}
+    if secret_p:
+        try:
+            with open(secret_p, "r", encoding="utf-8", errors="replace") as fh:
+                sd = json.load(fh)
+            items = sd if isinstance(sd, list) else (sd.get("results") or sd.get("findings") or [] if isinstance(sd, dict) else [])
+            sec_sig = {"present": True, "findings": len(items), "redacted": True}
+            for it in items[:20]:
+                if not isinstance(it, dict):
+                    continue
+                rid = str(it.get("RuleID") or it.get("rule_id") or it.get("DetectorName") or "SECRET")
+                loc = str(it.get("File") or it.get("file") or "redacted")
+                evidence.append({
+                    "kind": "secret", "rule_id": rid, "severity": "error", "status": "fail",
+                    "source": os.path.basename(secret_p), "detail": f"file={loc} [REDACTED]",
+                })
+        except Exception as exc:
+            if explicit_secret:
+                sys.stderr.write(f"agent-gate: export invalid --secret JSON ({secret_p}): {exc}\n")
+                return 2
+
+    signals = {"sbom": sbom_sig, "sast": sast_sig, "secret": sec_sig}
+    if fmt == "json":
+        sys.stdout.write(json.dumps({
+            "schema_version": "1",
+            "change_id": cid,
+            "exported_at": now_utc,
+            "evidence": evidence,
+            "signals": signals,
+        }, ensure_ascii=False) + "\n")
+    elif fmt == "csv":
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(["change_id", "kind", "rule_id", "severity", "status", "source", "detail"])
+        for ev in evidence:
+            w.writerow([cid, ev["kind"], ev["rule_id"], ev["severity"], ev["status"], ev["source"], ev["detail"]])
+        sys.stdout.write(buf.getvalue())
+    else:
+        sarif_results = []
+        for ev in evidence:
+            sarif_results.append({
+                "ruleId": ev["rule_id"],
+                "level": ev["severity"] if ev["severity"] in ("error", "warning", "note") else "note",
+                "message": {"text": f"[{ev['kind']}:{ev['status']}] {ev['detail']}"},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": ev["source"]}}}],
+            })
+        sarif_doc = {
+            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            "version": "2.1.0",
+            "runs": [{
+                "tool": {"driver": {"name": "dev-standards-bootstrap", "version": _read_ds_version(root)}},
+                "results": sarif_results,
+                "properties": {"change_id": cid, "exported_at": now_utc, "signals": signals},
+            }],
+        }
+        sys.stdout.write(json.dumps(sarif_doc, ensure_ascii=False) + "\n")
+    return 0
+
+
 def main():
     if len(sys.argv) < 2:
-        sys.stderr.write("usage: lib-fastpath.py <metrics-summary|friction|plan-check|json-extract|rtvm-check> ...\n")
+        sys.stderr.write("usage: lib-fastpath.py <metrics-summary|friction|plan-check|json-extract|rtvm-check|runtime-inspect|doctor-hooks|export-evidence> ...\n")
         return 2
     sub, args = sys.argv[1], sys.argv[2:]
     handlers = {
@@ -470,6 +789,9 @@ def main():
         "plan-check": cmd_plan_check,
         "json-extract": cmd_json_extract,
         "rtvm-check": cmd_rtvm_check,
+        "runtime-inspect": cmd_runtime_inspect,
+        "doctor-hooks": cmd_doctor_hooks,
+        "export-evidence": cmd_export_evidence,
     }
     fn = handlers.get(sub)
     if fn is None:

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # suite-06-runner.sh — domain suite module (v4.13.0, CHG-158)
-
 section_T50() {
   local t50_out t50_rc t50_list t50_expect
   local t50_n39 t50_n38 t50_green t50_n t50_dup t50_first t50_last
@@ -55,7 +54,6 @@ section_T50() {
   # CHG-145: tail recalibrated T87→T88 (E160 五类 diff-watch golden 节 joins).
   report "T50 -l lists all sections uniquely (TC-1120)" 0 "$([[ $t50_rc -eq 0 && $t50_n -eq "$t50_expect" && -z "$t50_dup" && "$t50_first" == T1 && "$t50_last" == T88 ]] && echo 0 || echo 1)"
 }
-
 section_T51() {
   # v3.92.3: target repos do not receive the source-layer receipt tools. The
   # section is a self-test of THEM, so skip explicitly instead of red-lighting
@@ -110,7 +108,6 @@ R51FAKE
   # UAC 强制内嵌跑 MAX_AGE=0）泄漏进 fixture 使采信门整体跳过（TC-1121/1378/
   # 1379/1381 全依赖采信门参与判定；实测红档四连）；TC-1122d 自带显式 0 覆盖。
   _r51_run() { ( cd "$r51" && AGENT_GUARD_SUITE_RECEIPT_PATH="$r51_receipt" AGENT_GUARD_SUITE_RECEIPT_MAX_AGE_MIN=30 bash scripts/dev/update-assertion-count.sh --check 2>&1 ); }
-
   # TC-1121 采信主证：合法新鲜同 HEAD 收据 → 跳过内嵌（哨兵不在）+ N 来自收据（999）
   # v3.79.0（CHG-103）：fixture 升新 schema（含同树指纹）；TC-1378 追加断言指纹门参与判定
   _r51_seed "$r51_head" 999 0 "$r51_tree"
@@ -120,14 +117,12 @@ R51FAKE
   report "T51 fresh same-HEAD receipt trusted, embedded run skipped (TC-1121)" 0 "$([[ "$r51_sentinel" == 0 && "$r51_has999" -ge 1 ]] && echo 0 || echo 1)"
   r51_has999=$(printf '%s\n' "$r51_out" | grep -c 'tree-match')
   report "T51 trust path reports tree fingerprint match (TC-1378)" 0 "$([[ "$r51_sentinel" == 0 && "$r51_has999" -ge 1 ]] && echo 0 || echo 1)"
-
   # TC-1122a head 不匹配 → 拒采（哨兵在 + expected 777）
   _r51_seed deadbeefdeadbeefdeadbeefdeadbeefdeadbeef 999 0
   r51_out=$(_r51_run || true)
   r51_sentinel=$([[ -f "$r51/tests/.embedded-ran" ]] && echo 1 || echo 0)
   r51_has777=$(printf '%s\n' "$r51_out" | grep -c 'expected 777')
   report "T51 head-mismatch receipt re-embeds (TC-1122a)" 0 "$([[ "$r51_sentinel" == 1 && "$r51_has777" -ge 1 ]] && echo 0 || echo 1)"
-
   # TC-1122b 陈旧 mtime（2h 前）→ 拒采
   _r51_seed "$r51_head" 999 0
   r51_ts=$(date -v-2H +%Y%m%d%H%M.%S 2>/dev/null || date -d '2 hours ago' +%Y%m%d%H%M.%S)
@@ -136,7 +131,6 @@ R51FAKE
   r51_sentinel=$([[ -f "$r51/tests/.embedded-ran" ]] && echo 1 || echo 0)
   r51_has777=$(printf '%s\n' "$r51_out" | grep -c 'expected 777')
   report "T51 stale receipt re-embeds (TC-1122b)" 0 "$([[ "$r51_sentinel" == 1 && "$r51_has777" -ge 1 ]] && echo 0 || echo 1)"
-
   # TC-1122c 损坏 JSON → 拒采
   _r51_seed "$r51_head" 999 0
   printf 'not json at all\n' > "$r51_receipt"
@@ -144,7 +138,6 @@ R51FAKE
   r51_sentinel=$([[ -f "$r51/tests/.embedded-ran" ]] && echo 1 || echo 0)
   r51_has777=$(printf '%s\n' "$r51_out" | grep -c 'expected 777')
   report "T51 malformed receipt re-embeds (TC-1122c)" 0 "$([[ "$r51_sentinel" == 1 && "$r51_has777" -ge 1 ]] && echo 0 || echo 1)"
-
   # TC-1122d MAX_AGE_MIN=0（禁用采信）→ 拒采
   _r51_seed "$r51_head" 999 0
   # E160-5 既有豁免,本次仅路径改名(scripts/ -> scripts/dev/),非新增例外 owner=geek007 期限=2026-12-31
@@ -152,7 +145,6 @@ R51FAKE
   r51_sentinel=$([[ -f "$r51/tests/.embedded-ran" ]] && echo 1 || echo 0)
   r51_has777=$(printf '%s\n' "$r51_out" | grep -c 'expected 777')
   report "T51 MAX_AGE_MIN=0 disables trusting (TC-1122d)" 0 "$([[ "$r51_sentinel" == 1 && "$r51_has777" -ge 1 ]] && echo 0 || echo 1)"
-
   # TC-2390（CHG-142，REQ-1379）：--from-evidence 分片求和 → 基线/README 同步
   r142=$(mktemp -d "${TMPDIR:-/tmp}/evidence-sync.XXXXXX")
   mkdir -p "$r142/scripts" "$r142/tests" "$r142/evidence/CHG-990/round-1"
@@ -167,26 +159,22 @@ R51FAKE
   report "T51 TC-2390 --from-evidence syncs baseline from shard sum" 0 "$t142e_rc"
   report "T51 TC-2390 suite baseline equals shard sum" 15 "$(cat "$r142/tests/.suite-baseline" | tr -d '[:space:]')"
   report "T51 TC-2390 README claim rewritten to shard sum" 1 "$(grep -c '15 golden-case assertions' "$r142/README.md")"
-
   # TC-2391（REQ-1379 负例）：分片求和 ≠ sum.txt total → 拒写、基线不动
   printf '9 passed, 0 failed\n' > "$r142/evidence/CHG-990/round-1/shard-1.log"
   printf '999\n' > "$r142/tests/.suite-baseline"
   ( cd "$r142" && bash scripts/dev/update-assertion-count.sh --from-evidence "evidence/CHG-990/round-1" >/dev/null 2>&1 ); t142f_rc=$?
   report "T51 TC-2391 drift between shard sum and sum.txt refuses" 2 "$t142f_rc"
   report "T51 TC-2391 baseline untouched on refusal" 999 "$(cat "$r142/tests/.suite-baseline" | tr -d '[:space:]')"
-
   # TC-2396（REQ-1379 负例）：红轮（failed>0，双源一致）→ 拒写
   printf '10 passed, 0 failed\n' > "$r142/evidence/CHG-990/round-1/shard-1.log"
   printf '0 passed, 1 failed\n' > "$r142/evidence/CHG-990/round-1/shard-2.log"
   printf 'total: 10 passed, 1 failed\n' > "$r142/evidence/CHG-990/round-1/sum.txt"
   ( cd "$r142" && bash scripts/dev/update-assertion-count.sh --from-evidence "evidence/CHG-990/round-1" >/dev/null 2>&1 ); t142g_rc=$?
   report "T51 TC-2396 red round refuses to sync" 2 "$t142g_rc"
-
   # TC-2397（REQ-1379 负例）：无分片日志 → 拒写
   rm -f "$r142"/evidence/CHG-990/round-1/shard-*.log
   ( cd "$r142" && bash scripts/dev/update-assertion-count.sh --from-evidence "evidence/CHG-990/round-1" >/dev/null 2>&1 ); t142h_rc=$?
   report "T51 TC-2397 no shard logs refuses" 2 "$t142h_rc"
-
   # v3.79.0 (CHG-103, REQ-1143/1144)：树指纹语义 golden（缺口主证 = SC-1841）
   # TC-1379 tracked 文件内容变更 → 指纹不等 → 拒采（含 mismatch 提示行）
   # 注：改的是 tests/run-tests.sh（套件输入面）——README×2 是声明文件（消费方改写面），
@@ -199,7 +187,6 @@ R51FAKE
   r51_mis=$(printf '%s\n' "$r51_out" | grep -c 'tree-fingerprint mismatch')
   report "T51 tracked worktree change rejects receipt (TC-1379)" 0 "$([[ "$r51_sentinel" == 1 && "$r51_has777" -ge 1 && "$r51_mis" -ge 1 ]] && echo 0 || echo 1)"
   git -C "$r51" checkout -q -- tests/run-tests.sh 2>/dev/null || true
-
   # TC-1380 untracked 新文件内容 → 指纹不等 → 拒采（porcelain-only 配方的盲区，本门必拒）
   _r51_seed "$r51_head" 999 0 "$r51_tree"
   printf 'new file\n' > "$r51/tests/untracked-extra.txt"
@@ -208,7 +195,6 @@ R51FAKE
   r51_has777=$(printf '%s\n' "$r51_out" | grep -c 'expected 777')
   report "T51 untracked new file rejects receipt (TC-1380)" 0 "$([[ "$r51_sentinel" == 1 && "$r51_has777" -ge 1 ]] && echo 0 || echo 1)"
   rm -f "$r51/tests/untracked-extra.txt"
-
   # TC-1381 旧 schema（无指纹字段）→ 拒采（反向兼容，fail-closed 方向）
   _r51_seed "$r51_head" 999 0
   r51_out=$(_r51_run || true)
@@ -216,14 +202,12 @@ R51FAKE
   r51_has777=$(printf '%s\n' "$r51_out" | grep -c 'expected 777')
   r51_mis=$(printf '%s\n' "$r51_out" | grep -c 'tree-fingerprint missing')
   report "T51 pre-v3.79 schema receipt rejected (TC-1381)" 0 "$([[ "$r51_sentinel" == 1 && "$r51_has777" -ge 1 && "$r51_mis" -ge 1 ]] && echo 0 || echo 1)"
-
   # TC-1382 指纹确定性：同树两算同值，clean 树 = HEAD^{tree}
   # （先清内嵌哨兵：上一用例的 embedded run 会在 tests/ 留 untracked 哨兵，污染树）
   rm -f "$r51/tests/.embedded-ran"
   fp1=$(suite_tree_fingerprint "$r51")
   fp2=$(suite_tree_fingerprint "$r51")
   report "T51 fingerprint deterministic, clean tree = HEAD tree (TC-1382)" 0 "$([[ -n "$fp1" && "$fp1" == "$fp2" && "$fp1" == "$r51_tree" ]] && echo 0 || echo 1)"
-
   # TC-1383 指纹排除面：gitignored（.agent-state）不换指纹；声明文件（README×2/
   # .audit-baseline/.suite-baseline，消费方 UAC 全跑后自行改写的输出声明面）改内容
   # 也不换指纹——v3.87.0 CHG-115：漏掉 .suite-baseline 会让每次计数同步作废自己的收据，
@@ -239,7 +223,6 @@ R51FAKE
   rm -f "$r51/.agent-state/noise.txt"
   printf 'README claims 888 golden-case assertions here.\n' > "$r51/README.md"
   printf '{"passed":888,"failed":0}\n' > "$r51/tests/.suite-baseline"
-
   # TC-1384 no-git 降级：lib 输出空串（exit 0）；UAC 无 git 走既有内嵌路径
   r51_ng=$(mktemp -d "${TMPDIR:-/tmp}/receipt-nogit.XXXXXX")
   r51_ngfp=$(suite_tree_fingerprint "$r51_ng")
@@ -256,7 +239,6 @@ R51FAKE
   r51_has777=$(printf '%s\n' "$r51_out" | grep -c 'expected 777')
   report "T51 non-git repo: lib yields empty, UAC runs embedded (TC-1384)" 0 "$([[ -z "$r51_ngfp" && "$r51_sentinel" == 1 && "$r51_has777" -ge 1 ]] && echo 0 || echo 1)"
   rm -rf "$r51_ng" "$r51_ng2"
-
   # TC-1386 缺指纹 lib → 快路径整体关闭（fail-closed：无法证明树未变即不采信）
   _r51_seed "$r51_head" 999 0 "$r51_tree"
   mv "$r51/scripts/lib-suite-tree-fingerprint.sh" "$r51/scripts/lib.bak"
@@ -265,7 +247,6 @@ R51FAKE
   r51_has777=$(printf '%s\n' "$r51_out" | grep -c 'expected 777')
   report "T51 missing fingerprint lib disables the fast path (TC-1386)" 0 "$([[ "$r51_sentinel" == 1 && "$r51_has777" -ge 1 ]] && echo 0 || echo 1)"
   mv "$r51/scripts/lib.bak" "$r51/scripts/lib-suite-tree-fingerprint.sh"
-
   # TC-1124/1125 真实仓：过滤 / rc2 运行不触收据（v3.86.0 起用隔离路径，
   # 不再播种/还原真实 .agent-state —— 并行会话与自测互不踩踏）
   r51_real="$ROOT/.agent-state/last-suite-receipt.json"
@@ -281,7 +262,6 @@ R51FAKE
   r51_same2=0; cmp -s "$r51/.seeded" "$r51_iso" || r51_same2=1
   report "T51 rc2 run leaves receipt untouched (TC-1125)" 0 "$([[ $r51_rc -eq 2 && "$r51_same2" == 0 ]] && echo 0 || echo 1)"
   report "T51 isolated self-tests leave the REAL ledger untouched (TC-1124b)" 0 "$([[ "$(cksum < "$r51_real" 2>/dev/null || echo absent)" == "$r51_real_before" ]] && echo 0 || echo 1)"
-
   # TC-1126 发射端结构守卫：blk = 收据块数值行窗（grep -F 定锚）。自匹配三连教训：
   # ①grep 自身参数字面量 ②T51 注释里的同款字面量 ③起锚须带 'suite receipt' 后缀
   # 区别于 prelude 注释前缀——所有锚在 T51 源码内一律用 '"…"' 拼接断开。
@@ -307,7 +287,6 @@ R51FAKE
   report "T51 receipt carries tree_fingerprint field, guarded compute (TC-1385)" 0 "$([[ "$r51_mis" -ge 1 && "$fp1" -ge 1 ]] && echo 0 || echo 1)"
   rm -rf "$r51"
 }
-
 section_T52() {
 # ------------------------------------------------ T52 UX 条件门（v3.67.0）
 new_repo
@@ -375,13 +354,11 @@ git add web/page.html
 out=$(scripts/agent-gate --stage staged 2>&1 || true)
 check_output "T52 soft warning fires for UI-path diffs without ui_change" "UX soft warning" "$out"
 }
-
 _t53_refresh_rc() {
   printf '{"audit_rc":0,"suite_rc":0,"head":"%s","tree_sha":"%s"}\n' \
     "$(git rev-parse HEAD)" \
     "$(git ls-files -z | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}')" > .agent-state/fresh-clone-receipt.json
 }
-
 section_T53() {
 # ------------------------------------------------ T53 G13/G14 行为面门禁（v3.68.0，CHG-043）
 # TC↔REQ 映射：TC-1128→REQ-1067/1069/1076，TC-1129→REQ-1068，TC-1130→REQ-1067/1070，
@@ -863,7 +840,6 @@ rc=0
 t53d_err=$(bash "$EXTRACT_SRC" .t53-static.html 2>&1 >/dev/null) || rc=$?
 report "T53 TC-1232 zero-pattern static HTML exits 3 (fail-closed empty output)" 3 "$rc"
 check_output "T53 TC-1232 stderr names the zero-behavior diagnosis" "零行为" "$t53d_err"
-
 # ---- TC-10047~10050 (v4.7.0 CHG-152, REQ-1422~1425) ----
 # TC-10047 (ITEM-18): extensible test_weakening_patterns in .agent-governance.yml
 new_repo
@@ -889,7 +865,6 @@ git add tests/other_test.go
 rc=0
 scripts/agent-gate --stage staged >/dev/null 2>&1 || rc=$?
 report "T53 TC-10047 trailing comma in test_weakening_patterns is not an empty branch" 0 "$rc"
-
 # TC-10048 (ITEM-30): structured KV priority in E104/E107/E157/E161/E162
 new_repo
 seed_artifacts CHG-1052 L0 claude/s-1
@@ -1018,7 +993,6 @@ rc=0
 out=$(scripts/agent-gate --stage stop 2>&1) || rc=$?
 report "T53 TC-10048 structured KV catches E162 delivered with hung downstream" 2 "$rc"
 check_output "T53 TC-10048 names GATE-E162" "GATE-E162" "$out"
-
 # TC-10049 & TC-10050 (ITEM-31 & ITEM-32): GATE-E164 secret scan & AI-LAZY warn
 new_repo
 seed_artifacts CHG-1053 L0 claude/s-1
@@ -1043,7 +1017,6 @@ rc=0
 out=$(scripts/agent-gate --stage staged 2>&1) || rc=$?
 report "T53 TC-10050 AI-LAZY soft warn does not block staged (rc0)" 0 "$rc"
 check_output "T53 TC-10050 stderr emits WARN [AI-LAZY]" "WARN \[AI-LAZY\]" "$out"
-
 # ---- TC-10051, TC-10053, TC-10056, TC-10061, TC-10062 (v4.8.0 CHG-153) ----
 # TC-10051 (ITEM-19): GATE-E163 causal DAG blocks code-before-intent & skips gitignored
 new_repo
@@ -1119,7 +1092,6 @@ git add docs/changes/CHG-1067 && git commit -qm "docs: CHG-1067 retroactive deli
 echo 'c2' >> src/dagbad.js && git add src/dagbad.js && git commit -qm "feat: second code edit"
 out=$(scripts/agent-gate --stage ci --base "$base_ci2" 2>&1 || true)
 check_output "T53 TC-10051 ci mode catches earliest code before intent even with later code edit" "GATE-E163" "$out"
-
 # TC-10053 (ITEM-21): record-red records non-zero receipt and satisfies E150
 new_repo
 seed_artifacts CHG-1063 L1 claude/s-3
@@ -1140,7 +1112,6 @@ EOF
 # owner=geek007 deadline=2099-12-31
 out=$(AGENT_GUARD_FRESH_CLONE=0 scripts/agent-gate --stage core 2>&1 || true)
 report "T53 TC-10053 red-receipt satisfies E150 (reaches E151 next)" 0 "$(grep -q 'GATE-E151' <<< "$out"; echo $?)"
-
 # TC-10056 (ITEM-24): pre-commit RETROACTIVE_PROBE triggers without begin receipt
 if [[ -s "$ROOT/resources/templates/pre-commit" ]]; then
   new_repo
@@ -1170,7 +1141,6 @@ else
   report "T53 TC-10056 gate-friction col1 is RETROACTIVE_PROBE (skip: template absent)" 0 0
   report "T53 TC-10056 passing pre-commit clears streak (skip: template absent)" 0 0
 fi
-
 # TC-10063 (ITEM-45): hot/cold split — begin/preflight stay hot; help/next/review-models load cold lib
 new_repo
 seed_artifacts CHG-1069 L0 claude/s-7
@@ -1180,7 +1150,6 @@ out=$(bash scripts/agent-gate help 2>&1)
 check_output "T53 TC-10063 cold help prints usage via lib-gate-cold" "Usage:" "$out"
 out=$(bash scripts/agent-gate next CHG-1069 --json 2>&1)
 check_output "T53 TC-10063 cold next --json returns JSON" '"change_id":"CHG-1069"' "$out"
-
 # TC-10064 (ITEM-40) & TC-10065 (ITEM-42): STANDARDS_CHANGELOG <= 20480 + archive & DS <= 155648
 if [[ -f "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" ]]; then
   _cl_sz=$(wc -c < "$ROOT/resources/STANDARDS_CHANGELOG.md" | tr -d ' ')
@@ -1189,7 +1158,6 @@ if [[ -f "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" ]]; then
   report "T53 TC-10064 STANDARDS_CHANGELOG_ARCHIVE retains v2.9.0" 1 "$(grep -c '^| v2\.9\.0 ' "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" || true)"
   report "T53 TC-10065 DEVELOPMENT_STANDARDS <= 155648B" 1 "$([[ "$_ds_sz" -le 155648 ]] && echo 1 || echo 0)"
 fi
-
 # TC-10061 (ITEM-29): optional L0/L1 single-file change-card mode
 new_repo
 printf 'change_card_mode: true\n' > .agent-governance.yml
@@ -1220,7 +1188,6 @@ status: pending
 EOF
 scripts/agent-gate begin CHG-1066 >/dev/null 2>&1
 report "T53 TC-10061 change-card rejects L2 risk" 2 $?
-
 # TC-10062b (FU-15202): E164 detects Stripe underscore secret & github_pat_
 new_repo
 seed_artifacts CHG-1067 L0 claude/s-5
@@ -1232,7 +1199,6 @@ git add src/tok.py
 rc=0
 out=$(scripts/agent-gate --stage staged 2>&1) || rc=$?
 report "T53 TC-10062 FU-15202 E164 blocks github_pat_ token" 2 "$rc"
-
 # TC-10052b (ITEM-20): stop emits non-blocking WARN [MTIME] when doc mtime > earliest code mtime
 new_repo
 seed_artifacts CHG-1068 L0 claude/s-6
@@ -1242,7 +1208,6 @@ touch -t 202001010000 src/mt.js
 seed_t53_delivery CHG-1068
 out=$(scripts/agent-gate --stage stop 2>&1)
 check_output "T53 TC-10052 stop emits WARN [MTIME] when doc newer than code" "WARN \[MTIME\]" "$out"
-
 # TC-10069 (ITEM-46): enforcement.mode strict | ratchet | advisory (GATE-E164 never downgraded)
 new_repo
 _t53_ef=$(pwd)
@@ -1278,7 +1243,6 @@ report "T53 TC-10069 ratchet mode enforces strict on post-since change" 2 "$rc"
 cd "$ROOT"
 rm -rf "$_t53_ef"
 }
-
 section_T53b() {
 # ---- CHG-164 (REQ-1640~1644, DES-1640~1644): E-1/E-2/E-4/E-5/E-6 ----
 # TC-1640a~d & TC-1641a~d: record-red output classification + record-green
@@ -1297,43 +1261,33 @@ chmod +x tests/test_app.sh
 printf '# 05\n' > docs/changes/CHG-1640/05-test-results.md
 git add src/app.sh tests/test_app.sh && git commit -qm "chore: add test fixture"
 scripts/agent-gate begin CHG-1640 >/dev/null 2>&1
-
 scripts/agent-gate record-red CHG-1640 -- "nonexistent_cmd_xyz_1640" >/dev/null 2>&1
 report "T53 TC-1640a record-red refuses exit 127 command-not-found (rc2)" 2 $?
-
 scripts/agent-gate record-red CHG-1640 -- "echo 'ModuleNotFoundError: No module named x' >&2; exit 1" >/dev/null 2>&1
 report "T53 TC-1640b record-red refuses red-error ModuleNotFoundError (rc2)" 2 $?
-
 scripts/agent-gate record-red CHG-1640 -- "false" >/dev/null 2>&1
 report "T53 TC-1640c record-red refuses unclassified empty false without flag (rc2)" 2 $?
-
 scripts/agent-gate record-red CHG-1640 --accept-unclassified "legacy fixture" -- "false" >/dev/null 2>&1
 report "T53 TC-1640c record-red accepts unclassified with --accept-unclassified" 0 $?
 report "T53 TC-1640c --accept-unclassified logs RED_UNCLASSIFIED to friction" 1 "$(grep -c '^RED_UNCLASSIFIED	' .agent-state/gate-friction.tsv 2>/dev/null || echo 0)"
-
 scripts/agent-gate record-red CHG-1640 --layer api --target-tests "TC-1640" -- "bash tests/test_app.sh" >/dev/null 2>&1
 report "T53 TC-1640d record-red accepts red-assertion command" 0 $?
 _rr1640=$(cat .git/agent-governance/red-receipts/CHG-1640.json 2>/dev/null || true)
 check_output "T53 TC-1640d red receipt records class red-assertion" '"class":"red-assertion"' "$_rr1640"
 check_output "T53 TC-1640d red receipt records layer api" '"layer":"api"' "$_rr1640"
 check_output "T53 TC-1640d red receipt records output_sha" '"output_sha":"[0-9a-f-]+' "$_rr1640"
-
 scripts/agent-gate record-green CHG-1640 -- "echo different" >/dev/null 2>&1
 report "T53 TC-1641a record-green refuses mismatched command (rc2)" 2 $?
-
 PASS_OVERRIDE=1 scripts/agent-gate record-green CHG-1640 -- "bash tests/test_app.sh" >/dev/null 2>&1
 report "T53 TC-1641b record-green refuses unchanged tracked_tree_sha (rc2)" 2 $?
-
 printf 'still_bad\n' > src/app.sh
 scripts/agent-gate record-green CHG-1640 -- "bash tests/test_app.sh" >/dev/null 2>&1
 report "T53 TC-1641c record-green refuses failing command after tree change (rc2)" 2 $?
-
 printf 'ok\n' > src/app.sh
 scripts/agent-gate record-green CHG-1640 -- "bash tests/test_app.sh" >/dev/null 2>&1
 report "T53 TC-1641d record-green succeeds on same cmd with changed tree and rc0" 0 $?
 report "T53 TC-1641d green receipt file created" 0 "$([[ -s .git/agent-governance/green-receipts/CHG-1640.json ]]; echo $?)"
 check_output "T53 TC-1641d 05-test-results gets green_after line" '^green_after:' "$(cat docs/changes/CHG-1640/05-test-results.md)"
-
 # TC-1641e (F-03): command containing double quotes matches across record-red and record-green
 printf 'bad\n' > src/app.sh
 scripts/agent-gate record-red CHG-1640 -- 'bash -c "bash tests/test_app.sh"' >/dev/null 2>&1
@@ -1341,7 +1295,6 @@ report "T53 TC-1641e record-red succeeds on quoted command" 0 $?
 printf 'ok\n' > src/app.sh
 scripts/agent-gate record-green CHG-1640 -- 'bash -c "bash tests/test_app.sh"' >/dev/null 2>&1
 report "T53 TC-1641e record-green matches quoted command via norm_cmd_sha" 0 $?
-
 # TC-1642a: E-4 discovery layer alignment
 new_repo
 seed_artifacts CHG-1642 L1 claude/s-1
@@ -1364,7 +1317,6 @@ scripts/agent-gate record-red CHG-1642 --layer unit -- "echo 'AssertionError: fa
 report "T53 TC-1642a record-red refuses --layer unit below discovery layer e2e (rc2)" 2 $?
 scripts/agent-gate record-red CHG-1642 --layer e2e -- "echo 'AssertionError: fail'; exit 1" >/dev/null 2>&1
 report "T53 TC-1642a record-red accepts --layer e2e matching discovery layer" 0 $?
-
 # TC-1643a~b & TC-1644a~b: E-5 defect_fp escalation + E-6 escape & metrics
 new_repo
 mkdir -p docs/bugs/BUG-1643A docs/bugs/BUG-1643B docs/bugs/BUG-1643C
@@ -1439,17 +1391,14 @@ printf '# coding record\n- file: src/work.js\n' > docs/changes/CHG-1643/04.5-cod
 printf '# test results\n- TC-001: pass\n' > docs/changes/CHG-1643/05-test-results.md
 printf '# review\n## 评审结论\n通过\n- **发现处置**：未命中，不适用（T53 夹具）\n- 评审主体：claude / model / ses-r1\n' > docs/changes/CHG-1643/07-review-report.md
 stamp_all docs/changes/CHG-1643
-
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1643a 2nd fix with same diagnosis owner refuses at L2 (rc2)" 2 "$rc"
 check_output "T53 TC-1643a names GATE-E81" "GATE-E81" "$out"
-
 # L1 advisory only warns
 printf '{"change_id":"CHG-1643","risk_level":"L1","spec_author":"author/a-1","implementation_owner":"claude/s-1","test_owner":"claude/s-2","review_owner":"claude/s-3","bug_ref":"BUG-1643B"}\n' > docs/changes/CHG-1643/00-governance.json
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1643a 2nd fix at L1 is advisory WARN (rc0)" 0 "$rc"
 check_output "T53 TC-1643a L1 prints WARN for defect_fp" "WARN.*defect_fp" "$out"
-
 # Back to L2, fix owner + escalation section -> passes
 printf '{"change_id":"CHG-1643","risk_level":"L2","spec_author":"author/a-1","implementation_owner":"claude/s-1","test_owner":"claude/s-2","review_owner":"claude/s-3","bug_ref":"BUG-1643B"}\n' > docs/changes/CHG-1643/00-governance.json
 cat > docs/bugs/BUG-1643B/01-diagnosis.md <<'EOF'
@@ -1473,7 +1422,6 @@ generated_by: stamp-provenance.sh
 EOF
 scripts/agent-gate --stage stop >/dev/null 2>&1
 report "T53 TC-1643a 2nd fix with new owner and escalation section passes" 0 $?
-
 # TC-1643b: 3rd occurrence requires >=2 candidates in 03 and architecture signature in 07
 seed_artifacts CHG-1644 L2 claude/s-1 claude/s-2 claude/s-3
 printf '{"change_id":"CHG-1644","risk_level":"L2","spec_author":"author/a-1","implementation_owner":"claude/s-1","test_owner":"claude/s-2","review_owner":"claude/s-3","bug_ref":"BUG-1643C"}\n' > docs/changes/CHG-1644/00-governance.json
@@ -1488,12 +1436,10 @@ stamp_all docs/changes/CHG-1644
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1643b 3rd fix single-factor: arch review present but 03 lacks >=2 options refuses (rc2)" 2 "$rc"
 check_output "T53 TC-1643b names GATE-E81" "GATE-E81" "$out"
-
 printf '# plan\n- DES-001: redesign\n## 技术选型\n| 方案 | 说明 |\n|---|---|\n| 方案 A | 局部补丁 |\n| 方案 B | 架构重构 |\n## 既有范式关系\n- **既有范式关系**：未命中（x）\n' > docs/changes/CHG-1644/03-modification-plan.md
 stamp_all docs/changes/CHG-1644
 scripts/agent-gate --stage stop >/dev/null 2>&1
 report "T53 TC-1643b 3rd fix with >=2 options and architecture signature passes" 0 $?
-
 # TC-1643c (F-02): missing defect_fp with >=50% affected files overlap emits advisory WARN
 printf '| 字段 | 内容 |\n|---|---|\n| 影响文件 | src/work.js |\n' >> docs/bugs/BUG-1643A/01-diagnosis.md
 mkdir -p docs/bugs/BUG-1643D
@@ -1514,7 +1460,6 @@ stamp_all docs/changes/CHG-1645
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1643c missing defect_fp with >=50% file overlap passes with WARN (rc0)" 0 "$rc"
 check_output "T53 TC-1643c warns about >=50% affected file overlap" "overlap" "$out"
-
 # TC-1644a~b: escape command + metrics --summary
 scripts/agent-gate escape BUG-1643A --should-catch 测试 >/dev/null 2>&1
 report "T53 TC-1644a escape records defect into diagnosis and eval-cases.tsv" 0 $?
@@ -1525,7 +1470,6 @@ report "T53 TC-1644a escape is idempotent on repeat run" 1 "$(grep -c '^EC-BUG-1
 _m164=$(scripts/agent-gate metrics --summary --json 2>/dev/null || true)
 check_output "T53 TC-1644b metrics summary json includes numeric escape_rate" '"escape_rate":0\.' "$_m164"
 check_output "T53 TC-1644b metrics summary json includes numeric same_fp_reopen_rate" '"same_fp_reopen_rate":1\.00' "$_m164"
-
 # ---- CHG-165 (REQ-1650~1652, DES-1650~1652): E-3 F2P worktree replay + E-9 mutation-spot ----
 new_repo
 mkdir -p src tests docs/bugs/BUG-1650 resources/templates
@@ -1561,7 +1505,6 @@ echo "AssertionError: expected ok got ${status:-empty}" >&2; exit 1
 EOF
 chmod +x tests/test_bug.sh
 git add src/app.sh tests/test_bug.sh resources/templates/agent-gate.sh && git commit -qm "chore: base repo for f2p"
-
 # Helper to populate valid L2 delivery docs for CHG-165x fixtures
 _t53_seed_e3() {
   local cid="$1" risk="$2" sv="$3" cmd="$4" extra09="${5:-}"
@@ -1584,7 +1527,6 @@ _t53_seed_e3() {
   stamp_all "docs/changes/$cid"
   _t53_refresh_rc
 }
-
 # TC-1650a: fake red_repro (baseline+test already passes) -> L2 refused GATE-E150, L1 WARN rc0
 printf 'status="ok"\n' > src/app.sh
 echo '# core edit' >> resources/templates/agent-gate.sh
@@ -1593,12 +1535,10 @@ _t53_seed_e3 CHG-1650A L2 4.15.1 "bash tests/test_bug.sh"
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1650a fake red_repro (baseline+test already passes) refuses at L2 (rc2)" 2 "$rc"
 check_output "T53 TC-1650a names GATE-E150" "GATE-E150" "$out"
-
 _t53_seed_e3 CHG-1650A1 L1 4.15.1 "bash tests/test_bug.sh"
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1650a fake red_repro at L1 is advisory WARN (rc0)" 0 "$rc"
 check_output "T53 TC-1650a L1 warns about F2P replay" "WARN.*F2P" "$out"
-
 # TC-1650b: genuine F2P (base_sha=bad -> fixed=ok) verifies and writes cache
 printf 'status="bad"\n' > src/app.sh
 git add src/app.sh && git commit -qm "chore: reset to buggy state"
@@ -1614,7 +1554,6 @@ check_output "T53 TC-1650b status is verified" '"status":"verified"' "$(cat .age
 out2=$(scripts/agent-gate --stage stop 2>&1); rc2=$?
 report "T53 TC-1650b cache hit on unchanged tree passes (rc0)" 0 "$rc2"
 check_output "T53 TC-1650b prints cache reuse note" "cached" "$out2"
-
 # TC-1650c: HEAD/fixed still fails -> replay-failed (rc2)
 printf 'status="still_bad"\n' > src/app.sh
 git add src/app.sh
@@ -1622,7 +1561,6 @@ _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1650c fixed tree still failing refuses at L2 (rc2)" 2 "$rc"
 check_output "T53 TC-1650c names GATE-E150" "GATE-E150" "$out"
-
 # TC-1650d: ModuleNotFoundError -> unverifiable; skip requires 09 reason and logs F2P_SKIP
 rm -f .agent-state/f2p-history.tsv .agent-state/gate-friction.tsv
 _t53_seed_e3 CHG-1650D L2 4.15.1 "echo ModuleNotFoundError >&2; exit 1"
@@ -1637,19 +1575,16 @@ stamp_all docs/changes/CHG-1650D
 out=$(env "${_f2p_skip_var}=1" scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1650d F2P skip with 09 reason passes (rc0)" 0 "$rc"
 report "T53 TC-1650d logs F2P_SKIP to gate-friction.tsv" 1 "$(grep -c '^F2P_SKIP	' .agent-state/gate-friction.tsv 2>/dev/null || true)"
-
 # TC-1650e: hanging command times out cleanly via AGENT_GUARD_F2P_TIMEOUT=2
 rm -f .agent-state/f2p-history.tsv .agent-state/gate-friction.tsv
 _t53_seed_e3 CHG-1650E L2 4.15.1 "sleep 10"
 out=$(AGENT_GUARD_F2P_TIMEOUT=2 scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1650e hanging replay command times out and refuses (rc2)" 2 "$rc"
 check_output "T53 TC-1650e marks timeout as unverifiable" "unverifiable" "$out"
-
 # TC-1650f: legacy change lacking standards_version_at_begin is exempt
 _t53_seed_e3 CHG-1650F L2 "" "false"
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1650f legacy change without standards_version_at_begin exempts F2P (rc0)" 0 "$rc"
-
 # TC-1650g: >30% unverifiable fallback valve (>=5 samples in f2p-history.tsv) downgrades L2
 mkdir -p .agent-state
 rm -f .agent-state/gate-friction.tsv
@@ -1659,7 +1594,6 @@ out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1650g >30% unverifiable valve downgrades L2 to WARN (rc0)" 0 "$rc"
 check_output "T53 TC-1650g mentions rollback valve" "valve|30%|F2P_VALVE_DOWNGRADE" "$out"
 report "T53 TC-1650g logs F2P_VALVE_DOWNGRADE to gate-friction.tsv" 1 "$(grep -c '^F2P_VALVE_DOWNGRADE	' .agent-state/gate-friction.tsv 2>/dev/null || true)"
-
 # TC-1651a~b: E-9 mutation-spot kills real test, rejects weak test, preserves file
 cat > src/calc.sh <<'EOF'
 #!/usr/bin/env bash
@@ -1691,7 +1625,6 @@ check_output "T53 TC-1651a writes .agent-state/mutation-spot.json" '"killed":[1-
 scripts/agent-gate mutation-spot --file src/calc.sh --cmd "bash tests/test_calc_weak.sh" >/dev/null 2>&1
 report "T53 TC-1651b mutation-spot refuses weak test killing 0 mutants (rc2)" 2 $?
 check_output "T53 TC-1651b src/calc.sh restored byte-for-byte" "^${_orig_calc_sha}$" "$(cksum src/calc.sh | awk '{print $1}')"
-
 # TC-1650h (F-165-1): array bug_ref ["BUG-1650"] still triggers E-3 F2P replay
 seed_artifacts CHG-1650H L2 claude/s-1 claude/s-2 claude/s-3
 printf '{"change_id":"CHG-1650H","risk_level":"L2","standards_version_at_begin":"4.15.1","spec_author":"author/a-1","implementation_owner":"claude/s-1","test_owner":"claude/s-2","review_owner":"claude/s-3","verification_owner":"verifier/v-1","bug_ref":["BUG-1650"]}\n' > docs/changes/CHG-1650H/00-governance.json
@@ -1709,7 +1642,6 @@ _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1650h array bug_ref triggers E-3 F2P replay and catches failure (rc2)" 2 "$rc"
 check_output "T53 TC-1650h names GATE-E150" "GATE-E150" "$out"
-
 # TC-1651c (F-165-2): Tab-indented + backslash-escaped source preserves Tab and escapes cleanly
 cat > src/tabbed.sh <<'EOF'
 #!/usr/bin/env bash
@@ -1735,7 +1667,6 @@ scripts/agent-gate mutation-spot --file src/tabbed.sh --cmd "bash tests/test_tab
 report "T53 TC-1651c mutation-spot preserves leading Tabs and backslashes (rc0)" 0 $?
 check_output "T53 TC-1651c src/tabbed.sh restored byte-for-byte" "^${_orig_tab_sha}$" "$(cksum src/tabbed.sh | awk '{print $1}')"
 }
-
 section_T53c() {
 # === Batch F (v4.16.0, CHG-166): UI baseline templates, ui-probe, F-2 & F-5 ===
 _t53_write_png_and_probe() { # <chg> <viewport> <tamper_sha> <viol_count> <waiver_expires>
@@ -1779,7 +1710,6 @@ _t53_write_png_and_probe() { # <chg> <viewport> <tamper_sha> <viol_count> <waive
 {"schema":1,"tool":"ui-probe","tool_version":"1.0.0","generated_at":"2099-01-01T00:00:00Z","target":"http://localhost:3000","viewports":${_vlist},"results":[${_rjson}],"violations_total":${_vcount},"waivers":${_wjson}}
 EOF
 }
-
 _t53_seed_ui() { # <chg> <risk> [standards_version_at_begin]
   local _c="$1" _r="$2" _sv="${3:-4.16.0}"
   new_repo
@@ -1904,7 +1834,6 @@ EOF
   stamp_all "docs/changes/${_c}"
   _t53_refresh_rc
 }
-
 # TC-1660d: shipped templates carry viewport matrix, UIX-01..09, and extreme data declarations
 _ui_t036=$(cat "$ROOT/resources/templates/entry/03.6-ui-spec.md")
 _ui_t04=$(cat "$ROOT/resources/templates/entry/04-test-scripts.md")
@@ -1912,7 +1841,6 @@ check_output "T53 TC-1660d 03.6 template defines 5 viewports (360..1920)" "360.*
 report "T53 TC-1660d 03.6 template contains all 5 viewport widths" 5 "$(printf '%s' "$_ui_t036" | grep -oE '\b(360|390|768|1280|1920)\b' | sort -u | wc -l | tr -d '[:space:]')"
 report "T53 TC-1660d 04 template defines UIX-01 through UIX-09" 9 "$(printf '%s' "$_ui_t04" | grep -oE 'UIX-0[1-9]' | sort -u | wc -l | tr -d '[:space:]')"
 check_output "T53 TC-1660d 04 template declares 200-char & 1000-row & 30% extreme fixtures" "200.*1000.*30%|1000" "$_ui_t04"
-
 # TC-1660a: ui_change:false and legacy <4.16.0 changes skip Batch F gate
 _t53_seed_ui CHG-1660A L3 none
 rm -f docs/changes/CHG-1660A/evidence/ui-probe.json
@@ -1931,7 +1859,6 @@ EOF
 stamp_all docs/changes/CHG-1660A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1660a legacy change without 4.16 anchor passes without Batch F block (rc0)" 0 "$rc"
-
 # TC-1660b: missing viewport matrix / blank reason / '未测' -> L1 WARN, L2 ratchet rc2, L3 rc2
 _t53_seed_ui CHG-1660B L3 4.16.0
 cat > docs/changes/CHG-1660B/03.6-ui-spec.md <<'EOF'
@@ -1956,7 +1883,6 @@ stamp_all docs/changes/CHG-1660B; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1660b L3 rejects '未测' viewport reason (rc2)" 2 "$rc"
 check_output "T53 TC-1660b names GATE-E104" "GATE-E104" "$out"
-
 _t53_seed_ui CHG-1660B2 L2 4.16.0
 sed -i.bak 's/| 小屏手机 | 360 | 是 | |/| 小屏手机 | 360 | 否 | |/' docs/changes/CHG-1660B2/03.6-ui-spec.md 2>/dev/null || sed -i '' 's/| 小屏手机 | 360 | 是 | |/| 小屏手机 | 360 | 否 | |/' docs/changes/CHG-1660B2/03.6-ui-spec.md
 rm -f docs/changes/CHG-1660B2/03.6-ui-spec.md.bak
@@ -1966,7 +1892,6 @@ report "T53 TC-1660b L2 advisory defaults to WARN+pass on empty 不适用 reason
 check_output "T53 TC-1660b L2 advisory emits WARN" "WARN" "$out"
 out=$(AGENT_GUARD_UI_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1660b L2 ratchet rejects empty 不适用 reason (rc2)" 2 "$rc"
-
 # TC-1660c: blank UIX- row or missing extreme data -> L3 rc2 GATE-E104
 _t53_seed_ui CHG-1660C L3 4.16.0
 sed -i.bak 's/- UIX-05: 已测（evidence\/ui-probe.json）/- UIX-05: /' docs/changes/CHG-1660C/04-test-scripts.md 2>/dev/null || sed -i '' 's/- UIX-05: 已测（evidence\/ui-probe.json）/- UIX-05: /' docs/changes/CHG-1660C/04-test-scripts.md
@@ -1975,7 +1900,6 @@ stamp_all docs/changes/CHG-1660C; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1660c L3 rejects blank UIX-05 row (rc2)" 2 "$rc"
 check_output "T53 TC-1660c blank UIX mentions GATE-E104" "GATE-E104" "$out"
-
 # F-166-2 regression: unfilled F-4 extreme data section (only label left of ':') must still reject
 _t53_seed_ui CHG-1660C2 L3 4.16.0
 sed -i.bak 's/：已声明 tests\/test_ui_app.sh/：<!-- empty -->/g' docs/changes/CHG-1660C2/04-test-scripts.md 2>/dev/null || sed -i '' 's/：已声明 tests\/test_ui_app.sh/：<!-- empty -->/g' docs/changes/CHG-1660C2/04-test-scripts.md
@@ -1984,7 +1908,6 @@ stamp_all docs/changes/CHG-1660C2; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1660c2 F-4 unfilled extreme data fixtures reject even with label numbers intact (rc2)" 2 "$rc"
 check_output "T53 TC-1660c2 names GATE-E104" "GATE-E104" "$out"
-
 # TC-1661a: ui-probe.sh unavailable exits 3, geometry fixture evaluator detects faults & clean passes
 AGENT_GUARD_UI_PROBE_MOCK=unavailable scripts/ui-probe.sh --check >/dev/null 2>&1
 report "T53 TC-1661a ui-probe.sh --check returns exit 3 when unavailable" 3 $?
@@ -2019,34 +1942,27 @@ EOF
 out=$(scripts/agent-gate ui-probe --eval-fixture .agent-state/ui-fixture-clean.json --fail-on-violation 2>&1); rc=$?
 report "T53 TC-1661a clean fixture returns rc0 and zero violations" 0 "$rc"
 check_output "T53 TC-1661a clean fixture reports violations_total 0" '"violations_total":0' "$out"
-
 # TC-1661c: F-2 rejects tampered sha256, unwaived violation, expired waiver, missing viewport, missing probe at L3
 _t53_seed_ui CHG-1661C L3 4.16.0
 _t53_write_png_and_probe CHG-1661C 1280 1 0 ""
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1661c rejects tampered screenshot_sha256 (rc2)" 2 "$rc"
-
 _t53_write_png_and_probe CHG-1661C 1280 0 1 ""
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1661c rejects unwaived violation violations_total>0 (rc2)" 2 "$rc"
-
 _t53_write_png_and_probe CHG-1661C 1280 0 1 "2020-01-01"
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1661c rejects expired waiver (rc2)" 2 "$rc"
-
 _t53_write_png_and_probe CHG-1661C 1280 2 0 ""
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1661c rejects missing declared viewport in probe JSON (rc2)" 2 "$rc"
-
 rm -f docs/changes/CHG-1661C/evidence/ui-probe.json
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1661c L3 rejects missing ui-probe.json without degraded=manual (rc2)" 2 "$rc"
-
 # TC-1661d: F-2 passes L3 with valid probe JSON + valid unexpired waiver
 _t53_write_png_and_probe CHG-1661C 1280 0 1 "2099-12-31"
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1661d L3 passes with matching sha256 and unexpired waiver (rc0)" 0 "$rc"
-
 # TC-1661e: F-5 rejects degraded=manual without real screenshot file & L3 without 09 confirmation
 _t53_seed_ui CHG-1661E L2 4.16.0
 rm -rf docs/changes/CHG-1661E/evidence
@@ -2054,7 +1970,6 @@ printf '# 05\n- UJ-001: 响应体+截图 20ms\n- degraded=manual\n- **还原度�
 stamp_all docs/changes/CHG-1661E; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1661e rejects degraded=manual when screenshot file does not exist on disk (rc2)" 2 "$rc"
-
 _t53_seed_ui CHG-1661E3 L3 4.16.0
 rm -f docs/changes/CHG-1661E3/evidence/ui-probe.json
 printf 'REALPNG\n' > docs/changes/CHG-1661E3/evidence/manual-360.png
@@ -2068,7 +1983,6 @@ printf '\n- 用户确认 ui-probe 降级走人工 B 层截图\n' >> docs/changes
 stamp_all docs/changes/CHG-1661E3; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1661e L3 passes degraded=manual once explicit confirmation added in 重要上下文 (rc0)" 0 "$rc"
-
 # TC-1661f: F-5 compliant degraded=manual passes L2 with WARN + friction; logs when probe available
 _t53_seed_ui CHG-1661F L2 4.16.0
 rm -f docs/changes/CHG-1661F/evidence/ui-probe.json
@@ -2080,7 +1994,6 @@ report "T53 TC-1661f L2 passes compliant degraded=manual with WARN (rc0)" 0 "$rc
 report "T53 TC-1661f logs UI_DEGRADED_MANUAL to gate-friction.tsv" 1 "$(grep -c '^UI_DEGRADED_MANUAL	' .agent-state/gate-friction.tsv 2>/dev/null || true)"
 report "T53 TC-1661f logs UI_MANUAL_WHEN_PROBE_AVAILABLE when probe mock available" 1 "$(grep -c '^UI_MANUAL_WHEN_PROBE_AVAILABLE	' .agent-state/gate-friction.tsv 2>/dev/null || true)"
 }
-
 section_T53d() {
 # === Batch G (v4.17.0, CHG-167): Holistic View, Handoff Brief, Context Pack & Review Metrics ===
 _t53_seed_holistic() { # <chg> <risk> [standards_version_at_begin]
@@ -2215,12 +2128,10 @@ EOF
   stamp_all "docs/changes/${_c}"
   _t53_refresh_rc
 }
-
 # TC-1670a: G-1 变更定位卡 (>5 invariants / unreferenced invariant / broken anchor / L0 skip / L2 advisory vs ratchet)
 _t53_seed_holistic CHG-1670A L3 4.17.0
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670a valid L3 holistic baseline passes (rc0)" 0 "$rc"
-
 cat > docs/changes/CHG-1670A/00-intent.md <<'EOF'
 # 00-intent.md
 ## 问题
@@ -2243,7 +2154,6 @@ EOF
 stamp_all docs/changes/CHG-1670A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670a G-1 rejects broken P12 anchor OBJ-MISSING at L3 (rc2)" 2 "$rc"
-
 cat > docs/changes/CHG-1670A/00-intent.md <<'EOF'
 # 00-intent.md
 ## 问题
@@ -2266,7 +2176,6 @@ EOF
 stamp_all docs/changes/CHG-1670A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670a G-1 rejects invariant unreferenced by 04 TC (rc2)" 2 "$rc"
-
 _t53_seed_holistic CHG-1670L2 L2 4.17.0
 sed -i.bak 's/- INV-1: 保持向后兼容 (TC-001)/- INV-1: no tc reference/' docs/changes/CHG-1670L2/00-intent.md 2>/dev/null || sed -i '' 's/- INV-1: 保持向后兼容 (TC-001)/- INV-1: no tc reference/' docs/changes/CHG-1670L2/00-intent.md
 rm -f docs/changes/CHG-1670L2/00-intent.md.bak
@@ -2276,7 +2185,6 @@ report "T53 TC-1670a G-1 L2 defaults advisory WARN+pass on unreferenced invarian
 check_output "T53 TC-1670a G-1 L2 advisory prints WARN" "WARN" "$out"
 out=$(AGENT_GUARD_HOLISTIC_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670a G-1 L2 ratchet rejects unreferenced invariant (rc2)" 2 "$rc"
-
 # TC-1670b: G-2 Pre-Mortem (<3 items / nonexistent TC / duplicate TC)
 _t53_seed_holistic CHG-1670B L3 4.17.0
 cat > docs/changes/CHG-1670B/03-modification-plan.md <<'EOF'
@@ -2294,13 +2202,11 @@ EOF
 stamp_all docs/changes/CHG-1670B; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670b G-2 rejects duplicate TC mapping across Pre-Mortem items (rc2)" 2 "$rc"
-
 sed -i.bak 's/3. 失效3 -> TC-001/3. 失效3 -> TC-9999/; s/2. 失效2 -> TC-001/2. 失效2 -> TC-002/' docs/changes/CHG-1670B/03-modification-plan.md 2>/dev/null || sed -i '' 's/3. 失效3 -> TC-001/3. 失效3 -> TC-9999/; s/2. 失效2 -> TC-001/2. 失效2 -> TC-002/' docs/changes/CHG-1670B/03-modification-plan.md
 rm -f docs/changes/CHG-1670B/03-modification-plan.md.bak
 stamp_all docs/changes/CHG-1670B; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670b G-2 rejects nonexistent mapped TC-9999 (rc2)" 2 "$rc"
-
 # F-167-3 regression: self-referential MON-* in 03 absent from 04/deploy docs must fail, real MON in 06.5 passes
 sed -i.bak 's/3. 失效3 -> TC-9999/3. 失效3 -> MON-FAKE-9/' docs/changes/CHG-1670B/03-modification-plan.md 2>/dev/null || sed -i '' 's/3. 失效3 -> TC-9999/3. 失效3 -> MON-FAKE-9/' docs/changes/CHG-1670B/03-modification-plan.md
 rm -f docs/changes/CHG-1670B/03-modification-plan.md.bak
@@ -2311,7 +2217,6 @@ printf '\n- monitor: MON-FAKE-9 alarm\n' >> docs/changes/CHG-1670B/06.5-deployme
 stamp_all docs/changes/CHG-1670B; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670b F-167-3 G-2 passes once MON-FAKE-9 declared in 06.5-deployment-config (rc0)" 0 "$rc"
-
 # TC-1670c: G-3 Blast Radius Reconciliation (direct ratchet L2/L3)
 _t53_seed_holistic CHG-1670C L2 4.17.0
 printf 'extra\n' > src/undeclared.js
@@ -2319,12 +2224,10 @@ git add src/undeclared.js
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670c G-3 L2 ratchet rejects undeclared modified source file src/undeclared.js (rc2)" 2 "$rc"
 check_output "T53 TC-1670c G-3 names GATE-E152" "GATE-E152" "$out"
-
 printf '\n## 追加影响\n- src/undeclared.js: helper\n- 02-revisited: yes\n' >> docs/changes/CHG-1670C/03-modification-plan.md
 stamp_all docs/changes/CHG-1670C; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670c G-3 passes once 追加影响 + 02-revisited: yes added (rc0)" 0 "$rc"
-
 # F-167-2 & F-167-8 regression: retain required 02 sections, keep no uncommented affected_files: (only commented placeholder), assert GATE-E152 (no pipefail rc1)
 _t53_seed_holistic CHG-1670F8 L2 4.17.0
 sed -i.bak '/^affected_files:/d' docs/changes/CHG-1670F8/02-code-impact-analysis.md 2>/dev/null || sed -i '' '/^affected_files:/d' docs/changes/CHG-1670F8/02-code-impact-analysis.md
@@ -2336,7 +2239,6 @@ out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670c F-167-2/F-167-8 G-3 rejects src/foo.ts with GATE-E152 (rc2, no pipefail rc1)" 2 "$rc"
 check_output "T53 TC-1670c F-167-2/F-167-8 names GATE-E152" "GATE-E152" "$out"
 git rm -qf src/foo.ts
-
 _t53_seed_holistic CHG-1670LEG L2 4.16.0
 sed -i.bak '/## 受影响文件清单/,/^## /{/affected_files:/d; /src\/app\.js/d;}' docs/changes/CHG-1670LEG/02-code-impact-analysis.md 2>/dev/null || sed -i '' '/## 受影响文件清单/,/^## /{/affected_files:/d; /src\/app\.js/d;}' docs/changes/CHG-1670LEG/02-code-impact-analysis.md
 rm -f docs/changes/CHG-1670LEG/02-code-impact-analysis.md.bak
@@ -2347,7 +2249,6 @@ printf 'legacy\n' > src/other.js && git add src/other.js
 stamp_all docs/changes/CHG-1670LEG; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670c F-167-2 legacy 4.16.0 change with template affected_files comment does not false-arm G-3 (rc0)" 0 "$rc"
-
 _t53_seed_holistic CHG-1670LEGA L2 4.16.0
 sed -i.bak '/## 受影响文件清单/,/^## /{/affected_files:/d; /src\/app\.js/d;}' docs/changes/CHG-1670LEGA/02-code-impact-analysis.md 2>/dev/null || sed -i '' '/## 受影响文件清单/,/^## /{/affected_files:/d; /src\/app\.js/d;}' docs/changes/CHG-1670LEGA/02-code-impact-analysis.md
 rm -f docs/changes/CHG-1670LEGA/02-code-impact-analysis.md.bak
@@ -2355,7 +2256,6 @@ printf '\n<!-- affected_files: <待填，例如 src/foo.ts, scripts/bar.sh> -->\
 stamp_all docs/changes/CHG-1670LEGA; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1670c F-167-8 4.16.0 armed via 07 scorecard with no uncommented affected_files does not crash (rc0)" 0 "$rc"
-
 # TC-1671a: G-7 seed-context & confirm-context
 out=$(scripts/agent-gate seed-context 2>&1); rc=$?
 report "T53 TC-1671a seed-context prints guidance (rc0)" 0 "$rc"
@@ -2368,7 +2268,6 @@ rm -f docs/project/P02-architecture-master.md.bak
 out=$(scripts/agent-gate confirm-context tester 2>&1); rc=$?
 report "T53 TC-1671a confirm-context stamps P02/P03/P12 when src paths exist (rc0)" 0 "$rc"
 check_output "T53 TC-1671a P02 carries confirmed-by marker" "confirmed-by: tester@" "$(cat docs/project/P02-architecture-master.md)"
-
 # TC-1672a: G-5 brief & handoff ack verification
 _t53_seed_holistic CHG-1672A L3 4.17.0
 out=$(scripts/agent-gate brief review CHG-1672A 2>&1); rc=$?
@@ -2386,14 +2285,12 @@ report "T53 TC-1672a L3 rejects missing ack in 07 when brief exists (rc2)" 2 "$r
 stamp_all docs/changes/CHG-1672A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1672a L3 passes once valid ack + brief_sha + file:line anchor present (rc0)" 0 "$rc"
-
 # F-167-6 regression: ack anchor with nonexistent file:line must fail
 sed -i.bak 's/| REQ-001 | 05-test-results.md:1 |/| REQ-001 | 05-nonexistent.md:42 |/' docs/changes/CHG-1672A/07-review-report.md 2>/dev/null || sed -i '' 's/| REQ-001 | 05-test-results.md:1 |/| REQ-001 | 05-nonexistent.md:42 |/' docs/changes/CHG-1672A/07-review-report.md
 rm -f docs/changes/CHG-1672A/07-review-report.md.bak
 stamp_all docs/changes/CHG-1672A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1672a F-167-6 rejects nonexistent anchor 05-nonexistent.md:42 in handoff ack (rc2)" 2 "$rc"
-
 # TC-1673a: G-6 dispatch --pack & 07 binding & plain dispatch unchanged
 _t53_seed_holistic CHG-1673A L2 4.17.0
 rm -f docs/project/P12-product-context.md
@@ -2418,7 +2315,6 @@ rm -f docs/changes/CHG-1673A/07-review-report.md.bak
 stamp_all docs/changes/CHG-1673A; _t53_refresh_rc
 out=$(AGENT_GUARD_HOLISTIC_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1673a passes when 07 cites matching ledger dispatch_id (rc0)" 0 "$rc"
-
 # TC-1674a: G-8 eval-rescore insufficient sample & --recall-eval + X-1 metrics --summary
 cat > .agent-state/eval-cases.tsv <<'EOF'
 case_id	source	bug_id	captured_layer	landing	regression_ref
@@ -2436,7 +2332,6 @@ check_output "T53 TC-1674a G-8 recall-eval flags insufficient status when cases<
 check_output "T53 TC-1674a G-8 recall-eval deduplicates BUG-R1 and counts miss BUG-R2" '"recalled":1,"missed":1' "$out"
 out=$(scripts/agent-gate metrics --summary --json 2>&1)
 check_output "T53 TC-1674a X-1 metrics summary includes rework_rounds_avg & first_pass_rate & review_recall" 'rework_rounds_avg.*first_pass_rate.*review_recall' "$out"
-
 # TC-1675a & TC-1675b: G-9 scorecard & G-10/13/14 model binding & roles
 _t53_seed_holistic CHG-1675 L3 4.17.0
 sed -i.bak 's/| 全局观 | 2 |/| 全局观 | 4 |/' docs/changes/CHG-1675/07-review-report.md 2>/dev/null || sed -i '' 's/| 全局观 | 2 |/| 全局观 | 4 |/' docs/changes/CHG-1675/07-review-report.md
@@ -2444,20 +2339,17 @@ rm -f docs/changes/CHG-1675/07-review-report.md.bak
 stamp_all docs/changes/CHG-1675; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1675a G-9 rejects out-of-range score 4 (rc2)" 2 "$rc"
-
 # F-167-1 regression: unfilled template scorecard rows (<!-- 0|1|2|3 -->) must fail L3 G-9
 sed -i.bak 's/| 全局观 | 4 |/| 全局观 | <!-- 0|1|2|3 --> |/' docs/changes/CHG-1675/07-review-report.md 2>/dev/null || sed -i '' 's/| 全局观 | 4 |/| 全局观 | <!-- 0|1|2|3 --> |/' docs/changes/CHG-1675/07-review-report.md
 rm -f docs/changes/CHG-1675/07-review-report.md.bak
 stamp_all docs/changes/CHG-1675; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1675a F-167-1 G-9 rejects unfilled template scorecard row at L3 (rc2)" 2 "$rc"
-
 sed -i.bak 's/| 全局观 | <!-- 0|1|2|3 --> |/| 全局观 | 2 |/; s/claude-opus/gpt-5/g' docs/changes/CHG-1675/07-review-report.md 2>/dev/null || sed -i '' 's/| 全局观 | <!-- 0|1|2|3 --> |/| 全局观 | 2 |/; s/claude-opus/gpt-5/g' docs/changes/CHG-1675/07-review-report.md
 rm -f docs/changes/CHG-1675/07-review-report.md.bak
 stamp_all docs/changes/CHG-1675; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1675b G-13 L3 rejects same known model family gpt-5 for author and reviewer (rc2)" 2 "$rc"
-
 # F-167-5 regression: digit-prefixed distinct vendor models (4o vs 2.5-pro) must pass L3, while 4o vs gpt-5 fails
 _t53_seed_holistic CHG-1675B L3 4.17.0
 sed -i.bak 's/生产模型：openai \/ gpt-5 \/ ses-a1/生产模型：openai \/ 4o \/ ses-a1/; s/评审模型：anthropic \/ claude-opus \/ ses-r1/评审模型：google \/ 2.5-pro \/ ses-r1/' docs/changes/CHG-1675B/07-review-report.md 2>/dev/null || sed -i '' 's/生产模型：openai \/ gpt-5 \/ ses-a1/生产模型：openai \/ 4o \/ ses-a1/; s/评审模型：anthropic \/ claude-opus \/ ses-r1/评审模型：google \/ 2.5-pro \/ ses-r1/' docs/changes/CHG-1675B/07-review-report.md
@@ -2465,23 +2357,19 @@ rm -f docs/changes/CHG-1675B/07-review-report.md.bak
 stamp_all docs/changes/CHG-1675B; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1675b F-167-5 G-13 allows digit-prefixed distinct families 4o vs 2.5-pro at L3 (rc0)" 0 "$rc"
-
 sed -i.bak 's/google \/ 2.5-pro/openai \/ gpt-5/' docs/changes/CHG-1675B/07-review-report.md 2>/dev/null || sed -i '' 's/google \/ 2.5-pro/openai \/ gpt-5/' docs/changes/CHG-1675B/07-review-report.md
 rm -f docs/changes/CHG-1675B/07-review-report.md.bak
 stamp_all docs/changes/CHG-1675B; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1675b F-167-5 G-13 rejects same family 4o vs gpt-5 at L3 (rc2)" 2 "$rc"
-
 sed -i.bak 's/4o/unknown/g; s/gpt-5/unknown/g' docs/changes/CHG-1675B/07-review-report.md 2>/dev/null || sed -i '' 's/4o/unknown/g; s/gpt-5/unknown/g' docs/changes/CHG-1675B/07-review-report.md
 rm -f docs/changes/CHG-1675B/07-review-report.md.bak
 stamp_all docs/changes/CHG-1675B; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1675b G-13 L3 downgrades unknown model to WARN (no reject, rc0)" 0 "$rc"
 check_output "T53 TC-1675b G-10/13 unknown prints WARN" "WARN" "$out"
-
 out=$(scripts/agent-gate review-plan CHG-1675B --json 2>&1)
 check_output "T53 TC-1675b G-14 review-plan declares role_evidence" '"role_evidence":' "$out"
-
 # TC-1676a: X-3 docs-snapshot & X-4 session-gate start self-check
 out=$(scripts/agent-gate docs-snapshot CHG-1675 2>&1); rc=$?
 report "T53 TC-1676a X-3 docs-snapshot creates local tarball + sha256 (rc0)" 0 "$rc"
@@ -2490,7 +2378,6 @@ t_install_session_gate
 printf 'GATE-E150\tCHG-1\tL2\trepro\t2026-11-27T00:00:00Z\n' >> .agent-state/gate-friction.tsv
 out=$(bash scripts/session-gate.sh start 2>&1)
 check_output "T53 TC-1676a X-4 session-gate start surfaces top-refusal self-check" "高频拦截自检|GATE-E150" "$out"
-
 # === Batch H (v4.18.0, CHG-168): Target Runtime Diagnostics, Profiles, Coverage, Upgrade Matrix & Rollback ===
 # TC-1680a: H-1 two-phase doctor --live + static single-wiring & synthetic probe
 new_repo
@@ -2503,20 +2390,16 @@ printf '{"turns":2,"total":5}\n' > .agent-state/session-tool-stats.json
 out=$(scripts/agent-gate doctor --live --arm 2>&1); rc=$?
 report "T53 TC-1680a H-1 doctor --live --arm succeeds (rc0)" 0 "$rc"
 report "T53 TC-1680a H-1 doctor-live-arm.json created" 0 "$([[ -s .agent-state/doctor-live-arm.json ]] && echo 0 || echo 1)"
-
 out=$(scripts/agent-gate doctor --live --verify --json 2>&1); rc=$?
 report "T53 TC-1680a H-1 --verify rejects 0 delta (not triggered)" 1 "$rc"
 check_output "T53 TC-1680a H-1 delta=0 mentions not triggered" 'delta_turns":0|not_triggered' "$out"
-
 printf '{"turns":4,"total":7}\n' > .agent-state/session-tool-stats.json
 out=$(scripts/agent-gate doctor --live --verify --json 2>&1); rc=$?
 report "T53 TC-1680a H-1 --verify rejects delta>=2 (duplicate wiring)" 1 "$rc"
 check_output "T53 TC-1680a H-1 delta=2 mentions duplicate" 'duplicate' "$out"
-
 printf '{"turns":3,"total":6}\n' > .agent-state/session-tool-stats.json
 out=$(scripts/agent-gate doctor --live --verify --json 2>&1); rc=$?
 report "T53 TC-1680a H-1 --verify passes on exact delta 1 (rc0)" 0 "$rc"
-
 # duplicate wiring in .claude/settings.json must make static doctor fail
 cat > .claude/settings.json <<'EOF'
 {"hooks":{"PreToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"scripts/agent-gate --stage pre-write"},{"type":"command","command":"bash scripts/agent-gate --stage pre-write"}]}]}}
@@ -2524,17 +2407,14 @@ EOF
 out=$(scripts/agent-gate doctor --json 2>&1); rc=$?
 report "T53 TC-1680a H-1 static doctor fails on duplicate pre-write hook (rc1)" 1 "$rc"
 check_output "T53 TC-1680a H-1 doctor names hook_wiring failure" '"name":"hook_wiring","status":"fail"' "$out"
-
 # missing Edit|Write PreToolUse must make static doctor fail
 cat > .claude/settings.json <<'EOF'
 {"hooks":{"SessionStart":[{"matcher":"","hooks":[{"type":"command","command":"scripts/session-gate.sh start"}]}]}}
 EOF
 out=$(scripts/agent-gate doctor --json 2>&1); rc=$?
 report "T53 TC-1680a H-1 static doctor fails when PreToolUse Edit|Write missing (rc1)" 1 "$rc"
-
 # TC-1681a: H-2 dynamic real-time runtime profile generation (no hardcoded static templates) + H-3 coverage_level transparency
 report "T53 TC-1681a H-2 no static hardcoded resources/runtime-profiles dir" 0 "$([[ ! -d "$ROOT/resources/runtime-profiles" ]] && echo 0 || echo 1)"
-
 new_repo
 mkdir -p .agents
 cat > .agents/hooks.json <<'EOF'
@@ -2544,23 +2424,18 @@ out=$(AGENT_RUNTIME=windsurf-custom scripts/agent-gate runtime-profile 2>&1); rc
 report "T53 TC-1681a H-2 runtime-profile generates dynamically for arbitrary client windsurf-custom (rc0)" 0 "$rc"
 report "T53 TC-1681a H-2 writes .agent-state/runtime-profile.json" 0 "$([[ -s .agent-state/runtime-profile.json ]] && echo 0 || echo 1)"
 check_output "T53 TC-1681a H-2 profile carries generated-at-runtime & verified_at & client" '"source":"generated-at-runtime".*"client":"windsurf-custom".*"coverage_level":"write-tool-only".*"verified_at":' "$out"
-
 out=$(AGENT_RUNTIME=windsurf-custom scripts/agent-gate status --json 2>&1)
 check_output "T53 TC-1681a H-3 Edit|Write reports write-tool-only coverage (never full)" '"coverage_level":"write-tool-only"' "$out"
-
 cat > .agents/hooks.json <<'EOF'
 {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|Bash","hooks":[{"type":"command","command":"scripts/agent-gate --stage pre-write"}]}]}}
 EOF
 out=$(AGENT_RUNTIME=acme-full scripts/agent-gate status --json 2>&1)
 check_output "T53 TC-1681a H-3 Edit|Write|Bash hook dynamically yields coverage_level full" '"coverage_level":"full"' "$out"
-
 rm -rf .agents
 out=$(AGENT_RUNTIME=codex scripts/agent-gate status --json 2>&1)
 check_output "T53 TC-1681a H-3 codex without hook config reports git-only coverage" '"coverage_level":"git-only"' "$out"
-
 out=$(AGENT_RUNTIME=mystery-agent scripts/agent-gate status --json 2>&1)
 check_output "T53 TC-1681a H-3 unknown agent without hooks reports unknown (never full)" '"bash_write_interception":"unknown"|"coverage_level":"unknown"' "$out"
-
 mkdir -p .claude
 cat > .claude/settings.json <<'EOF'
 {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|Bash","hooks":[{"type":"command","command":"scripts/agent-gate --stage pre-write"}]}]}}
@@ -2570,13 +2445,11 @@ check_output "T53 TC-1681a F-2 codex with team .claude/settings.json still repor
 out=$(AGENT_RUNTIME=mystery-agent scripts/agent-gate status --json 2>&1)
 check_output "T53 TC-1681a F-2 mystery-agent with team .claude/settings.json still reports unknown (never borrows claude full)" '"coverage_level":"unknown"' "$out"
 rm -rf .claude
-
 _rp_custom=$(mktemp "${TMPDIR:-/tmp}/rp-unk.XXXXXX")
 printf '{"client":"custom-unk","bash_write_interception":"unknown","pre_write_matcher":"unknown","verified_at":"2026-11-28"}\n' > "$_rp_custom"
 out=$(AGENT_GUARD_RUNTIME_PROFILE="$_rp_custom" AGENT_RUNTIME=custom-unk scripts/agent-gate status --json 2>&1)
 check_output "T53 TC-1681a H-3 explicit profile override unknown bash_write_interception reports unknown" '"coverage_level":"unknown"' "$out"
 rm -f "$_rp_custom"
-
 # TC-1682a: H-4 review-models --draft
 printf '{"existing":true}\n' > .agent-review-models.json
 out=$(scripts/agent-gate review-models --draft 2>&1); rc=$?
@@ -2586,7 +2459,6 @@ check_output "T53 TC-1682a H-4 draft marked draft-unconfirmed" '"status"[[:space
 check_output "T53 TC-1682a H-4 does not overwrite existing .agent-review-models.json" 'existing' "$(cat .agent-review-models.json)"
 out=$(scripts/agent-gate review-models --verify .agent-review-models.draft.json 2>&1); rc=$?
 report "T53 TC-1682a H-4 generated draft passes review-models --verify (rc0)" 0 "$rc"
-
 # TC-1683a & TC-1684a: H-5 upgrade matrix (v3.90/v4.0/v4.4/v4.10/v4.13) + H-6 snapshot & --rollback + H-7 archive
 _h_src=$(mktemp -d "${TMPDIR:-/tmp}/h-src.XXXXXX")
 mkdir -p "$_h_src/scripts" "$_h_src/archive"
@@ -2599,7 +2471,6 @@ cp "$ROOT/tests/run-tests.sh" "$ROOT/tests/fresh-clone-check.sh" "$_h_src/tests/
 cp "$ROOT/tests/lib/test-harness.sh" "$_h_src/tests/lib/"
 cp "$ROOT/tests/suites/"*.sh "$_h_src/tests/suites/"
 cp "$ROOT/scripts/lib-suite-tree-fingerprint.sh" "$ROOT/scripts/lib-suite-lock.sh" "$ROOT/scripts/shard-sum.sh" "$ROOT/scripts/evidence-round.sh" "$_h_src/scripts/"
-
 for _lv in 3.90.0 4.0.0 4.4.0 4.10.0 4.13.0; do
   _ltgt=$(mktemp -d "${TMPDIR:-/tmp}/h-legacy-${_lv}.XXXXXX")
   (
@@ -2618,7 +2489,6 @@ EOF
   out=$(bash "$_h_src/scripts/bootstrap.sh" --upgrade --dry-run "$_ltgt" 2>&1); rc=$?
   report "T53 TC-1683a H-6 --dry-run --upgrade (${_lv}) exits 0" 0 "$rc"
   report "T53 TC-1683a H-6 --dry-run writes no snapshot" 0 "$([[ ! -d "$_ltgt/.agent-state/upgrade-snapshots" ]] && echo 0 || echo 1)"
-
   if [[ "$_lv" == "4.13.0" ]]; then
     out=$( cd "${TMPDIR:-/tmp}" && bash "$_h_src/scripts/bootstrap.sh" --upgrade --force "$_ltgt" 2>&1 ); rc=$?
   else
@@ -2639,7 +2509,6 @@ EOF
   fi
   rm -rf "$_ltgt"
 done
-
 # TC-1684a: B0-6/H-7 divergence_guard with archive/, missing archive/ (must point to 重装 skill), and local fake row
 _htgt=$(mktemp -d "${TMPDIR:-/tmp}/h7-tgt.XXXXXX")
 (
@@ -2653,7 +2522,6 @@ _htgt=$(mktemp -d "${TMPDIR:-/tmp}/h7-tgt.XXXXXX")
 )
 out=$(bash "$_h_src/scripts/bootstrap.sh" --core --upgrade "$_htgt" 2>&1); rc=$?
 report "T53 TC-1684a H-7 upgrade with archive/ passes historical v4.4.0 row (rc0)" 0 "$rc"
-
 _h_no_arch=$(mktemp -d "${TMPDIR:-/tmp}/h-no-arch.XXXXXX")
 cp -R "$_h_src/." "$_h_no_arch/" && rm -rf "$_h_no_arch/archive"
 (
@@ -2662,14 +2530,12 @@ cp -R "$_h_src/." "$_h_no_arch/" && rm -rf "$_h_no_arch/archive"
 out=$(bash "$_h_no_arch/scripts/bootstrap.sh" --core --upgrade "$_htgt" 2>&1); rc=$?
 report "T53 TC-1684a H-7 missing archive/ refuses upgrade (rc2)" 2 "$rc"
 check_output "T53 TC-1684a H-7 missing archive/ directs to 重装 skill" '重装 skill' "$out"
-
 (
   cd "$_htgt" && printf '| v9.9.9 | 2026-11-28 | local | 无 |\n' > docs/STANDARDS_CHANGELOG.md && git add -A && git commit -qm local_row
 )
 out=$(bash "$_h_src/scripts/bootstrap.sh" --core --upgrade "$_htgt" 2>&1); rc=$?
 report "T53 TC-1684a H-7 real local row v9.9.9 refused even with archive/ (rc2)" 2 "$rc"
 rm -rf "$_h_src" "$_h_no_arch" "$_htgt"
-
 # TC-1685a: dogfood G-3 backtick stripping in 02 affected_files
 _t53_seed_holistic CHG-1685BT L2 4.17.0
 sed -i.bak '/^affected_files:/d; s/- src\/app.js/- `src\/app.js`/' docs/changes/CHG-1685BT/02-code-impact-analysis.md 2>/dev/null || sed -i '' '/^affected_files:/d; s/- src\/app.js/- `src\/app.js`/' docs/changes/CHG-1685BT/02-code-impact-analysis.md
@@ -2677,7 +2543,6 @@ rm -f docs/changes/CHG-1685BT/02-code-impact-analysis.md.bak
 stamp_all docs/changes/CHG-1685BT; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1685a G-3 matches backtick-wrapped source path in 02 affected_files (rc0)" 0 "$rc"
-
 # ---- CHG-169 (v4.18.1, REQ-1690~1692): audit fixes & regressions ----
 # TC-1690a: install.sh =*-form flags + auto mode --docs-dir + Windows --as-skill copies tests/ + expanded SHA256SUMS
 _r69_a=$(mktemp -d "${TMPDIR:-/tmp}/chg169-a.XXXXXX")
@@ -2694,7 +2559,6 @@ report "T53 TC-1690a Windows --as-skill copy mode exits 0" 0 "$rc"
 report "T53 TC-1690a Windows --as-skill copy mode includes tests/run-tests.sh" 0 "$([[ -f "$_win_sk/tests/run-tests.sh" && -f "$_win_sk/tests/suites/suite-01-core.sh" ]] && echo 0 || echo 1)"
 report "T53 TC-1690a SHA256SUMS includes github-*.yml, 4 scripts libs, and tests/suites" 0 "$([[ $(grep -cE 'github-agent-governance\.yml|scripts/lib-suite-lock\.sh|tests/suites/suite-01-core\.sh' "$ROOT/SHA256SUMS" 2>/dev/null || true) -ge 3 ]] && echo 0 || echo 1)"
 rm -rf "$_r69_a" "$_win_sk"
-
 # TC-1691a: uninstall-standards completeness (Tier1/Tier2/Tier3) + bootstrap custom paths transform_src + usage manifest
 _r69_b=$(mktemp -d "${TMPDIR:-/tmp}/chg169-b.XXXXXX")
 ( cd "$_r69_b" && git init -q && git config user.email t@t && git config user.name t && echo x>x && git add x && git commit -qm i )
@@ -2712,7 +2576,6 @@ check_output "T53 TC-1691a uninstall Tier3 reports STAGE_PLAYBOOK.md" 'STAGE_PLA
 check_output "T53 TC-1691a uninstall Tier3 reports .agent-review-models.example.json" '\.agent-review-models\.example\.json' "$out_un"
 check_output "T53 TC-1691a uninstall Tier3 reports .agents/hooks.json" '\.agents/hooks\.json' "$out_un"
 rm -rf "$_r69_b"
-
 # TC-1692a: agents-hooks adapter + doctor --live usage/stages/portable bash + dispatch runtime + check-standards-compliance exclusion
 _r69_c=$(mktemp -d "${TMPDIR:-/tmp}/chg169-c.XXXXXX")
 ( cd "$_r69_c" && git init -q && git config user.email t@t && git config user.name t && echo x>x && git add x && git commit -qm i )
@@ -2744,7 +2607,6 @@ out_cc_src=$(cd "$_r69_c" && bash scripts/check-standards-compliance.sh main 2>&
 report "T53 TC-1692a check-standards-compliance still blocks business src/app.sh without docs (rc1)" 1 "$rc_cc_src"
 rm -rf "$_r69_c"
 }
-
 section_T54() {
 # ------------------------------------------------ T54 G14e 交互元素枚举（CHG-044）
 # TC-1234~1238：元素行抽取（静态按钮/hidden 排除）→ 与行为行并存 → E102 元素孤儿对账 →
@@ -2820,7 +2682,6 @@ grep -v '^| BHV-001 | 行为豁免 | 节外豁免行试图躲检 |$' docs/change
 scripts/agent-gate --stage stop >/dev/null 2>&1
 report "T54 TC-1239 stop green again after stray row removed" 0 $?
 }
-
 section_T55() {
 # ------------------------------------------------ T55 交付四门（v3.71.0，CHG-046）
 # ① E110（REQ-1087）：ui_change 变更 05 还原度断言行三态
@@ -3053,7 +2914,6 @@ for pf in resources/templates/agent-gate.sh resources/templates/pre-commit resou
 done
 report "T55 TC-1258 A42: no source-project tokens in the four-gate payload (8 files)" 0 "$a42_hit"
 }
-
 section_T56() {
   # TC-1267 + TC-1270 共仓：四类缺锚并存（DES 行/SC 行/覆盖维度行/00.5 确认标记）
   new_repo
@@ -3072,7 +2932,6 @@ section_T56() {
   t56_friction_after=$([[ -f .agent-state/gate-friction.tsv ]] && wc -l < .agent-state/gate-friction.tsv || echo 0)  # -f 守卫免 "No such file" stderr 噪声（TC-1275，CHG-095）
   report "T56 TC-1270 friction ledger unchanged" 0 "$([[ "$t56_friction_after" == "$t56_friction_before" ]] && echo 0 || echo 1)"
   report "T56 TC-1270 active-change pointer not written" 0 "$([[ -e .git/agent-governance/active-change ]] && echo 1 || echo 0)"
-
   # TC-2388（CHG-142，REQ-1378）：delivery-phase 探针——stop 内容面缺口秒级同屏（collect-all）
   new_repo
   seed_artifacts CHG-1074 L1 claude/s-56
@@ -3088,7 +2947,6 @@ section_T56() {
   report "T56 TC-2388 collects GATE-E157 (three-item anchors gap)" 1 "$(printf '%s\n' "$t142_out" | grep -c 'GATE-E157')"
   report "T56 TC-2388 collects GATE-E104 (runtime evidence gap)" 1 "$(printf '%s\n' "$t142_out" | grep -c 'GATE-E104')"
   report "T56 TC-2388 two content-face codes same screen" 0 "$([[ $(printf '%s\n' "$t142_out" | grep -cE 'GATE-E(157|104)') -ge 2 ]] && echo 0 || echo 1)"
-
   # TC-2389（REQ-1378 反例）：begin-era 干净夹具 → preflight rc0（探针不误报）
   new_repo
   seed_artifacts CHG-1075 L1 claude/s-56
@@ -3120,7 +2978,6 @@ section_T56() {
   # TC-1278（N4 顺手项）：tpl usage 块 preflight 行存在钉
   report "T56 TC-1278 tpl usage block carries the preflight line" 1 "$(grep -c '^  scripts/agent-gate preflight <change-id>' "$ROOT/resources/templates/lib-gate-cold.sh")"
 }
-
 section_T57() {
   local t57_a t57_b t57_c t57_rc t57_had t57_redhad t57_tmp t57_dir t57_iso t57_red
   t57_tmp="${TMPDIR:-/tmp}"
@@ -3188,7 +3045,6 @@ section_T57() {
     fi
   fi
 }
-
 section_T58() {
 # ------------------------------------------------ T58 long-task wait + full-suite telemetry (v3.73.0)
 new_repo
@@ -3244,9 +3100,7 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
 else
   echo "SKIP T58: session-gate.sh absent — 跳过长任务等待/全量遥测 golden cases"
 fi
-
 }
-
 section_T59() {
 # --------------------------------- T59 发现处置闭环 + 评审轮次收敛（v3.74.0，CHG-098）
 # TC↔REQ：TC-1307/1308/1309/1310/1311→REQ-1104；TC-1312/1313→REQ-1105；TC-1314/1317→REQ-1106。
@@ -3429,7 +3283,6 @@ out=$(scripts/agent-gate metrics 2>/dev/null || true)
 check_output "T59 TC-1317 metrics ignores the template placeholder row" \
   '"change_id":"CHG-1090".*"findings_total":0,"findings_dismissed":0,"dismissal_rate":null' "$out"
 }
-
 section_T60() {
 # ------------------------------- T60 评测资产派生 + 重打分 + 来源维 + 复盘汲取（v3.75.0，CHG-099）
 # TC↔REQ：TC-1318/1319/1320/1321/1322→REQ-1108；TC-1323/1324/1325/1328/1333→REQ-1109；
@@ -3649,19 +3502,16 @@ t60_cron=$(grep -cE '^[[:space:]]+(-[[:space:]]+)?cron:' "$t60_wf" || true)
 report "T60 TC-1333 rescore workflow declares an anchored schedule + cron" 1 "$([[ "$t60_sched" -ge 1 && "$t60_cron" -ge 1 ]] && echo 1 || echo 0)"
 report "T60 TC-1333 rescore workflow calls scripts/eval-rescore" 0 "$([[ "$(grep -c 'scripts/eval-rescore' "$ROOT/extras/github-reviewer-rescore.yml")" -ge 1 ]] && echo 0 || echo 1)"
 }
-
 section_T61() {
   local yml=".agent-governance.yml" out rc t61_bt t61_f
   new_repo
   t61_yml() { printf '%b' "$1" > "$yml"; git add -A >/dev/null 2>&1; git commit -qm yml >/dev/null 2>&1 || true; }
   t61_probe() { out=$(scripts/agent-gate verify-channel 2>&1); rc=$?; }
-
   # ---- TC-1338 / REQ-1115：旧型（双引号无转义）语义零回归 -------------------
   t61_yml 'ci:\n  verification_command: "bash tests/run-tests.sh"\n'
   t61_probe
   report "T61 TC-1338 legacy double-quoted yml still resolves (rc 0)" 0 "$rc"
   check_output "T61 TC-1338 legacy value is byte-identical" 'state=yml .*command=bash tests/run-tests\.sh$' "$out"
-
   # ---- TC-1337 / REQ-1115：方言矩阵（声明式超集） --------------------------
   t61_yml "ci:\n  verification_command: 'bash tests/run-tests.sh'\n"
   t61_probe
@@ -3696,7 +3546,6 @@ section_T61() {
   t61_yml 'ci:\r\n  verification_command: "bash c.sh"\r\n'
   t61_probe
   check_output "T61 TC-1337 CRLF line endings parse" 'command=bash c\.sh$' "$out"
-
   # ---- TC-1339 / REQ-1116：unparsable → fail-closed（探针 rc 2）-------------
   t61_yml 'ci:\n  verification_command:\n'
   t61_probe
@@ -3749,7 +3598,6 @@ section_T61() {
   t61_probe
   report "T61 TC-1339c a commented-out key is not the channel (rc 0)" 0 "$rc"
   check_output "T61 TC-1339c a commented-out key names the absent state" 'state=absent' "$out"
-
   # ---- TC-1340 / REQ-1116：合法跳过态（absent / placeholder）---------------
   rm -f "$yml"
   git add -A >/dev/null 2>&1; git commit -qm rmyml >/dev/null 2>&1 || true
@@ -3766,7 +3614,6 @@ section_T61() {
   t61_probe
   report "T61 TC-1340 a top-level key is rejected, not silently absent (rc 2)" 2 "$rc"
   check_output "T61 TC-1340 misplaced key names the state" 'state=unparsable' "$out"
-
   # ---- TC-1341 / REQ-1119：anti-tamper × env 组合矩阵 ----------------------
   t61_yml 'ci:\n  verification_command: "bash committed.sh"\n'
   out=$(AGENT_GUARD_VERIFY_COMMAND='bash env.sh' scripts/agent-gate verify-channel 2>&1)
@@ -3776,7 +3623,6 @@ section_T61() {
   check_output "T61 TC-1341 pending yml blocks auto-execution (tampered)" 'state=tampered' "$out"
   out=$(AGENT_GUARD_VERIFY_COMMAND='bash env.sh' scripts/agent-gate verify-channel 2>&1)
   check_output "T61 TC-1341 pending yml + env is the lawful maintenance path" 'state=tampered\+env' "$out"
-
   # ---- TC-1342/1343 / REQ-1117/1118：stop 车道落状态文件 + 05 自检证据 ------
   new_repo
   seed_artifacts CHG-710 L0 claude/s-1
@@ -3801,7 +3647,6 @@ section_T61() {
   report "T61 TC-1343 05 records the channel self-check evidence" 0 $?
   out=$(scripts/session-gate.sh status 2>&1 || true)
   check_output "T61 TC-1342 session-gate status shows the channel line" '- 验证通道：' "$out"
-
   # ---- TC-1343 / REQ-1118：未执行时 05 显式写「通道未验证」-----------------
   new_repo
   seed_artifacts CHG-711 L0 claude/s-1
@@ -3816,7 +3661,6 @@ section_T61() {
   report "T61 TC-1343 05 records the explicit not-verified reason" 0 $?
   out=$(scripts/session-gate.sh status 2>&1 || true)
   check_output "T61 TC-1343 status surfaces the absent state, not a silent skip" '验证通道：absent' "$out"
-
   # ---- TC-1344 / REQ-1120：安装/升级写入 yml 提示通道暂停 ------------------
   t61_bt=$(mktemp -d "${TMPDIR:-/tmp}/t61-boot.XXXXXX")
   if [[ -f "$BOOT_SRC" ]]; then
@@ -3828,7 +3672,6 @@ section_T61() {
     report "T61 TC-1344 bootstrap available (skill-repo layout only)" 0 "$([[ -f "$BOOT_SRC" ]] && echo 0 || echo 1)"
   fi
   rm -rf "$t61_bt"
-
   # ---- TC-1344b / REQ-1120（整改 F9）：提示口径必须与实际结果一致 -------------
   # 初版不分叉：本轮刚自动探测并把 `npm test` 写进 yml，却提示「paused：请声明
   # ci.verification_command」——与磁盘事实相反，维护者会以为通道还是断的。
@@ -3849,7 +3692,6 @@ section_T61() {
     report "T61 TC-1344b bootstrap available (skill-repo layout only)" 0 "$([[ -f "$BOOT_SRC" ]] && echo 0 || echo 1)"
   fi
   rm -rf "$t61_bt2"
-
   # ---- TC-1346 / REQ-1122：红档语义=最近一次运行结果（绿跑清档）-----------
   grep -qF 'if [[ ${#WANTED[@]} -eq 0 && "$fail" -eq 0 && -n "$SUITE_HEAD" ]]; then' "$ROOT/tests/run-tests.sh"
   report "T61 TC-1346 green clear is gated on a FULL run" 0 $?
@@ -3866,7 +3708,6 @@ section_T61() {
   AGENT_GUARD_SUITE_RED_PATH="$t61_ar" bash "$ROOT/tests/run-tests.sh" -T T39 >/dev/null 2>&1
   report "T61 TC-1346 a filtered green run does NOT clear the archive" 1 "$([[ -f "$t61_ar" ]] && echo 1 || echo 0)"
   rm -rf "$t61_dir"
-
   # ---- TC-1339b / REQ-1116：unparsable 在 **stop 车道**也 fail-closed ----------
   # （F3/F16：初版只测了探针，正好漏掉"die 行在 bash 3.2 上因全角标点吞变量名而
   #  崩溃、GATE-E118 文案根本没打出来"这一类缺陷——现在真跑 stop 车道。）
@@ -3881,7 +3722,6 @@ section_T61() {
   check_output "T61 TC-1339b stop lane names GATE-E118" 'GATE-E118' "$out"
   check_output "T61 TC-1339b stop lane carries the repair example" '修复示例' "$out"
   report "T61 TC-1339b state file is written before the refusal" 0 "$(grep -c '\"state\":\"unparsable\"' .agent-state/verify-channel.json >/dev/null 2>&1 && echo 0 || echo 1)"
-
   # ---- TC-1341b / REQ-1119：SKIP_VERIFY 真跳过（既有存量缺口，当批闭环）-----
   new_repo
   seed_artifacts CHG-713 L0 claude/s-1
@@ -3893,7 +3733,6 @@ section_T61() {
   report "T61 TC-1341b SKIP_VERIFY does not execute an env channel" 0 "$([[ -e t61-skip.txt ]] && echo 1 || echo 0)"
   report "T61 TC-1341b SKIP_VERIFY keeps the stop lane green" 0 "$rc"
   report "T61 TC-1341b a skipped run leaves no channel state file behind" 0 "$([[ -e .agent-state/verify-channel.json ]] && echo 1 || echo 0)"
-
   # ---- TC-1343b / REQ-1118：证据行受控覆盖 + 不刷新 05 的 mtime ------------
   # （F5：行内含 UTC 时间戳 → 无界追加把 05 涨成噪声；F4：通道证据刷新 05 的
   #  mtime 会把 GATE-E111 冒烟时效窗静默降级为"存在性"。）
@@ -3911,12 +3750,10 @@ section_T61() {
   t61_m2=$(stat -c %Y docs/changes/CHG-714/05-test-results.md 2>/dev/null || stat -f %m docs/changes/CHG-714/05-test-results.md 2>/dev/null || echo 0)
   report "T61 TC-1343b repeated stops keep exactly one evidence line" 1 "$(grep -c '通道自检证据' docs/changes/CHG-714/05-test-results.md)"
   report "T61 TC-1343b the evidence line does not refresh the 05 mtime" 0 "$([[ -n "$t61_m1" && "$t61_m1" == "$t61_m2" ]] && echo 0 || echo 1)"
-
   # ---- TC-1347 / REQ-1115/1117：两对镜像可解析（工具面零新依赖）-----------
   bash -n "$GATE_SRC" && bash -n "$ROOT/resources/templates/session-gate.sh"
   report "T61 TC-1347 gate + session-gate mirrors parse (bash -n)" 0 $?
 }
-
 section_T62() {
 # --------------------------------- T62 edit/write 密度遥测（v3.77.0，CHG-101）
 # TC↔REQ：TC-1110~1113（REQ-1127/SC-1101~1106）。夹具仿 T58（templates 副本直装）。
@@ -3978,6 +3815,4 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
 else
   echo "SKIP T62: session-gate.sh absent — 跳过 edit/write 密度 golden cases"
 fi
-
 }
-
