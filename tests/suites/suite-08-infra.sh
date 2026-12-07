@@ -2146,6 +2146,70 @@ section_T88() {
   report "T88 P3-3b 4 domain sub-libs syntax & header guards ok" 4 "$(for _s in docs evidence review ui; do f="$ROOT/resources/templates/lib-gate-${_s}.sh"; g="_LIB_GATE_$(printf '%s' "$_s" | tr 'a-z' 'A-Z')_LOADED"; bash -n "$f" && grep -q "$g" "$f" && echo 1; done | wc -l | tr -d ' ')"
   report "T88 P3-3b complexity-budget full lib-gate-* scan keeps ecodes==162 & gate<=9127" 1 "$(_bj=$(bash "$ROOT/scripts/dev/complexity-budget.sh" --json); _gl=$(sed -nE 's/.*"gate_lines":([0-9]+).*/\1/p' <<< "$_bj"); _ec=$(sed -nE 's/.*"ecodes":([0-9]+).*/\1/p' <<< "$_bj"); [[ "$_ec" -eq 162 && "$_gl" -le 9127 ]] && echo 1 || echo 0)"
   report "T88 P3-3b post-split begin/staged/stop parity" "2:GATE-E03,:2:GATE-E164,:0:0:" "$(new_repo; mkdir -p src; (set +e; o1=$(bash scripts/agent-gate begin CHG-NONE 2>&1); r1=$?; printf 'AWS_SECRET="AKIAIOSFODNN7''EXAMPLEKEY"\n'>src/k.py; git add src/k.py; o2=$(bash scripts/agent-gate --stage staged 2>&1); r2=$?; git reset -q HEAD src/k.py; rm -f src/k.py; o3=$(bash scripts/agent-gate --stage staged 2>&1); r3=$?; o4=$(bash scripts/agent-gate --stage stop 2>&1); r4=$?; printf '%d:%s:%d:%s:%d:%d:%s' "$r1" "$(grep -oE 'GATE-E[0-9]+'<<<"$o1"|tr '\n' ',')" "$r2" "$(grep -oE 'GATE-E[0-9]+'<<<"$o2"|tr '\n' ',')" "$r3" "$r4" "$(grep -oE 'GATE-E[0-9]+'<<<"$o4"|tr '\n' ',')"))"
+  # FU-1733 + P3-4 + P3-5
+  report "T88 FU-1733 bootstrap removes hardcoded client evidence array" 0 "$(grep -c 'declare -a evidence=(opencode:' "$ROOT/scripts/bootstrap.sh" || true)"
+  _t88_fu=$(mktemp -d); git -C "$_t88_fu" init -q; mkdir -p "$_t88_fu/.myagent"
+  printf '{"hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"command":"scripts/agent-gate --stage pre-write"}]}]}}\n' > "$_t88_fu/.myagent/hooks.json"
+  _t88_fu_o=$(bash "$ROOT/scripts/bootstrap.sh" --guard "$_t88_fu" 2>&1)
+  check_output "T88 FU-1733 dynamic client marker .myagent/hooks.json auto-wired" 'auto-wired   client adapter for myagent \(evidence: \.myagent/hooks\.json\)' "$_t88_fu_o"
+  _t88_cln=$(mktemp -d); git -C "$_t88_cln" init -q
+  bash "$ROOT/scripts/bootstrap.sh" --guard "$_t88_cln" >/dev/null 2>&1
+  report "T88 FU-1733 clean repo stays free of fabricated client dirs" 0 "$([[ -d "$_t88_cln/.claude" || -d "$_t88_cln/.cursor" || -d "$_t88_cln/.opencode" ]] && echo 1 || echo 0)"
+  rm -rf "$_t88_fu" "$_t88_cln"
+  new_repo; seed_artifacts CHG-8803 L1 claude/s-88; scripts/agent-gate begin CHG-8803 >/dev/null 2>&1
+  check_output "T88 P3-4 runtime-profile --model-tier low sets AGENTS.lite.md + atomic" '"model_tier":"low","entry_doc":"AGENTS.lite.md","guidance_mode":"atomic"' "$(scripts/agent-gate runtime-profile --model-tier low --json 2>&1)"
+  check_output "T88 P3-4 runtime-profile --model-tier mid sets guided" '"model_tier":"mid","entry_doc":"AGENTS.md","guidance_mode":"guided"' "$(scripts/agent-gate runtime-profile --model-tier mid --json 2>&1)"
+  check_output "T88 P3-4 runtime-profile --model-tier high sets full" '"model_tier":"high","entry_doc":"AGENTS.md","guidance_mode":"full"' "$(scripts/agent-gate runtime-profile --model-tier high --json 2>&1)"
+  scripts/agent-gate runtime-profile --model-tier bogus >/dev/null 2>&1; report "T88 P3-4 invalid --model-tier exits 2" 2 $?
+  printf 'model_tier: low\n' > .agent-governance.yml
+  printf '%0.sX' {1..2400} > docs/changes/CHG-8803/01-spec.md
+  _t88_nx=$(scripts/agent-gate next CHG-8803 --json 2>&1)
+  check_output "T88 P3-4 next --json low tier carries AGENTS.lite.md & step_prompt" '"entry_doc":"AGENTS.lite.md".*"step_prompt":' "$_t88_nx"
+  report "T88 P3-4 next --json low tier stays <= 2048 bytes" 1 "$([[ $(LC_ALL=C printf '%s' "$_t88_nx" | wc -c | tr -d ' ') -le 2048 ]] && echo 1 || echo 0)"
+  rm -f .agent-governance.yml
+  _t88_wd=$(scripts/agent-gate init --wizard --answers solo,low,low --dry-run --json 2>&1)
+  check_output "T88 P3-4 init --wizard --dry-run returns solo-fast + advisory" '"governance_profile":"solo-fast".*"enforcement_mode":"advisory"' "$_t88_wd"
+  report "T88 P3-4 init --wizard --dry-run zero writes" 0 "$([[ -e .agent-governance.yml ]] && echo 1 || echo 0)"
+  scripts/agent-gate init --wizard --answers solo,low,low --json >/dev/null 2>&1
+  report "T88 P3-4 init --wizard writes governance_profile, model_tier, advisory_until & AGENTS.lite.md" 4 "$(( $(grep -c 'governance_profile: solo-fast' .agent-governance.yml || true) + $(grep -c 'model_tier: low' .agent-governance.yml || true) + $(grep -c 'advisory_until:' .agent-governance.yml || true) + $([[ -s AGENTS.lite.md ]] && echo 1 || echo 0) ))"
+  scripts/agent-gate init --wizard --answers bad,low,low >/dev/null 2>&1; report "T88 P3-4 init --wizard invalid answers exits 2" 2 $?
+  printf 'governance_profile: startup\nenforcement:\n  mode: advisory\n  advisory_until: "2020-01-01"\n  target_mode: ratchet\n' > .agent-governance.yml
+  check_output "T88 P3-4 expired advisory_until graduates to target_mode ratchet" '"enforcement_mode":"ratchet"' "$(env -u AGENT_GUARD_ENFORCEMENT_MODE scripts/agent-gate status --json 2>&1)"
+  check_output "T88 P3-4 bootstrap --wizard --dry-run --json maps org,high,high" '"governance_profile":"enterprise-audit"' "$(bash "$ROOT/scripts/bootstrap.sh" --wizard --answers org,high,high --dry-run --json . 2>&1)"
+  _t88_bw=$(mktemp -d); git -C "$_t88_bw" init -q
+  bash "$ROOT/scripts/bootstrap.sh" --wizard --answers solo,low,low "$_t88_bw" >/dev/null 2>&1
+  report "T88 P3-4 bootstrap --wizard seeds full template .agent-governance.yml" 1 "$(grep -c '^required_before_source_write:' "$_t88_bw/.agent-governance.yml" || true)"
+  rm -rf "$_t88_bw"
+  bash "$ROOT/scripts/bootstrap.sh" --model-tier bogus . >/dev/null 2>&1; report "T88 P3-4 bootstrap --model-tier bogus exits 2" 2 $?
+  _t88_gh=$(mktemp -d); git -C "$_t88_gh" init -q
+  _t88_dg=$(bash "$ROOT/resources/templates/install-ci-adapter.sh" --diagnose-github --repo "$_t88_gh" --json 2>&1); report "T88 P3-5 --diagnose-github fails (rc1) on bare repo" 1 $?
+  check_output "T88 P3-5 --diagnose-github reports missing ruleset/codeowners" '"failed":3' "$_t88_dg"
+  _t88_fd=$(bash "$ROOT/resources/templates/install-ci-adapter.sh" --fix-pr --repo "$_t88_gh" --dry-run --json 2>&1); report "T88 P3-5 --fix-pr --dry-run exits 0" 0 $?
+  report "T88 P3-5 --fix-pr --dry-run zero writes" 0 "$([[ -e "$_t88_gh/.agent-state/github-remediation-pr" ]] && echo 1 || echo 0)"
+  bash "$ROOT/resources/templates/install-ci-adapter.sh" --fix-pr --repo "$_t88_gh" >/dev/null 2>&1
+  mkdir -p "$_t88_gh/.github/rulesets" "$_t88_gh/.github/workflows"
+  cp "$_t88_gh/.agent-state/github-remediation-pr/CODEOWNERS" "$_t88_gh/.github/CODEOWNERS"
+  cp "$_t88_gh/.agent-state/github-remediation-pr/ruleset-main.json" "$_t88_gh/.github/rulesets/ruleset-main.json"
+  cp "$_t88_gh/.agent-state/github-remediation-pr/agent-governance.yml" "$_t88_gh/.github/workflows/agent-governance.yml"
+  bash "$ROOT/resources/templates/install-ci-adapter.sh" --diagnose-github --repo "$_t88_gh" --json >/dev/null 2>&1; report "T88 P3-5 --diagnose-github passes (rc0) after applying fix-pr bundle" 0 $?
+  rm -rf "$_t88_gh"
+  printf '{"bomFormat":"CycloneDX","components":[{"name":"lodash"}]}\n' > .agent-state/sbom.fx.json
+  printf '{"runs":[{"results":[{"ruleId":"CWE-79","level":"warning","message":{"text":"xss check"}}]}]}\n' > .agent-state/sast.fx.sarif
+  printf '[{"RuleID":"generic-api-key","File":"src/a.py","Secret":"SUPER_SECRET_RAW_VAL"}]\n' > .agent-state/secret.fx.json
+  _t88_sar=$(scripts/agent-gate export --format sarif --change CHG-8803 --sbom .agent-state/sbom.fx.json --sast .agent-state/sast.fx.sarif --secret .agent-state/secret.fx.json 2>&1); report "T88 P3-5 export sarif exits 0" 0 $?
+  check_output "T88 P3-5 export sarif emits 2.1.0 & signal summaries" '"version": "2.1.0".*"cyclonedx".*"findings": 1' "$_t88_sar"
+  report "T88 P3-5 export sarif redacts raw secret values" 0 "$(grep -cF 'SUPER_SECRET_RAW_VAL' <<< "$_t88_sar" || true)"
+  check_output "T88 P3-5 export csv emits header & secret redacted row" 'change_id,kind,rule_id.*\[REDACTED\]' "$(scripts/agent-gate export --format csv --change CHG-8803 --secret .agent-state/secret.fx.json 2>&1 | tr '\n' ' ')"
+  check_output "T88 P3-5 export FORCE_BASH=1 fallback emits json" '"schema_version":"1"' "$(env "${_t88_fb}=1" scripts/agent-gate export --format json --change CHG-8803 --sbom .agent-state/sbom.fx.json 2>&1)"
+  printf '{"bomFormat":"CycloneDX","components":[]}\n' > .agent-state/sbom.empty.json
+  printf '{"runs":[{"results":[]}]}\n' > .agent-state/sast.empty.sarif
+  printf '[]\n' > .agent-state/secret.empty.json
+  _t88_eb=$(env "${_t88_fb}=1" scripts/agent-gate export --format json --change CHG-8803 --sbom .agent-state/sbom.empty.json --sast .agent-state/sast.empty.sarif --secret .agent-state/secret.empty.json 2>&1); report "T88 P3-5 export FORCE_BASH=1 empty signals exits 0" 0 $?
+  check_output "T88 P3-5 export FORCE_BASH=1 empty signals reports 0 counts" '"components":0.*"findings":0' "$_t88_eb"
+  printf '{bad json\n' > .agent-state/bad.sbom.json
+  scripts/agent-gate export --sbom .agent-state/bad.sbom.json >/dev/null 2>&1; report "T88 P3-5 export malformed signal JSON exits 2" 2 $?
+  scripts/agent-gate export --format xml >/dev/null 2>&1; report "T88 P3-5 export invalid format exits 2" 2 $?
+  scripts/agent-gate export --sbom /nonexistent-sbom-file.json >/dev/null 2>&1; report "T88 P3-5 export missing signal file exits 2" 2 $?
   cd "$ROOT"
 }
 

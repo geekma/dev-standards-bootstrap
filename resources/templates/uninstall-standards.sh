@@ -195,6 +195,7 @@ while IFS= read -r p; do
   fi
 done <<EOF
 AGENTS.md
+AGENTS.lite.md
 CLAUDE.md
 $DOCS_DIR/DEVELOPMENT_STANDARDS.md
 $DOCS_DIR/CLAUSE_REGISTRY.md

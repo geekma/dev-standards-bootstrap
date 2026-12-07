@@ -9,6 +9,8 @@
 #   - enterprise-audit -> 默认 enforcement.mode = strict（与未配置时逐字节一致）
 # 优先级：AGENT_GUARD_ENFORCEMENT_MODE > enforcement.mode > governance_profile > strict
 # governance_profile: enterprise-audit
+# model_tier: high | mid | low（P3-4：low 自动切换 AGENTS.lite.md + <=2KB 单步 next --json 向导）
+# model_tier: mid
 
 # ── 路径配置（v3.15.0）────────────────────────────────────────────────────────
 # 只配置**目录根**。每个键的默认值 = 历史写死值，因此**不写这一段与写默认值
@@ -136,6 +138,8 @@ provenance:
 # enforcement:
 #   mode: strict
 #   ratchet_since: ""
+#   advisory_until: ""   # init --wizard 默认 7 天观察期截止日（YYYY-MM-DD），到期自动切换 target_mode
+#   target_mode: ratchet
 
 # ── F2P 临时 worktree 重放环境准备（v4.15.1，CHG-165，E-3）─────────────────────────
 # 若目标仓测试命令在临时 worktree 中需要额外构建/链接步骤（如 `npm ci --offline`），可声明一行命令：

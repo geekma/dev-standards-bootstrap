@@ -126,7 +126,7 @@ P0 可先修，24h 内补全 `09`/RTVM/`06.5` 与复盘。
 **会话内发现即登记** `FU-xxx`，超 2 版本未动须说明或转 `REQ`。
 
 ## 2.13 协作、依赖供应链与接口生命周期
-`enforcement.mode` 含 `strict`/`ratchet`/`advisory`（`GATE-E164`/`GATE-E163` 不降级）；**返工分治（v3.97.0，CHG-134）**；CLI 含 `doctor`/`metrics [--summary]`/`verify-sha256`/`SHA256SUMS`/`friction-report`/`mcp-governance-server`/`--dry-run` 与 `audit-docs-consistency.sh`。
+`enforcement.mode` 含 `strict`/`ratchet`/`advisory`（`GATE-E164`/`GATE-E163` 不降级）；**返工分治（v3.97.0，CHG-134）**；CLI 含 `doctor`/`metrics [--summary]`/`verify-sha256`/`SHA256SUMS`/`friction-report`/`mcp-governance-server`/`--dry-run`/`init --wizard`/`model_tier`/`export`（`ops-release.md` 生态分工）与 `audit-docs-consistency.sh`。
 
 ## 2.14 标准升级与存量文档回填
 ### 防生长元规则
@@ -217,4 +217,4 @@ P0 可先修，24h 内补全 `09`/RTVM/`06.5` 与复盘。
 | 覆盖历史 / 改已闭合 CHG / 降级风险 | 🔴 | §2.15/§0.5 拦截 |
 | 缺 01.5 / 缺总册 / 摘要代逐项勾选 | 🔴 | 门禁 4/§2.16.6 拦截 |
 
-*规范版本：v4.20.0 | 更新时间：2026-12-07 | 全局维护责任人：geekma (geekma@gmail.com)*
+*规范版本：v4.21.0 | 更新时间：2026-12-07 | 全局维护责任人：geekma (geekma@gmail.com)*

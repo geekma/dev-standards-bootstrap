@@ -315,10 +315,8 @@ channel_fingerprint() {
   fi
   printf '%s/%s/yml:%s' "${BASH_VERSION%%(*}" "$(uname -sm 2>/dev/null | tr -d '\n')" "$y"
 }
-
 # 换行**折叠为空格**（不是删除——独立评审 F10：删掉会把多行命令粘成
 # `bash a.shbash b.sh`，与真实执行值不符）。
-
 write_verify_channel() { # <state> <source> <command> <exit_code-json> <reason>
   local st="$1" src="$2" cmd="$3" ec="$4" reason="$5" out
   out="$repo_root/.agent-state/verify-channel.json"
@@ -332,7 +330,6 @@ write_verify_channel() { # <state> <source> <command> <exit_code-json> <reason>
     || echo "agent-gate: note — 无法写 ${out}（fail-open，不阻断交付）" >&2
   return 0
 }
-
 # v3.76.0 (CHG-100, REQ-1118): 通道证据行 → 活跃变更 05。语义 = **单行受控覆盖**
 # （最近一次判定），不是无界追加：每行都带 UTC 时间戳，`grep -qF` 永不命中，
 # 无界追加会把 05 涨成噪声（独立评审 F5）。同时 **保留 05 的 mtime**——冒烟证据
@@ -357,7 +354,6 @@ append_verify_evidence() { # <line>（单行；调用端负责折叠换行）
   [[ -n "$ref" ]] && rm -f "$ref"
   return 0
 }
-
 # v3.90.2 (CHG-123, P0-15): execution-cost record — one append-only line in the
 # change's 09, written once per (change, session start). The gate only READS the
 # runtime ledgers written by session-gate.sh; estimated values are labelled and
@@ -365,7 +361,6 @@ append_verify_evidence() { # <line>（单行；调用端负责折叠换行）
 cl_json() { # <file> <key> — flat-JSON string/number field, empty when absent
   sed -n "s/.*\"$2\":[[:space:]]*\"\{0,1\}\([^\",}]*\)\"\{0,1\}.*/\1/p" "$1" 2>/dev/null | head -1 || true
 }
-
 record_cost_line() { # <change-id> [verdict]
   local id="$1" verdict="${2:-ok}" d f stats prof started marker ts
   local stage tin tout chars wall calls src wmin dev
@@ -418,7 +413,6 @@ record_cost_line() { # <change-id> [verdict]
   printf '{"change":"%s","session":"%s","recorded_at":"%s"}\n' "$id" "$started" "$ts" > "$marker" 2>/dev/null || true
   echo "agent-gate: cost line recorded in $f (P0-15: wall ${wmin}min, tokens ${tin}/${tout} $src, calls ${calls})"
 }
-
 djson_arr() { # one argument per element -> JSON string array
   local it first=1
   printf '['
@@ -429,10 +423,8 @@ djson_arr() { # one argument per element -> JSON string array
   done
   printf ']'
 }
-
 # Cold handlers review_models_cmd, dispatch_*, baseline_* live in lib-gate-cold.sh (ITEM-45).
 plan_enabled() { [[ "${AGENT_GUARD_ADAPT:-1}" != "0" ]]; }
-
 # v3.90.5 (CHG-126, P1-2): three-source TC index. The old resolver read only 04;
 # the union adds test-script self-declarations and the RTVM matrix, and marks
 # dangling landings instead of silently counting them as resolved. The index is a
@@ -447,7 +439,6 @@ tc_section_exists() { # <section-id>
   case " $TC_SEC_SET " in *" $sec "*) return 0 ;; esac
   return 1
 }
-
 TC_SEC_SET=""
 TC_SEC_LOADED=""
 tc_sections_load() {
@@ -460,7 +451,6 @@ tc_sections_load() {
     | sed 's/^section_//;s/()$//' | tr '\n' ' ' || true)"
   TC_SEC_SET=$(printf '%s' "$ids" | tr -s '[:space:]' ' ')
 }
-
 tc_emit() { # <rows-file> <tc> <source> <section|-> <file|->
   local rows="$1" tc="$2" src="$3" sec="$4" fil="$5" sok="-" fok="-"
   [[ -n "$sec" ]] || sec="-"
@@ -473,13 +463,11 @@ tc_emit() { # <rows-file> <tc> <source> <section|-> <file|->
   fi
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$tc" "$src" "$sec" "$sok" "$fil" "$fok" >> "$rows"
 }
-
 tc_index_scan() { # <change-dir> -> sets TC_INDEX_OUT / TC_INDEX_OK / TC_INDEX_TOTAL / TC_INDEX_DANGLING
   local d="$1" f04="$1/04-test-scripts.md" f15="$1/01.5-rtvm-matrix.md"
   local raw agg line spec secs fil method tc s f files fp
   raw=$(mktemp 2>/dev/null) || { TC_INDEX_TOTAL=0; TC_INDEX_OK=0; TC_INDEX_DANGLING=""; return 0; }
   agg=$(mktemp 2>/dev/null) || { rm -f "$raw"; TC_INDEX_TOTAL=0; TC_INDEX_OK=0; TC_INDEX_DANGLING=""; return 0; }
-
   # v3.91.1 (CHG-127 self-audit): S1/S3 used to spawn ~4 processes per matrix
   # row (300 rows ≈ 2 s), which broke the <=1 s plan budget (final-plan N4).
   # Both passes now run as one awk program over precomputed section/file sets.
@@ -551,10 +539,8 @@ BEGIN { SRC = (mode == "04" ? "04" : "01.5") }
     }
   }
 }'
-
   # S1: 04 matrix rows (TC id + landing section/file)
   [[ -s "$f04" ]] && awk -F'|' -v mode=04 -v secset="$secset" -v fileset="$fileset" -v out="$raw" "$tc_awk" "$f04" || true
-
   # S2: test scripts referenced by 04/01.5 that declare TC ids themselves
   files=$( { grep -oE '(tests|scripts)/[A-Za-z0-9._/-]+\.(sh|py|js|ts|java|go|rb)' "$f04" "$f15" 2>/dev/null || true; } \
     | sed -E 's/^[^:]+://' | sort -u)
@@ -564,10 +550,8 @@ BEGIN { SRC = (mode == "04" ? "04" : "01.5") }
       tc_emit "$raw" "$tc" script "-" "$fp"
     done
   done
-
   # S3: RTVM matrix declares TC rows even when 04 has not caught up yet
   [[ -s "$f15" ]] && awk -F'|' -v mode=15 -v secset="$secset" -v fileset="$fileset" -v out="$raw" "$tc_awk" "$f15" || true
-
   awk -F'\t' '
     {
       tc=$1; src=$2; sec=$3; sok=$4; fil=$5; fok=$6
@@ -587,20 +571,17 @@ BEGIN { SRC = (mode == "04" ? "04" : "01.5") }
         print tc "\t" srcs[tc] "\t" (bestsec[tc]?bestsec[tc]:"-") "\t" (bestfil[tc]?bestfil[tc]:"-") "\t" st
       }
     }' "$raw" > "$agg"
-
   TC_INDEX_OUT="$agg"
   TC_INDEX_TOTAL=$(awk -F'\t' 'NR>1 {n++} END{print n+0}' "$agg")
   TC_INDEX_OK=$(awk -F'\t' 'NR>1 && $5=="ok" {n++} END{print n+0}' "$agg")
   TC_INDEX_DANGLING=$(awk -F'\t' 'NR>1 && $5=="dangling" {print $1}' "$agg" | tr '\n' ',' | sed 's/,$//')
   rm -f "$raw"
 }
-
 tc_index_rate() { # total ok -> integer percent (0 when nothing declared)
   local total="$1" ok="$2"
   [[ "$total" -gt 0 ]] || { printf '0'; return 0; }
   printf '%s' $(( ok * 100 / total ))
 }
-
 tc_index_build() { # <id> [--write]
   local id="$1" write="${2:-}" d dest
   d=$(change_dir "$id")
@@ -616,7 +597,6 @@ tc_index_build() { # <id> [--write]
   cat "$TC_INDEX_OUT"
   rm -f "$TC_INDEX_OUT" 2>/dev/null || true
 }
-
 plan_changed_csv() { # staged+unstaged+untracked, governance-face only, CSV for run-tests
   # v3.91.2: `diff HEAD` already contains staged content, so `diff --cached` was
   # a redundant third git spawn on the <=1 s plan path.
@@ -624,7 +604,6 @@ plan_changed_csv() { # staged+unstaged+untracked, governance-face only, CSV for 
     git -C "$repo_root" ls-files --others --exclude-standard 2>/dev/null || true
   } | sort -u | tr '\n' ',' | sed 's/,$//'
 }
-
 plan_sections() { # [changed-csv] — single source: the runner's own -T auto resolver
   local out changed="${1:-}"
   [[ -n "$changed" ]] || changed=$(plan_changed_csv)
@@ -633,7 +612,6 @@ plan_sections() { # [changed-csv] — single source: the runner's own -T auto re
     | sed -n 's/^auto-resolve-only:[[:space:]]*//p' | tail -1 || true)
   case "$out" in NONE) printf '' ;; *) printf '%s' "$out" ;; esac
 }
-
 plan_run_cost() { # whole-run p50 from FULL runs only (kind=run-full); empty when absent
   local lg="$repo_root/.agent-state/cost-ledger.tsv" vals
   [[ -s "$lg" ]] || return 0
@@ -641,7 +619,6 @@ plan_run_cost() { # whole-run p50 from FULL runs only (kind=run-full); empty whe
   [[ -n "$vals" ]] || return 0
   printf '%s' "$(printf '%s\n' "$vals" | awk '{a[NR]=$1} END{print a[int((NR+1)/2)]}')"
 }
-
 # v3.91.2 (CHG-127 self-audit): every section cost used to cost one `awk` spawn
 # (12 sections ≈ 0.39 s of the <=1 s budget). One pass now yields "sec=cost;…".
 plan_section_costs() { # -> "T41=75;T50=4;…" (empty when the ledger is absent)
@@ -658,7 +635,6 @@ plan_section_costs() { # -> "T41=75;T50=4;…" (empty when the ledger is absent)
       }
     }' "$lg" 2>/dev/null || true
 }
-
 plan_cost_lookup() { # <map> <section> -> cost, empty when not in the map
   local IFS=';' e
   for e in $1; do
@@ -666,13 +642,11 @@ plan_cost_lookup() { # <map> <section> -> cost, empty when not in the map
   done
   return 0
 }
-
 plan_section_value() { # <section> -> TC count from tests/tc-index.tsv (empty = unknown)
   local f="$repo_root/tests/tc-index.tsv"
   [[ -s "$f" ]] || return 0
   awk -F'\t' -v s="$1" 'NR>1 && $3==s {n++} END{print n+0}' "$f" 2>/dev/null
 }
-
 plan_wasted_sections() { # -> csv of sections whose last 3 ledger rows are all `wasted` (G6)
   # v3.91.1 (CHG-127 self-audit): one awk pass instead of one awk per candidate
   # section (8 sections ≈ 0.22 s of the 1 s plan budget).
@@ -694,7 +668,6 @@ plan_wasted_sections() { # -> csv of sections whose last 3 ledger rows are all `
       print out
     }' "$lg" 2>/dev/null || true
 }
-
 plan_resolution_rate() { # <change-dir> — tc=<resolved>/<declared> over the three-source union
   # v3.90.5 (CHG-126, P1-2): the 04-only resolver could not see TC ids declared
   # by the test script itself or by 01.5. The union is the single implementation
@@ -705,7 +678,6 @@ plan_resolution_rate() { # <change-dir> — tc=<resolved>/<declared> over the th
   printf 'tc=%s/%s%s' "$TC_INDEX_OK" "$TC_INDEX_TOTAL" "${unp:+ unresolved:${unp}}"
   rm -f "$TC_INDEX_OUT" 2>/dev/null || true
 }
-
 # v3.90.5 (CHG-126, P2-1): four judges (artifacts / reviews / stages / masters).
 # The engine only encodes STRUCTURAL FLOORS (risk + whether code paths moved);
 # it never encodes business keywords ("payment" etc.). An AI override is accepted
@@ -718,7 +690,6 @@ json_arr() { # csv -> ["a","b"] (empty -> [])
   done
   printf '[%s]' "$out"
 }
-
 plan_judges_json() { # <change-dir> [changed-csv] -> JSON fragment (no outer braces)
   local d="$1" changed="${2:-}" risk pcode=0 psize="" diffn=0 cp
   local art rev stg mas jsrc="engine" jrev="" jbasis="" aib air
@@ -846,7 +817,6 @@ plan_judges_json() { # <change-dir> [changed-csv] -> JSON fragment (no outer bra
     "$(json_arr "$masters_fill")" "$(json_arr "$masters_na")" "$(json_arr "$must")" \
     "$jsrc" "$jrev" "$jbasis"
 }
-
 plan_diff_hash() { # -> sha256 hex (empty on failure)
   # v3.91.1 (CHG-127 self-audit): `git diff HEAD` sees tracked edits only, so a
   # NEW untracked file added after `plan` left the decision looking fresh (G3
@@ -860,7 +830,6 @@ plan_diff_hash() { # -> sha256 hex (empty on failure)
         done || true
   } | shasum -a 256 2>/dev/null | awk '{print $1}' || true
 }
-
 plan_json() { # <id> -> one-line decision JSON (no writes)
   local id="$1" d secs budget pred src per gap="" rate diffh now judges changed must_csv deferred="" ranked c
   local wasted_csv="" kept s2 v score costmap
@@ -993,7 +962,6 @@ plan_json() { # <id> -> one-line decision JSON (no writes)
   printf '{"engine_version":"adapt/v0","decided_at":"%s","diff_hash":"sha256:%s","budget_s":%s,"chosen":"%s","predicted_s":%s,"source":"%s","resolution_rate":"%s","gaps":%s,"judgment":"%s","judgment_reviewer":"%s","judgment_basis":"%s","scope_confirmed":"%s","deferred":%s,"wasted":%s,%s,"scope_overrun":%s}' \
     "$now" "$diffh" "$budget" "$secs" "$pred" "$src" "$rate" "${gap:-[]}" "$judgment" "$j_reviewer" "$j_basis" "$scope" "$deferred" "$(json_arr "$wasted_csv")" "$judges" "$sc_over"
 }
-
 plan_strip_decision() { # <file> — drop a top-level "decision":{...} key with brace matching
   awk '
   { s = s $0 }
@@ -1018,7 +986,6 @@ plan_strip_decision() { # <file> — drop a top-level "decision":{...} key with 
     print s
   }' "$1"
 }
-
 plan_write_json() { # <file> <decision-json> — append-only key, validated before replace
   local f="$1" dec="$2" tmp base
   [[ -s "$f" ]] || return 1
@@ -1048,7 +1015,6 @@ plan_write_json() { # <file> <decision-json> — append-only key, validated befo
   fi
   mv -f "$tmp" "$f"
 }
-
 plan_append_intent() { # <change-dir> <decision-json>
   local f="$1/00-intent.md" dec="$2" chosen pred src rate budget
   [[ -s "$f" ]] || return 0
@@ -1071,7 +1037,6 @@ plan_append_intent() { # <change-dir> <decision-json>
     printf -- '- 关闭：`AGENT_GUARD_ADAPT=0`；重算：`scripts/agent-gate plan %s`\n' "$(basename "$1")"
   } >> "$f"
 }
-
 plan_log() { # <id> <decision-json>
   local lg="$repo_root/.agent-state/adapt-decisions.tsv" chosen pred budget src id="$1" dec="$2"
   chosen=$(printf '%s' "$dec" | sed -n 's/.*"chosen":"\([^"]*\)".*/\1/p')
@@ -1083,7 +1048,6 @@ plan_log() { # <id> <decision-json>
   printf '%s\t%s\t%s\t%s\t%s\t%s\t-\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" \
     "$id" "${chosen:--}" "${pred:-0}" "${budget:-120}" "${src:-prior}" >> "$lg" 2>/dev/null || true
 }
-
 plan_explain() { # <id> <decision-json>
   local id="$1" dec="$2" secs per c rate d fullc cmap
   d=$(change_dir "$id")
@@ -1108,7 +1072,6 @@ plan_explain() { # <id> <decision-json>
   fi
   echo "plan: ledger=${repo_root}/.agent-state/cost-ledger.tsv (absent => prior 20s/section)"
 }
-
 # v3.91.1 (CHG-127 self-audit): the real suite wall time already lives in the
 # cost ledger; `$SECONDS` only measures how long THIS `stop` call ran, so a CPI
 # computed from it could never fire (a 120 s prediction vs a 1 s stop call).
@@ -1130,7 +1093,6 @@ last_suite_actual_s() { # <since-iso|empty> -> cost_s of the last real suite run
     '($2=="run"||$2=="run-full") && $5 ~ /^[0-9]+$/ && (s=="" || $1>=s) {if($5+0>max) max=$5+0} END{if(max>0) print max}' "$lg" 2>/dev/null || true)
   printf '%s' "$v"
 }
-
 record_suite_suggestion() { # <change-id> — R2 advice line + 05 record; never blocks
   local id="$1" d mode reason dec actual actual_src f cpi s_started s_marker
   plan_enabled || return 0
@@ -1187,7 +1149,6 @@ record_suite_suggestion() { # <change-id> — R2 advice line + 05 record; never 
   printf '{"change":"%s","session":"%s","mode":"%s"}\n' "$id" "${s_started:-unknown}" "$mode" > "$s_marker" 2>/dev/null || true
   plan_log "$id" "$dec" >/dev/null 2>&1 || true
 }
-
 e131_dogfood_check() { # <change-dir> — R3: HARD reject (R2's WARN is over)
   local d="$1" f reason
   [[ "${AGENT_GUARD_ADAPT:-1}" != "0" ]] || return 0
@@ -1200,7 +1161,6 @@ e131_dogfood_check() { # <change-dir> — R3: HARD reject (R2's WARN is over)
   fi
   [[ -z "$reason" ]] || die "GATE-E131: $(basename "$(dirname "$f")") — $reason — expected: both self-bootstrap lines in 09; allowed: AGENT_GUARD_ADAPT=0 only when you explicitly abandon self-verification; fix: add the missing line(s) with 05 evidence, then re-run; ref: CHG-125 P2-4 / §18.3"
 }
-
 plan_run() { # <id> <dry|write> [explain] — the only side-effecting entry point
   local id="$1" mode="$2" expl="${3:-}" d dec
   d=$(change_dir "$id")
@@ -1214,7 +1174,6 @@ plan_run() { # <id> <dry|write> [explain] — the only side-effecting entry poin
     fi
   fi
 }
-
 # Hard floors (required artifacts/stages) reject; soft gaps (masters/reviews)
 # only WARN unless AGENT_GUARD_PLAN_STRICT=1. Legacy changes without a decision
 # stay WARN-only by default, so存量 is not blocked.
@@ -1223,7 +1182,6 @@ plan_decision_value() { # <d> <key>
   sed -nE "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\"([^\"]*)\".*/\1/p" \
     "$d/00-governance.json" 2>/dev/null | head -1
 }
-
 # ── v3.92.2 (CHG-128): 四道交付门（环境/证据/独立/范围）──────────────────────
 # 判定与证据分离：本文件只**验证据**，不执行测试（执行归 tests/fresh-clone-check.sh）。
 # 被测核心路径可由 AGENT_GUARD_CORE_PATHS 覆盖（目标仓可声明自己的核心面）。
@@ -1248,7 +1206,6 @@ core_gate_check() { # <change-id> — E149 receipt / E150 red→green / E151 ind
   [[ -n "$core" ]] || return 0
   local core_list
   core_list=$(printf '%s' "$core" | tr '\n' ' ')
-
   # E153: fresh-clone receipt (environment equivalence). ONE die site per code (T41).
   if [[ "${AGENT_GUARD_FRESH_CLONE:-1}" == "1" ]]; then
     local r rc_head rc_audit rc_suite rc_tree want_head want_tree e153=""
@@ -1294,7 +1251,6 @@ core_gate_check() { # <change-id> — E149 receipt / E150 red→green / E151 ind
   else
     echo "agent-gate: WARN — fresh-clone gate skipped by AGENT_GUARD_FRESH_CLONE=0 ($id, core: $core_list; record the reason in 09「重要上下文」)" >&2
   fi
-
   # E150: red→green evidence in 05 (shape only; truth is vouched for by the independent reviewer).
   f="$d/05-test-results.md"
   local e150="" have_red=0 have_green=0 _rrf=""
@@ -1309,7 +1265,6 @@ core_gate_check() { # <change-id> — E149 receipt / E150 red→green / E151 ind
     e150="red→green lines are placeholders"
   fi
   [[ -z "$e150" ]] || die_e150 "$id $e150 in $f — expected: a 'red_repro: <cmd> -> <FAIL/rc>' line AND a 'green_after: <cmd> -> <rc0>' line with real values; allowed: AGENT_GUARD_CORE_PATHS narrowing only if the change truly has no core edit; fix: reproduce the red before fixing and record both lines; ref: CHG-128 REQ-1279"
-
   # E151: verification owner must differ from the implementer (core changes only).
   local vo io
   vo=$(plan_decision_value "$d" verification_owner)
@@ -1362,7 +1317,6 @@ unverified_req_check() { # <id> — E154: unverified RTVM REQs must be declared 
   fi
   die "GATE-E154: $id $e154 — expected: every REQ whose 01.5 验证状态 is not ✅ listed in 09 (write 『无』 when none); allowed: AGENT_GUARD_RTVM_UNVERIFIED=0 with the reason recorded in 09「重要上下文」; fix: add/fix the 『未验证 REQ 清单』 section; ref: CHG-128 REQ-1284"
 }
-
 scope_overrun_check() { # <id> — E152 (over-budget scope without the user's recorded choice)
   local id="$1" d verdict
   d=$(change_dir "$id" 2>/dev/null) || return 0
@@ -1378,14 +1332,12 @@ scope_overrun_check() { # <id> — E152 (over-budget scope without the user's re
   fi
   die_e152 "$id is over the change-scope budget (see scope_overrun in 00-governance.json) and has no user-confirmed scope — expected: the user's recorded choice (AGENT_GUARD_SCOPE_CONFIRM='<user>@<ISO>') or a split change; allowed: AGENT_GUARD_SCOPE_OVERRUN=0 (WARN only, recorded in 09); fix: ask the user to confirm or split, then re-run plan; ref: CHG-128 REQ-1281"
 }
-
 plan_gap_declared() { # <09> <prefix>
   local log="$1" pfx="$2"
   # v3.91.0 (CHG-127, G4): the final-plan format `- [adapt] <item> :: <reason> ::
   # <substitute>` is accepted alongside the v3.90.5 alias `- decision-gap: …`.
   grep -qE "^- (decision-gap: ${pfx}|\[adapt\][^:]*${pfx})" "$log" 2>/dev/null
 }
-
 plan_mark_accepted() { # <id> <yes|no|gap>
   local lg="$repo_root/.agent-state/adapt-decisions.tsv" id="$1" val="$2" tmp
   [[ -s "$lg" ]] || return 0
@@ -1400,7 +1352,6 @@ plan_mark_accepted() { # <id> <yes|no|gap>
       for (i=1; i<=NR; i++) print line[i]
     }' "$lg" > "$tmp" 2>/dev/null && mv -f "$tmp" "$lg" 2>/dev/null || rm -f "$tmp" 2>/dev/null
 }
-
 coverage_gap_check() { # <change-id> <change-dir> <chosen>
   local cid="$1" cdir="$2" chosen="$3" diffs="" sec f05
   # v3.91.2 erratum: a FULL decision is adopted by definition (there is no
@@ -1425,7 +1376,6 @@ coverage_gap_check() { # <change-id> <change-dir> <chosen>
     && die "GATE-E144: $cid decision.chosen has no 05 evidence for:$diffs — expected: every chosen section appears in 05 (or a declared gap); allowed: '- decision-gap: coverage <sections> — <reason>' in 09; fix: run the sections and record them, or declare the gap; ref: CHG-126 P2-3"
   return 0
 }
-
 plan_consume_check() { # <id>
   local id="$1" d dec arts stages masters reviews missing="" soft="" reason="" a s p f pdir _ps
   plan_enabled || return 0
@@ -1490,7 +1440,6 @@ plan_consume_check() { # <id>
   fi
   # v3.92.2 (CHG-128, REQ-1281): scope budget is consumed with the same decision.
   scope_overrun_check "$id"
-
   # Hard floor 1: required artifacts exist.
   if [[ -n "$arts" ]]; then
     for a in $(printf '%s' "$arts" | tr ',' ' '); do
@@ -1517,7 +1466,6 @@ plan_consume_check() { # <id>
     done
   fi
   [[ -z "$missing" ]] || reason="hard items absent:$missing"
-
   # Soft floor: masters/reviews → WARN + require a declared gap.
   if [[ -n "$masters" ]]; then
     for p in $(printf '%s' "$masters" | tr ',' ' '); do
@@ -1546,7 +1494,6 @@ plan_consume_check() { # <id>
   [[ -z "$reason" ]] || die "GATE-E143: $id decision items unmet: $reason — expected: every artifacts/stages item present and soft gaps declared in 09; allowed: fill the item or add '- decision-gap: soft|coverage …'; fix: close the gap, then re-run; ref: CHG-126 P2-2"
   coverage_gap_check "$id" "$d" "$(plan_decision_value "$d" chosen)"
 }
-
 # v3.99.1 (CHG-141, REQ-1373/1374): GATE-E157 — 沟通期锚点执法 (§0.6 盘点/参照/
 # 收口机制实例). ①00.5「专业质询三件」节内 (awk slice: heading → next ^##, not
 # whole-file) carries either the one-line 未命中 exemption or all three sub-item
@@ -1631,7 +1578,6 @@ validate_mechanism_stop() { # <change-dir>
   [[ -z "$reason158" ]] || die "GATE-E158: $reason158"
   [[ -z "$reason159" ]] || die "GATE-E159: $reason159"
 }
-
 validate_stop() {
   local id
   working_code_changed || return 0
@@ -1870,4 +1816,3 @@ validate_stop() {
     die "GATE-E64: cannot finish: verification command failed (from $vsrc): $vcmd"
   fi
 }
-

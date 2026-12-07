@@ -78,6 +78,7 @@
 | 架构收敛与热冷分层（v4.9.0） | `lib-json.sh` 共享库、`lib-gate-cold.sh` 冷路径懒加载、`tests/governance-smoke.sh` 目标仓轻冒烟 |
 | 渐进执法与诊断收官（v4.10.0+） | `enforcement.mode`（`strict\|ratchet\|advisory`）、`agent-gate doctor [--live]`、`metrics --summary` |
 | 全景上下文、UI 探针与实证收敛（v4.15–v4.18） | `seed-context`/`confirm-context`、`brief`、`dispatch --pack`、`docs-snapshot`、`runtime-profile`、`review-models --draft`、`ui-probe`、`mutation-spot`、`bootstrap --upgrade --rollback` |
+| 模型分级、引导初始化与生态集成（v4.21+） | `model_tier`（`high\|mid\|low`）、`init --wizard`（7天 `advisory`）、`export --format sarif\|json\|csv`、`install-ci-adapter --diagnose-github\|--fix-pr` |
 | 项目级总册（P00–P12） / 配置与发布 / 终检 | DS §1.3 / §2.6–§2.9 / §2.16.2–§2.16.6 / §4 |
 
 ## 本仓评审要点（按仓定制承载面）
@@ -97,5 +98,5 @@
 
 ---
 
-_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v4.20.0_
+_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v4.21.0_
 <!-- dev-standards:managed end — 上方为规范托管区；下方用户内容升级/重装时保留 -->

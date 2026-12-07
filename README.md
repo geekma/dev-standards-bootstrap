@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/Standards-v4.20.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/Standards-v4.21.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -113,7 +113,7 @@ scripts/uninstall-standards             # uninstall
 <summary>Advanced flags, custom directory roots, `--as-skill` & supply-chain details (click to expand)</summary>
 
 - **Custom directory roots**: defaults are `docs/`, `scripts/`, `tests/`, `.githooks/` (`.github/` is platform-fixed); override via `--docs-dir`, `--scripts-dir`, `--tests-dir`, `--githooks-dir`. Root keys are parsed **only inside `paths:`** (flat keys like `profile.tests` are metadata). Contract filenames (`AGENTS.md`, gate path, change/bug artifacts) stay fixed for cross-repo portability.
-- **Layers, sources & overrides**: `--layer core|claude|ci|guard|pipeline` (omitted = `--all`), `--skill-dir <path>`, `--from <local>`, `--repo <url>`, `--ref <branch-or-tag>`, `--profile solo-fast|startup|enterprise-audit|auto`, `--entry-file <path>` (dynamic thin entry bridge to `AGENTS.md`); `--check` compares versions read-only (exit 1 on drift); locally modified files are skipped unless `--force` (note `--upgrade` docs: files you have modified locally, which are kept untouched and reported); `--rollback [<id>]` restores snapshots.
+- **Layers, sources & overrides**: `--layer core|claude|ci|guard|pipeline` (omitted = `--all`), `--skill-dir <path>`, `--from <local>`, `--repo <url>`, `--ref <branch-or-tag>`, `--profile solo-fast|startup|enterprise-audit|auto`, `--model-tier high|mid|low`, `--wizard [--answers t,c,m]`, `--entry-file <path>` (dynamic thin entry bridge to `AGENTS.md`); `--check` compares versions read-only (exit 1 on drift); locally modified files are skipped unless `--force` (note `--upgrade` docs: files you have modified locally, which are kept untouched and reported); `--rollback [<id>]` restores snapshots.
 - **Manual client skill linking (`--as-skill`)**: besides `npx skills`, run `install.sh --as-skill <all|/path/to/skills/dev-standards-bootstrap>` passing the full link path including the skill name (symlinks checkout; Windows uses `.dev-standards-skill-copy` copy fallback), or install via marketplace (`claude plugin marketplace add geekma/dev-standards-bootstrap` / `claude plugin install dev-standards-bootstrap@geekma-dev-standards`). Check versions via `bootstrap.sh --check <target>`.
 - **Supply chain**: avoid unverified `curl | bash` on `main`; pin a release tag with verification: `curl -fsSL https://raw.githubusercontent.com/geekma/dev-standards-bootstrap/vX.Y.Z/scripts/install.sh | bash -s -- . --ref vX.Y.Z --verify-sha256`. Root [`SHA256SUMS`](SHA256SUMS) is maintained by `scripts/release.sh checksums [--check]`.
 
@@ -154,7 +154,8 @@ scripts/uninstall-standards             # uninstall
 | **Delivery & Quality Gates** | `E153` fresh-clone receipt, `E150` red→green lines, `E151` verifier ≠ implementer, `E152` scope budget, `E154` unverified REQs, `GATE-E163` causal Git DAG order, `GATE-E164` secret scan (never downgraded) |
 | **RTVM + One Change, One Document Set (一次变更一组文档)** | Full `REQ→DES→TASK→TC` matrix; every change opens `docs/changes/<CHG>/` meeting the **eight-category** minimum (including `04.5-coding-record.md`) with unique `change_uid` |
 | **Bug Log & Same-Family Scan** | `bugfix-log.md` + `docs/bugs/BATCH-YYYYMMDD/`; mandatory **same-family** scan & mutually-exclusive root cause — fixes without family scan are rejected |
-| **Gradual Rollout & Auto-Heal** | `enforcement.mode` (`strict\|ratchet\|advisory`), `agent-gate fix` (6 rules), `doctor [--live --arm\|--verify] [--json]`, `metrics [--summary] [--json]` |
+| **Gradual Rollout & Model Tiers** | `enforcement.mode` (`strict\|ratchet\|advisory`), `init --wizard` (3 questions + 7-day advisory window), `model_tier` (`high\|mid\|low` — `low` switches to `AGENTS.lite.md` & ≤2 KB single-step `next --json`), `agent-gate fix` (6 rules), `doctor [--live] [--json]`, `metrics [--summary] [--json]` |
+| **Ecosystem Alignment & Exports** | Clear division: `BMAD / Spec Kit` (specs/tasks) → `Superpowers` (execution) → `dev-standards-bootstrap` (gates/evidence/RTVM/waivers); `install-ci-adapter --diagnose-github \| --fix-pr` (Actions/CODEOWNERS/Rulesets); `agent-gate export --format sarif\|json\|csv` with SBOM/SAST/Secret signals |
 | **Telemetry & Extensions** | `scripts/friction-report.sh`, zero-dep read-only `scripts/mcp-governance-server.sh`, `ui-probe`, `mutation-spot`, L3 `release_authorized_by`, `commit-msg attribution gate` |
 | **Methodologies & Audits** | `METHODOLOGY.md` + `methodologies/` (`state-trigger-audit`, etc.); `audit-docs-consistency.sh` runs **G1–G16** invariant groups |
 
@@ -174,7 +175,7 @@ Once installed, gates run automatically on events — **you never invoke them ma
 <details>
 <summary>Manual debugging commands & governance details (click to expand)</summary>
 
-- **Daily CLI**: `scripts/agent-gate start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|plan|resume|baseline|tc-index|review-models --draft`
+- **Daily CLI**: `scripts/agent-gate init --wizard|start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|export --format sarif|plan|resume|baseline|tc-index|review-models --draft`
 - **Same-day change batches (v3.18.0+)**: the **first L0/L1** change (or defect) of the day creates `BATCH-YYYYMMDD/`, later same-day L0/L1 join via section anchors; **L2/L3 must use their own directory**. Defect six-file sets batch daily by default.
 - **Token discipline & self-evolution**: shipped `AGENTS.md` enforces a **15-rule** resource discipline; derived skills (`derived_from: dev-standards-bootstrap`) evolve independently and are skipped on upgrade (`bootstrap.sh --derived-report`).
 
@@ -267,7 +268,7 @@ dev-standards-bootstrap/
 └── resources/
     ├── AGENTS.md                           # Entry point for AI agents (copied to target repo root)
     ├── CLAUSE_REGISTRY.md                  # Clause registry: machine index of standards clauses (Rxx id + filename::anchor + type vocab); DS stays the sole prose authority; feeds reading-pack generator (v3.46.0)
-    ├── DEVELOPMENT_STANDARDS.md             # Full standards document v4.20.0 (copied to docs/)
+    ├── DEVELOPMENT_STANDARDS.md             # Full standards document v4.21.0 (copied to docs/)
     ├── STANDARDS_CHANGELOG.md              # Standards upgrade history (sole home of §2.14 upgrade log, v3.8.0; copied to docs/)
     ├── METHODOLOGY.md                       # Methodology selection guide: M0-M3 levels + stage x methodology x applicable / not-applicable table (copied to docs/)
     ├── STAGE_PLAYBOOK.md                    # Stage playbook: operational detail carried over from DS §2.5 / §2.16.6 (clause authority stays in DS; copied to docs/)
@@ -346,7 +347,7 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 | Job | Command & Role |
 |---|---|
 | **Source-layer audit** | `tests/audit-standards-src.sh` — verifies version chain, keyword matrices, and tautology-proof checks (assertions: 841) |
-| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2587 golden-case assertions, bash + git only) |
+| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2619 golden-case assertions, bash + git only) |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` — non-increasing ratchet on core complexity |
 
 ```bash
@@ -367,7 +368,7 @@ Licensed under the [MIT License](LICENSE).
 
 <div align="center">
 
-**Standards Version:** v4.20.0 | **Last Updated:** 2026-12-07 | **Maintainer:** [geekma](https://x.com/geekma) | **Email:** geekma@gmail.com
+**Standards Version:** v4.21.0 | **Last Updated:** 2026-12-07 | **Maintainer:** [geekma](https://x.com/geekma) | **Email:** geekma@gmail.com
 
 [Report Bug](../../issues) | [Request Feature](../../issues) | [Read the Standards](resources/DEVELOPMENT_STANDARDS.md) | [Changelog](resources/STANDARDS_CHANGELOG.md)
 
