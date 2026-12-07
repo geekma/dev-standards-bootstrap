@@ -1970,11 +1970,9 @@ report "A56 CI carries the baseline gate, a parallel audit job and an un-skippab
 
 a56_doc_bad=0
 for a56_t in facts.sh verify-all.sh pre-review-check.sh mutation-check.sh; do
-  for a56_f in "$RM_EN" "$RM_ZH"; do
-    grep -qF "$a56_t" "$a56_f" || { echo "A56: $(basename "$a56_f") does not document scripts/dev/$a56_t" >&2; a56_doc_bad=$(( a56_doc_bad + 1 )); }
-  done
+  grep -qF "$a56_t" "$ROOT/MAINTAINER.md" || { echo "A56: MAINTAINER.md does not document scripts/dev/$a56_t" >&2; a56_doc_bad=$(( a56_doc_bad + 1 )); }
 done
-report "A56 both READMEs document the four source-layer entry tools (CHG-115)" 0 "$a56_doc_bad"
+report "A56 MAINTAINER.md documents the four source-layer entry tools (CHG-115/CHG-176)" 0 "$a56_doc_bad"
 
 a56_priv_tags="PD-1 PD-2 PD-3 PD-4 PD-5 PD-6"
 a56_priv_file="$ROOT/.opencode/AGENTS.md"
@@ -2527,6 +2525,14 @@ report "A84 default manifest keeps 3 core masters + spec-delta and isolates extr
 # --- A85 (P1-5 & P1-6): plan-check DAG & DORA/retirement/md+html/friction Top-3 ---
 report "A85 plan-check, DORA metrics, md/html report, and friction Top-3 share wired (P1-5/P1-6)" 4 \
   "$(( $(grep -qF 'plan-check)' "$GATE_TPL" && echo 1 || echo 0) + $(grep -qF 'plan_check_cmd()' "$COLD_TPL" && echo 1 || echo 0) + $(grep -qF 'lead_time_median_h' "$COLD_TPL" && grep -qF -- '--report' "$COLD_TPL" && echo 1 || echo 0) + $(grep -qF 'Top-3 blocker share' "$ROOT/scripts/friction-report.sh" && echo 1 || echo 0) ))"
+# --- A86 (CHG-176): public user docs expose no internal/private refs & private dirs stay untracked ---
+_a86_pub_hits=0
+for _a86_f in "$RM_EN" "$RM_ZH" "$SKILL" "$ROOT/CAPABILITY-COMPARISON.md" "$ROOT/能力对比分析.md" "$ROOT/LITE_START.md" "$ROOT/QUICK-REFERENCE.md"; do
+  [[ -f "$_a86_f" ]] && _a86_pub_hits=$(( _a86_pub_hits + $(grep -cE '源层专用|Source-layer only|NOT shipped|not shipped|scripts/dev/|Repository-private|仓库私有件|私有台账|private ledger|\.opencode|docs/analysis|MAINTAINER\.md' "$_a86_f" 2>/dev/null || true) ))
+done
+report "A86 public user docs expose no source-only or repo-private paths (CHG-176)" 0 "$_a86_pub_hits"
+_a86_priv=$(git -C "$ROOT" ls-files docs .opencode .agent-state .workbuddy .workbuddy-ai .agents .claude 2>/dev/null | wc -l | tr -d '[:space:]')
+report "A86 private workspaces stay untracked in git index (CHG-176)" 0 "${_a86_priv:-0}"
 }
 
 if [[ "${AGENT_GUARD_AUDIT_PARALLEL:-1}" == "1" ]] && audit_parallel; then :; else

@@ -51,7 +51,6 @@ description: 在任意代码仓库中一键初始化或升级「全局软件开�
 - **完整说明与安装/升级/卸载**：[README.md](README.md) / [README.zh-CN.md](README.zh-CN.md)
 - **5 分钟极速上手 & 速查卡**：[LITE_START.md](LITE_START.md) · [QUICK-REFERENCE.md](QUICK-REFERENCE.md)
 - **分发清单与分层详情**：`bash scripts/bootstrap.sh --manifest` · `bash scripts/bootstrap.sh --help`
-- **维护者手册（源仓专用，不下发）**：[MAINTAINER.md](MAINTAINER.md)
 
 ## 版本同步
 

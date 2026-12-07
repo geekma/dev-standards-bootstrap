@@ -205,7 +205,7 @@ scripts/uninstall-standards             # 正式卸载
 
 ## 仓库结构
 
-**三层边界，刻意不混（CHG-113）**：**A. 公共能力**（`SKILL.md`、`resources/**`、安装器与 `--guard` 测试套，精确下发清单见 `bash scripts/bootstrap.sh --manifest`）随安装进入目标仓；**B. 源仓公开件**（本 README、`MAINTAINER.md`、`scripts/dev/**`、`SHA256SUMS` 等）仅服务本仓与 CI；**C. 仓库私有件**（`docs/**` 按 CHG-017 忽略、`.agent-state/**`）绝不入库。
+以下为可分发目录布局（精确安装清单见 `bash scripts/bootstrap.sh --manifest`）：
 
 ```
 dev-standards-bootstrap/
@@ -213,65 +213,37 @@ dev-standards-bootstrap/
 ├── README.md                               # 英文文档
 ├── README.zh-CN.md                         # 中文文档（本文件）
 ├── LICENSE                                 # MIT 许可证
-├── AGENTS.md                               # 源仓防膨胀与减法优先入口（不下发）
 ├── LITE_START.md                           # 5 分钟极简上手指南
 ├── QUICK-REFERENCE.md                      # 一页 Top-15 GATE-E 修复与核心环境变量速查
-├── .complexity-budget                      # 6 项核心指标只减不增复杂度棘轮
 ├── .gitattributes                          # 强制脚本、Hook、模板、配置与 Markdown 使用 LF 行尾
-├── SHA256SUMS                              # 核心交付物 SHA-256 校验和（由 scripts/release.sh checksums [--check] 生成与校验）
-├── MAINTAINER.md                           # 维护者须知（不随 Skill 分发）：文件角色 / 变更联动表 / 两道自测试与顺序 / 版本载体 / 逐版本升级动作
+├── SHA256SUMS                              # 核心交付物 SHA-256 校验和（由 install.sh --verify-sha256 校验）
 ├── CAPABILITY-COMPARISON.md                # 三方能力贡献分析（模型/Harness/治理）——「为什么需要它」章节数据来源
 ├── 能力对比分析.md                          # 能力对比分析中文版
-├── .github/
-│   ├── workflows/ci.yml                    # 本仓自身的 CI（非模板下发）：每次 PR 与 push main 各跑一遍两套自测试，并把入库套件基线与本次运行收据硬对齐
-│   └── workflows/complexity-budget.yml     # CI 复杂度预算棘轮检查 workflow
 ├── .claude-plugin/
 │   ├── plugin.json                         # Claude Code 插件清单——本仓库即插件（根级 SKILL.md 被发现）
 │   └── marketplace.json                    # 市场条目：claude plugin marketplace add geekma/dev-standards-bootstrap
 ├── scripts/
-│   ├── bootstrap.sh                        # 清单驱动安装器（不下发）：按层复制 resources/ 到目标仓，幂等、防覆盖
-│   ├── install.sh                          # 一键安装器（不下发）：克隆 + 安装/升级一步完成
-│   ├── dev/                                # 源层专用（不下发）：CHG-160 起的维护者 / CI 工具——bootstrap 从不复制
-│   │   ├── update-assertion-count.sh       # 源层专用（不下发）：再生成 README 断言计数声称 + 审计执行数基线
-│   │   ├── selfcheck.sh                    # 源层专用（不下发）：单一 dogfood 入口——委托 verify-all（载体/台账/审计/套件）+ 评测用例
-│   │   ├── facts.sh                        # 源层专用（不下发）：一次只读 JSON 快照（HEAD、版本、基线、套件收据新鲜度）——<1s，绝不跑套件
-│   │   ├── verify-all.sh                   # 源层专用（不下发）：单串验证入口（发布载体 → 私有台账 → 源码审计 → golden 套件 → 基线硬门），失败全收集，新鲜同树收据直接复用
-│   │   ├── pre-review-check.sh             # 源层专用（不下发）：把"可评审"里可机检的那一半检查完（FILL 残留、确认行、执行证据、责任人独立、溯源戳、计数一致）
-│   │   ├── pre-round-check.sh              # 源层专用（不下发）：证据轮起跑前门禁预检
-│   │   ├── shard-plan.sh                   # 源层专用（不下发）：读取 tests/.shard-plan-costs.tsv 的 6 分片 LPT 成本均衡规划器 -> tests/run-tests.sh
-│   │   ├── mutation-check.sh               # 源层专用（不下发）：检查器自证——四类固定变异必须让快检查器变红，且只发生在一次性副本里
-│   │   ├── ci-summary.sh                   # 源层专用（不下发）：渲染 CI 运行汇总，并把 tests/.suite-baseline 与收据 passed 数硬对齐
-│   │   ├── complexity-budget.sh            # 源层专用（不下发）：执行 6 项 .complexity-budget 只减不增棘轮检查
-│   │   ├── batch-metrics.sh                # 源层专用（不下发）：每批次成本台账（轮次 / 编辑 / 轮询 / 整跑 / 墙钟）落到 .agent-state
-│   │   ├── replay-plan.sh                  # 源层专用（不下发）：只读回放历史变更 diff 过今天的 `-T auto` 解析器，对照 05 记录的实测节——报 FULL 回落率与假阴
-│   │   ├── lib-source-facts.sh             # 源层专用（不下发）：上述 `scripts/dev/` 工具共用的只读事实助手
-│   │   ├── sync-local-wrappers.sh          # 源层专用（不下发）：维护 7 份单源 3 行 exec 包装器 -> resources/templates/*
-│   │   └── setup-branch-protection.sh      # 源层专用（不下发）：打印必需检查的 gh api 载荷（默认 dry-run）；`--apply` 才改远端
-│   ├── release.sh                          # 源层专用（不下发）：发布载体核对 / 机械升版 / 本地附注 tag；不生成 CHANGELOG 正文
+│   ├── bootstrap.sh                        # 清单驱动安装器：按层复制 resources/ 到目标仓，幂等、防覆盖
+│   ├── install.sh                          # 一键安装器：克隆 + 安装/升级一步完成
 │   ├── friction-report.sh                  # 零依赖摩擦账本趋势分析工具（5/2 列 gate-friction.tsv + Top-3 占比 -> 报表 / --json）
 │   ├── lib-suite-tree-fingerprint.sh       # 共享库：套件树指纹，收据键控用（由 --guard 随 tests/run-tests.sh 安装）
 │   ├── lib-suite-lock.sh                   # 共享库：工作区套件锁——同一时刻只允许一次全量运行，死锁主可回收（随 --guard 安装）
 │   ├── shard-sum.sh                        # 共享库：汇总多分片日志与收据为统一 PASS/FAIL 计数（随 --guard 安装）
 │   ├── evidence-round.sh                   # 并行 6 分片证据轮执行器：带冻结写保护与树指纹收据（随 --guard 安装）
-│   ├── eval-cases                          # 评测用例派生执行器（实验性；源层包装 extras/eval-cases.sh）
-│   └── eval-rescore                        # 评测重打分执行器（实验性；源层包装 extras/eval-rescore.sh）
+│   ├── eval-cases                          # 评测用例派生执行器（实验性；调用 extras/eval-cases.sh）
+│   └── eval-rescore                        # 评测重打分执行器（实验性；调用 extras/eval-rescore.sh）
 ├── packs/                                  # 可选扩展包（传 --pack <包名> 或 --profile enterprise-audit 安装）
 │   ├── enterprise-masters/                 # 扩展 10 册总册（P00/P01/P03–P09/P12），补齐默认 3 核总册
 │   └── standards-modules/                  # 按需加载规范扩展模块（ux-ui / ops-release / ai-review / lifecycle-ref）
 ├── extras/                                 # 可选实验资产（仅传 --extras 安装；默认 --all 不含）
 │   ├── behavior-extract.sh, eval-cases.sh, eval-rescore.sh, github-reviewer-rescore.yml, mcp-governance-server.sh
-├── archive/                                # 源层专用（不下发）：规范升级历史归档 v1.0.0–v4.14.2（ITEM-40；CHG-160 起移出 resources/）
-│   └── STANDARDS_CHANGELOG_ARCHIVE.md
 ├── screenshots/                            # README 截图（动机、门禁拦截、产物、门禁5评审）
 ├── tests/
-│   ├── run-tests.sh                        # 治理模板 golden case 回归套件调度器（复制到目标 tests/ ——目标仓自适应：不下发/未装层的用例自动跳过）
+│   ├── run-tests.sh                        # 治理模板 golden case 回归套件调度器（复制到目标 tests/ ——目标仓自适应）
 │   ├── lib/test-harness.sh                 # 共享 golden 套件仓与断言助手（由 --guard 复制到目标 tests/lib/）
 │   ├── suites/suite-01..08                 # 8 个域测试套件（core/install/session/gates/adapter/runner/adapt/infra；随 --guard 复制）
-│   ├── fresh-clone-check.sh                # G-ENV 环境等价检查：tracked-only 快照 → 审计 + 受影响节 → .agent-state/fresh-clone-receipt.json（由 --guard 复制到目标 tests/；目标仓回退 audit-docs-consistency.sh）
-│   ├── audit-docs-consistency.sh           # 单源 3 行 exec 包装器 -> resources/templates/audit-docs-consistency.sh；CI 用它审计本仓私有台账
-│   ├── audit-standards-src.sh              # 源层专用（不下发）：审计规范文本自身——版本链 / 关键词矩阵 / 清单唯一性 / 编号 / 防恒真 grep
-│   ├── .suite-baseline                     # 源层专用（不下发）：上一次真实绿跑 golden 套件的入库计数——A3、双 README 与 CI 硬门都拿它比对
-│   └── .audit-baseline                     # 源层专用（不下发）：审计执行断言数的入库基线（断言 A10 对漂移判红）
+│   ├── fresh-clone-check.sh                # G-ENV 环境等价检查（由 --guard 复制到目标 tests/）
+│   └── audit-docs-consistency.sh           # 跨文档一致性审计入口（包装器 -> resources/templates/audit-docs-consistency.sh）
 └── resources/
     ├── AGENTS.md                           # AI Agent 入口（复制到目标仓根）
     ├── CLAUSE_REGISTRY.md                  # 条款注册表：规范条款机器索引（Rxx 行号 ID + 文件名::锚点 + 类型封闭词表）；DS 仍是正文唯一权威；供阅读包生成器消费（v3.46.0）
@@ -319,7 +291,7 @@ dev-standards-bootstrap/
         ├── 06-delivery-summary.md          # 交付总结 + FU 台账模板（→ docs/；§2.5 阶段 9.5 四个必含节）
         ├── review-models.json              # 评审模型清单示例（→ .agent-review-models.example.json；改名 .agent-review-models.json 后启用档位/确认）
         ├── audit-docs-consistency.sh       # 跨文档一致性审计（支持 --incremental / --recent N）：版本链 / 编号连续 / 清单同步 / 缺陷双登记 / RTVM 回填 / 变更批次自洽（复制到 tests/）
-        ├── governance-state.json           # 每次变更 00-governance.json 的模板（不下发——由 Agent 按变更生成）
+        ├── governance-state.json           # 变更治理元数据模板（按次实例化为 00-governance.json）
         ├── agent-governance.yml            # 团队可复核的治理配置记录（复制到 .agent-governance.yml）
         ├── pre-commit、pre-push、commit-msg  # Git Hook 模板（commit-msg：归因闸门）
         ├── install-hook-adapter.sh         # 探测本地 AI 客户端（进程环境 > 仓配置 > PATH），输出动态/全局路由契约（支持 --offline / --reprobe 与探测缓存）并自证接线（--verify-wiring）
@@ -352,19 +324,16 @@ dev-standards-bootstrap/
 
 | Job | 命令与职责 |
 |---|---|
-| **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：841） |
+| **规范自检** | 校验版本链、关键词矩阵与文档一致性不变量（断言：843） |
 | **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2627 条 golden-case 断言，bash + git 零依赖） |
-| **Complexity budget** | `scripts/dev/complexity-budget.sh` —— 只减不增复杂度棘轮 |
 
 ```bash
-bash scripts/dev/verify-all.sh       # 本地一键串行验证全部门禁与基线
 bash tests/run-tests.sh -j 4         # 并行跑全量回归套件
-bash scripts/dev/setup-branch-protection.sh --repo <owner>/<repo>  # 预览分支保护载荷（--apply 应用）
 ```
 
 ### 参与贡献
 
-欢迎 PR！请先读 [MAINTAINER.md](MAINTAINER.md)，遵循五道门禁并使用 [PR 模板](resources/templates/PULL_REQUEST_TEMPLATE.md)；版本变更写入 [`resources/STANDARDS_CHANGELOG.md`](resources/STANDARDS_CHANGELOG.md)。
+欢迎 PR！遵循五道门禁并使用 [PR 模板](resources/templates/PULL_REQUEST_TEMPLATE.md)；版本变更写入 [`resources/STANDARDS_CHANGELOG.md`](resources/STANDARDS_CHANGELOG.md)。
 
 ### 许可证
 
