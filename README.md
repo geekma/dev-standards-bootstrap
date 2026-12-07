@@ -205,7 +205,7 @@ Once installed, gates run automatically on events — **you never invoke them ma
 
 ## Repository Structure
 
-**Three surfaces, kept distinct (CHG-113)**: **A. Public capability** (`SKILL.md`, `resources/**`, installers, `--guard` tests — canonical install list via `bash scripts/bootstrap.sh --manifest`) ships to target repos; **B. Source-public** (this README pair, `MAINTAINER.md`, `scripts/dev/**`, `SHA256SUMS`) serves maintainers & CI only; **C. Repository-private** (`docs/**` gitignored per CHG-017, `.agent-state/**`) is never committed.
+Below is the deliverable directory layout (run `bash scripts/bootstrap.sh --manifest` for the exact installed file list):
 
 ```
 dev-standards-bootstrap/
@@ -213,65 +213,37 @@ dev-standards-bootstrap/
 ├── README.md                               # English documentation (this file)
 ├── README.zh-CN.md                         # Chinese documentation
 ├── LICENSE                                 # MIT License
-├── AGENTS.md                               # Source-repo anti-bloat & governance pointer (NOT shipped)
 ├── LITE_START.md                           # 5-minute quickstart guide
 ├── QUICK-REFERENCE.md                      # 1-page top-15 GATE-E fixes & core env vars
-├── .complexity-budget                      # Non-increasing complexity budget ratchet (6 metrics)
 ├── .gitattributes                          # Enforces LF line endings for scripts, hooks, templates, config & markdown
-├── SHA256SUMS                              # Core deliverable SHA-256 checksums (generated/verified by scripts/release.sh checksums [--check])
-├── MAINTAINER.md                           # Maintainer notes (NOT shipped with the skill): file roles / change-coupling table / the two self-tests and their order / version carriers / per-version upgrade actions
+├── SHA256SUMS                              # Core deliverable SHA-256 checksums (verified via install.sh --verify-sha256)
 ├── CAPABILITY-COMPARISON.md                # Three-way contribution analysis (model / harness / governance) behind the Why section
 ├── 能力对比分析.md                          # Chinese edition of the capability comparison
-├── .github/
-│   ├── workflows/ci.yml                    # This repo's own CI (not shipped as a template): runs both self-test suites once each on every PR and push to main, and hard-gates the committed suite baseline against the run's receipt
-│   └── workflows/complexity-budget.yml     # CI complexity budget ratchet workflow
 ├── .claude-plugin/
 │   ├── plugin.json                         # Claude Code plugin manifest — this repo IS the plugin (skill discovered at repo root)
 │   └── marketplace.json                    # Marketplace entry: claude plugin marketplace add geekma/dev-standards-bootstrap
 ├── scripts/
-│   ├── bootstrap.sh                        # Manifest-driven installer (not shipped): copies resources/ into a target repo by layer, idempotent, conflict-safe
-│   ├── install.sh                          # One-command installer (not shipped): clone + install/upgrade in a single step
-│   ├── dev/                                # Source-layer only (NOT shipped): maintainer / CI tools (CHG-160) — never copied by bootstrap
-│   │   ├── update-assertion-count.sh       # Source-layer only (NOT shipped): regenerates README assertion-count claims + audit executed-count baseline
-│   │   ├── selfcheck.sh                    # Source-layer only (NOT shipped): single dogfood entry — delegates to verify-all (carriers, ledger, audit, suite) + eval cases
-│   │   ├── facts.sh                        # Source-layer only (NOT shipped): one read-only JSON snapshot (HEAD, version, baselines, suite receipt freshness) — <1s, never runs the suite
-│   │   ├── verify-all.sh                   # Source-layer only (NOT shipped): one serial verification entry (release → ledger → audit → suite → gate), collects all failures, reuses a fresh same-tree suite receipt
-│   │   ├── pre-review-check.sh             # Source-layer only (NOT shipped): mechanical "ready for review" gate over the 16 change artifacts (FILL residue, confirmation, evidence, owners, stamps, counts)
-│   │   ├── pre-round-check.sh              # Source-layer only (NOT shipped): pre-flight check before launching a verification round
-│   │   ├── shard-plan.sh                   # Source-layer only (NOT shipped): LPT 6-shard cost balancer reading tests/.shard-plan-costs.tsv -> tests/run-tests.sh
-│   │   ├── mutation-check.sh               # Source-layer only (NOT shipped): checker self-test — four fixed mutations must turn the fast checkers red, inside throwaway copies only
-│   │   ├── ci-summary.sh                   # Source-layer only (NOT shipped): renders the CI run summary and hard-gates tests/.suite-baseline against the receipt's passed count
-│   │   ├── complexity-budget.sh            # Source-layer only (NOT shipped): enforces the 6-metric non-increasing .complexity-budget ratchet
-│   │   ├── batch-metrics.sh                # Source-layer only (NOT shipped): per-batch cost ledger (turns / edits / polls / full-suite runs / wall time) in .agent-state
-│   │   ├── replay-plan.sh                  # Source-layer only (NOT shipped): read-only replay of historical change diffs through today's `-T auto` resolver vs the sections 05 records — reports FULL-fallback rate and false negatives
-│   │   ├── lib-source-facts.sh             # Source-layer only (NOT shipped): shared read-only fact helpers used by the scripts/dev tools above
-│   │   ├── sync-local-wrappers.sh          # Source-layer only (NOT shipped): enforces 7 single-source 3-line exec wrappers -> resources/templates/*
-│   │   └── setup-branch-protection.sh      # Source-layer only (NOT shipped): prints the gh api payload for the required check (dry run); `--apply` mutates the remote
-│   ├── release.sh                          # Source-layer only (NOT shipped): release carrier check / mechanical version bump / local annotated tag; never generates the CHANGELOG prose
+│   ├── bootstrap.sh                        # Manifest-driven installer: copies resources/ into a target repo by layer, idempotent, conflict-safe
+│   ├── install.sh                          # One-command installer: clone + install/upgrade in a single step
 │   ├── friction-report.sh                  # Zero-dep friction ledger trend analyzer (5/2-col gate-friction.tsv + Top-3 blocker share -> report / --json)
 │   ├── lib-suite-tree-fingerprint.sh       # Shared library: suite tree fingerprint used by receipt keying (installed with tests/run-tests.sh by --guard)
 │   ├── lib-suite-lock.sh                   # Shared library: workspace suite lock — one full run at a time, dead-owner reclaim (installed by --guard)
 │   ├── shard-sum.sh                        # Shared library: aggregates per-shard logs/receipts into unified PASS/FAIL counts (installed by --guard)
 │   ├── evidence-round.sh                   # Parallel 6-shard evidence round runner with freeze guard and tree-fingerprint receipt (installed by --guard)
-│   ├── eval-cases                          # Eval-case derivation runner (experimental; source-layer wrapper of extras/eval-cases.sh)
-│   └── eval-rescore                        # Eval rescore runner (experimental; source-layer wrapper of extras/eval-rescore.sh)
+│   ├── eval-cases                          # Eval-case derivation runner (experimental; invokes extras/eval-cases.sh)
+│   └── eval-rescore                        # Eval rescore runner (experimental; invokes extras/eval-rescore.sh)
 ├── packs/                                  # Optional extension packs (installed via --pack <name> or --profile enterprise-audit)
 │   ├── enterprise-masters/                 # Extended 10 SDLC masters (P00, P01, P03–P09, P12) complementing the 3 core masters
 │   └── standards-modules/                  # On-demand standards modules (ux-ui, ops-release, ai-review, lifecycle-ref)
 ├── extras/                                 # Optional experimental assets (installed only via --extras; excluded from default --all)
 │   ├── behavior-extract.sh, eval-cases.sh, eval-rescore.sh, github-reviewer-rescore.yml, mcp-governance-server.sh
-├── archive/                                # Source-only (NOT shipped): historical standards changelog archive v1.0.0–v4.14.2 (ITEM-40; moved out of resources/ by CHG-160)
-│   └── STANDARDS_CHANGELOG_ARCHIVE.md
 ├── screenshots/                            # README screenshots (motivation, gate blocking, artifacts, gate-5 review)
 ├── tests/
-│   ├── run-tests.sh                        # Golden-case regression suite dispatcher (copied to target tests/ — target-repo adaptive: unshipped/skipped cases auto-skip)
+│   ├── run-tests.sh                        # Golden-case regression suite dispatcher (copied to target tests/ — target-repo adaptive)
 │   ├── lib/test-harness.sh                 # Shared golden-suite repo/assertion harness (copied to target tests/lib/ by --guard)
 │   ├── suites/suite-01..08                 # 8 domain test suites (core, install, session, gates, adapter, runner, adapt, infra; copied by --guard)
-│   ├── fresh-clone-check.sh                # Environment-equivalence check for G-ENV: tracked-only snapshot → audit + affected sections → .agent-state/fresh-clone-receipt.json (copied to target tests/ by --guard; falls back to audit-docs-consistency.sh there)
-│   ├── audit-docs-consistency.sh           # Single-source 3-line exec wrapper -> resources/templates/audit-docs-consistency.sh; run against this repo's private ledger by CI
-│   ├── audit-standards-src.sh              # Source-layer only (NOT shipped): audits the standards text itself - version chain / keyword matrix / checklist uniqueness / numbering / tautology-proof greps
-│   ├── .suite-baseline                     # Source-layer only (NOT shipped): committed count of the last real green golden-case run — what A3, both READMEs and the CI gate compare against
-│   └── .audit-baseline                     # Source-layer only (NOT shipped): committed baseline of the audit's executed-assertion count (assertion A10 fails on drift)
+│   ├── fresh-clone-check.sh                # Environment-equivalence check for G-ENV (copied to target tests/ by --guard)
+│   └── audit-docs-consistency.sh           # Cross-doc consistency audit entrypoint (wrapper -> resources/templates/audit-docs-consistency.sh)
 └── resources/
     ├── AGENTS.md                           # Entry point for AI agents (copied to target repo root)
     ├── CLAUSE_REGISTRY.md                  # Clause registry: machine index of standards clauses (Rxx id + filename::anchor + type vocab); DS stays the sole prose authority; feeds reading-pack generator (v3.46.0)
@@ -319,7 +291,7 @@ dev-standards-bootstrap/
         ├── 06-delivery-summary.md          # Delivery summary + FU ledger template (→ docs/; four mandatory sections per §2.5 stage 9.5)
         ├── review-models.json              # Review-model catalog example (→ .agent-review-models.example.json; rename to .agent-review-models.json to activate tiers/consent)
         ├── audit-docs-consistency.sh       # Cross-doc consistency audit (--incremental / --recent N): version chain / numbering / checklists / bugs / RTVM / batches (copied to tests/)
-        ├── governance-state.json           # Template for each change's 00-governance.json (NOT shipped — the agent writes it per change)
+        ├── governance-state.json           # Per-change governance metadata schema (instantiated as 00-governance.json per change)
         ├── agent-governance.yml            # Team-reviewable governance config record (copied to .agent-governance.yml)
         ├── pre-commit, pre-push, commit-msg  # Git hook templates (commit-msg: attribution gate)
         ├── install-hook-adapter.sh         # Detects local AI clients (env > repo > PATH), emits dynamic/global hook contracts (--offline / --reprobe + cache), and self-verifies wiring (--verify-wiring)
@@ -352,19 +324,16 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 
 | Job | Command & Role |
 |---|---|
-| **Source-layer audit** | `tests/audit-standards-src.sh` — verifies version chain, keyword matrices, and tautology-proof checks (assertions: 841) |
+| **Standards self-audit** | Verifies version chain, keyword matrices, and consistency invariants (assertions: 843) |
 | **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2627 golden-case assertions, bash + git only) |
-| **Complexity budget** | `scripts/dev/complexity-budget.sh` — non-increasing ratchet on core complexity |
 
 ```bash
-bash scripts/dev/verify-all.sh       # single serial local check across carriers, audit & suite
 bash tests/run-tests.sh -j 4         # run full golden-case suite in parallel
-bash scripts/dev/setup-branch-protection.sh --repo <owner>/<repo>  # preview branch protection (--apply to set)
 ```
 
 ### Contributing
 
-Pull requests are welcome! Read [MAINTAINER.md](MAINTAINER.md) first, follow the five gates, use the [PR template](resources/templates/PULL_REQUEST_TEMPLATE.md), and log version entries in [`resources/STANDARDS_CHANGELOG.md`](resources/STANDARDS_CHANGELOG.md).
+Pull requests are welcome! Follow the five gates, use the [PR template](resources/templates/PULL_REQUEST_TEMPLATE.md), and log version entries in [`resources/STANDARDS_CHANGELOG.md`](resources/STANDARDS_CHANGELOG.md).
 
 ### License
 
