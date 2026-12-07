@@ -4,6 +4,7 @@
 #   release.sh check              # all carriers == DS footer; non-zero on drift
 #   release.sh bump <X.Y.Z>       # rewrite carriers to X.Y.Z, then check
 #   release.sh tag [<X.Y.Z>]      # check, then create annotated tag v<X.Y.Z>
+#   release.sh checksums [--check]# write or verify SHA256SUMS
 #
 # Why: v3.37.1 shipped four versions with plugin.json/marketplace.json drifting
 # (A24 existence checks could not see it), and v3.85.0 still required hand-editing
@@ -33,6 +34,7 @@ CARRIERS=(
   resources/templates/lib-gate-evidence.sh
   resources/templates/lib-gate-review.sh
   resources/templates/lib-gate-ui.sh
+  resources/templates/lib-gate-cold.sh
 )
 
 fail=0
@@ -242,5 +244,6 @@ case "${1:-check}" in
   bump) shift; bump "${1:-}" ;;
   tag) shift; tag "${1:-}" ;;
   checksums) shift; checksums "${1:-}" ;;
+  -h|--help) echo "usage: release.sh check|bump <X.Y.Z>|tag [<X.Y.Z>]|checksums [--check]"; exit 0 ;;
   *) echo "usage: release.sh check|bump <X.Y.Z>|tag [<X.Y.Z>]|checksums [--check]" >&2; exit 2 ;;
 esac

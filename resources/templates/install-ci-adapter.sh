@@ -42,14 +42,6 @@ ci_cfg_path() { # <repo_root> <key> <default>
   fi
 }
 
-ci_json_escape() {
-  if command -v json_escape >/dev/null 2>&1; then
-    json_escape "$1"
-  else
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
-  fi
-}
-
 ci_detect_default_branch() { # <repo_root>
   local root="$1" b=""
   if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
@@ -176,12 +168,12 @@ ci_cmd_print_branch_protection() {
   cat <<EOF
 {
   "contract_version": "1",
-  "platform": "$(ci_json_escape "$plat")",
-  "protected_branch": "$(ci_json_escape "$br")",
+  "platform": "$(json_escape "$plat")",
+  "protected_branch": "$(json_escape "$br")",
   "required_check": "agent-governance",
   "forbid_direct_push": true,
   "l3_approval_required": true,
-  "platform_guidance": "$(ci_json_escape "$guidance")"
+  "platform_guidance": "$(json_escape "$guidance")"
 }
 EOF
 }
@@ -213,23 +205,23 @@ ci_cmd_print_contract() {
   cat <<EOF
 {
   "contract_version": "1",
-  "platform": "$(ci_json_escape "$plat")",
-  "target_file_hint": "$(ci_json_escape "$target_hint")",
-  "default_branch": "$(ci_json_escape "$br")",
+  "platform": "$(json_escape "$plat")",
+  "target_file_hint": "$(json_escape "$target_hint")",
+  "default_branch": "$(json_escape "$br")",
   "principle": "Static templates ship for GitHub Actions only; non-GitHub CI pipelines are generated dynamically by the runtime AI from this contract and self-verified via --verify-wiring.",
   "paths": {
-    "docs": "$(ci_json_escape "$docs")",
-    "scripts": "$(ci_json_escape "$scripts")",
-    "tests": "$(ci_json_escape "$tests")"
+    "docs": "$(json_escape "$docs")",
+    "scripts": "$(json_escape "$scripts")",
+    "tests": "$(json_escape "$tests")"
   },
   "required_jobs": {
     "agent-governance": {
       "triggers": ["pull_request -> $br", "push -> $br"],
       "fetch_depth": 0,
       "commands": [
-        "bash $(ci_json_escape "$scripts")/agent-gate --stage ci --base \"\$CI_BASE_REF\"",
-        "bash $(ci_json_escape "$scripts")/check-standards-compliance.sh \"\$CI_BASE_REF\"",
-        "bash $(ci_json_escape "$tests")/audit-docs-consistency.sh --only-fail"
+        "bash $(json_escape "$scripts")/agent-gate --stage ci --base \"\$CI_BASE_REF\"",
+        "bash $(json_escape "$scripts")/check-standards-compliance.sh \"\$CI_BASE_REF\"",
+        "bash $(json_escape "$tests")/audit-docs-consistency.sh --only-fail"
       ]
     },
     "verify": {
@@ -237,11 +229,11 @@ ci_cmd_print_contract() {
     }
   },
   "branch_protection": {
-    "protected_branch": "$(ci_json_escape "$br")",
+    "protected_branch": "$(json_escape "$br")",
     "required_check": "agent-governance",
     "forbid_direct_push": true,
     "l3_approval_required": true,
-    "platform_guidance": "$(ci_json_escape "$guidance")"
+    "platform_guidance": "$(json_escape "$guidance")"
   }
 }
 EOF
@@ -345,11 +337,11 @@ ci_diag_gh_collect() { # <root> -> sets _GH_PASS _GH_WARN _GH_FAIL _GH_CHECKS_JS
   fi
   _GH_PASS=$((_GH_PASS+1))
   _GH_CHECKS_JSON=$(printf '{"name":"actions_workflow","status":"%s","detail":"%s","fix":"%s"},{"name":"codeowners","status":"%s","detail":"%s","fix":"%s"},{"name":"ruleset","status":"%s","detail":"%s","fix":"%s"},{"name":"security_signals","status":"%s","detail":"%s","fix":"%s"},{"name":"ecosystem_boundary","status":"%s","detail":"%s","fix":""}' \
-    "$wf_st" "$(ci_json_escape "$wf_msg")" "$(ci_json_escape "$wf_fix")" \
-    "$co_st" "$(ci_json_escape "$co_msg")" "$(ci_json_escape "$co_fix")" \
-    "$rs_st" "$(ci_json_escape "$rs_msg")" "$(ci_json_escape "$rs_fix")" \
-    "$sg_st" "$(ci_json_escape "$sg_msg")" "$(ci_json_escape "$sg_fix")" \
-    "$ec_st" "$(ci_json_escape "$ec_msg")")
+    "$wf_st" "$(json_escape "$wf_msg")" "$(json_escape "$wf_fix")" \
+    "$co_st" "$(json_escape "$co_msg")" "$(json_escape "$co_fix")" \
+    "$rs_st" "$(json_escape "$rs_msg")" "$(json_escape "$rs_fix")" \
+    "$sg_st" "$(json_escape "$sg_msg")" "$(json_escape "$sg_fix")" \
+    "$ec_st" "$(json_escape "$ec_msg")")
   _GH_CHECKS_TXT=$(printf '  [%s] actions_workflow: %s\n  [%s] codeowners: %s\n  [%s] ruleset: %s\n  [%s] security_signals: %s\n  [%s] ecosystem_boundary: %s' \
     "$wf_st" "$wf_msg" "$co_st" "$co_msg" "$rs_st" "$rs_msg" "$sg_st" "$sg_msg" "$ec_st" "$ec_msg")
 }
@@ -360,7 +352,7 @@ ci_cmd_diagnose_github() { # <root> <jmode>
   ci_diag_gh_collect "$root"
   if [[ "$jmode" -eq 1 ]]; then
     printf '{"repo":"%s","passed":%d,"warned":%d,"failed":%d,"checks":[%s],"remediation_cmd":"scripts/install-ci-adapter --fix-pr --repo %s"}\n' \
-      "$(ci_json_escape "$root")" "$_GH_PASS" "$_GH_WARN" "$_GH_FAIL" "$_GH_CHECKS_JSON" "$(ci_json_escape "$root")"
+      "$(json_escape "$root")" "$_GH_PASS" "$_GH_WARN" "$_GH_FAIL" "$_GH_CHECKS_JSON" "$(json_escape "$root")"
   else
     echo "install-ci-adapter diagnose-github ($root): passed=$_GH_PASS warned=$_GH_WARN failed=$_GH_FAIL"
     printf '%s\n' "$_GH_CHECKS_TXT"
@@ -379,11 +371,11 @@ ci_cmd_fix_pr() { # <root> <out_dir> <dry> <jmode>
   planned="${planned:+$planned }PR_BODY.md"
   for f in $planned; do
     [[ "$first" -eq 1 ]] && first=0 || pf_json="${pf_json},"
-    pf_json="${pf_json}\"$(ci_json_escape "$out_dir/$f")\""
+    pf_json="${pf_json}\"$(json_escape "$out_dir/$f")\""
   done
   if [[ "$dry" -eq 1 ]]; then
     if [[ "$jmode" -eq 1 ]]; then
-      printf '{"dry_run":true,"out_dir":"%s","planned_files":[%s]}\n' "$(ci_json_escape "$out_dir")" "$pf_json"
+      printf '{"dry_run":true,"out_dir":"%s","planned_files":[%s]}\n' "$(json_escape "$out_dir")" "$pf_json"
     else
       echo "install-ci-adapter --fix-pr [dry-run] out_dir=$out_dir"
       for f in $planned; do echo "  [dry-run] would write $out_dir/$f"; done
@@ -450,7 +442,7 @@ ${_GH_CHECKS_TXT}
 - Open PR: \`gh pr create --title "chore(governance): harden GitHub rulesets and CODEOWNERS" --body-file PR_BODY.md\`
 EOF
   if [[ "$jmode" -eq 1 ]]; then
-    printf '{"dry_run":false,"out_dir":"%s","written_files":[%s]}\n' "$(ci_json_escape "$out_dir")" "$pf_json"
+    printf '{"dry_run":false,"out_dir":"%s","written_files":[%s]}\n' "$(json_escape "$out_dir")" "$pf_json"
   else
     echo "install-ci-adapter --fix-pr: wrote remediation bundle to $out_dir"
     for f in $planned; do echo "  wrote $out_dir/$f"; done

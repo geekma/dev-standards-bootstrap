@@ -523,13 +523,11 @@ DOCS_RE=$(sg_re_escape "$DOCS_ROOT"); SCRIPTS_RE=$(sg_re_escape "$SCRIPTS_ROOT")
 TESTS_RE=$(sg_re_escape "$TESTS_ROOT"); GITHOOKS_RE=$(sg_re_escape "$GITHOOKS_ROOT")
 CHANGE_ROOT_RE=$(sg_re_escape "$CHANGE_ROOT")
 
-sg_is_code_path() { # <path>
-  # session-gate 本地副本——与 scripts/agent-gate 的 is_code_path **同表同源**：
-  # 同步义务互钉（两处各留注释；gate 不能被 source——其顶层有 git 解析与目录解析副作用）。
-  # 改任一侧的排除面/扩展名表，必须同步另一侧与 tests/audit-docs-consistency.sh 的 G16 副本。
+sg_is_code_path() { # <path> — delegates exclusion face to single-source lib-gov-paths.sh
   local p="$1"
-  [[ "$p" =~ ^(${DOCS_RE}/|\.github/|\.agent-governance/|README|AGENTS\.md|CLAUDE\.md|GEMINI\.md) ]] && return 1
-  [[ "$p" =~ ^(${GITHOOKS_RE}/|\.agents/|\.claude/|\.cursor/|\.gemini/|\.opencode/|\.agent-state/|\.agent-governance\.yml$|${SCRIPTS_RE}/agent-gate$|${SCRIPTS_RE}/gate-policy\.tsv$|${SCRIPTS_RE}/lib-json\.sh$|${SCRIPTS_RE}/lib-fastpath\.py$|${SCRIPTS_RE}/lib-gov-paths\.sh$|${SCRIPTS_RE}/lib-gate-staged\.sh$|${SCRIPTS_RE}/lib-gate-docs\.sh$|${SCRIPTS_RE}/lib-gate-evidence\.sh$|${SCRIPTS_RE}/lib-gate-review\.sh$|${SCRIPTS_RE}/lib-gate-ui\.sh$|${SCRIPTS_RE}/lib-gate-cold\.sh$|${SCRIPTS_RE}/session-gate\.sh$|${SCRIPTS_RE}/install-hook-adapter$|${SCRIPTS_RE}/install-ci-adapter$|${SCRIPTS_RE}/check-standards-compliance\.sh$|${SCRIPTS_RE}/stamp-provenance\.sh$|${SCRIPTS_RE}/run-and-stamp\.sh$|${SCRIPTS_RE}/generate-reading-pack\.sh$|${SCRIPTS_RE}/behavior-extract\.sh$|${SCRIPTS_RE}/ui-probe\.sh$|${SCRIPTS_RE}/mcp-governance-server\.sh$|${SCRIPTS_RE}/lib-suite-tree-fingerprint\.sh$|${SCRIPTS_RE}/lib-suite-lock\.sh$|${SCRIPTS_RE}/shard-sum\.sh$|${SCRIPTS_RE}/evidence-round\.sh$|${TESTS_RE}/run-tests\.sh$|${TESTS_RE}/governance-smoke\.sh$|${TESTS_RE}/audit-docs-consistency\.sh$|${TESTS_RE}/fresh-clone-check\.sh$|${TESTS_RE}/lib/test-harness\.sh$|${TESTS_RE}/suites/suite-01-core\.sh$|${TESTS_RE}/suites/suite-02-install\.sh$|${TESTS_RE}/suites/suite-03-session\.sh$|${TESTS_RE}/suites/suite-04-gates\.sh$|${TESTS_RE}/suites/suite-05-adapter\.sh$|${TESTS_RE}/suites/suite-06-runner\.sh$|${TESTS_RE}/suites/suite-07-adapt\.sh$|${TESTS_RE}/suites/suite-08-infra\.sh$) ]] && return 1
+  if command -v gov_is_non_code_path >/dev/null 2>&1; then
+    gov_is_non_code_path "$p" "$DOCS_RE" "$SCRIPTS_RE" "$TESTS_RE" "$GITHOOKS_RE" && return 1
+  elif [[ "$p" =~ ^(${DOCS_RE}/|\.github/|${GITHOOKS_RE}/|README|AGENTS\.md|AGENTS\.lite\.md|CLAUDE\.md|GEMINI\.md|\.agent-state/|\.agent-governance\.yml$|${SCRIPTS_RE}/(agent-gate|check-standards-compliance\.sh|session-gate\.sh|lib-[a-z0-9-]+\.(sh|py)|audit-docs-consistency\.sh)|${TESTS_RE}/audit-docs-consistency\.sh) ]]; then return 1; fi
   [[ "$p" =~ \.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$ ]] && return 0
   local _sg_ext
   if [[ "${_SG_EXT_LOADED:-0}" != "1" ]]; then

@@ -57,7 +57,7 @@
 ## 可执行门禁（仓库启用 `scripts/agent-gate` 时不可跳过）
 
 1. **建单与确认**：运行 `scripts/new-change <变更号> --risk Lx` 两段式生成骨架（当天 L0/L1 变更/缺陷首个即建 `docs/changes/BATCH-YYYYMMDD/`（单模块/局部 `BUG-xxx` 同落 `docs/bugs/BATCH-YYYYMMDD/`），L2/L3（跨模块/架构/高危缺陷）独立目录；00-intent 须写目录落位声明 `E86`）。在 `00.5-communication.md` 记录用户整体确认（`E83`）后再展开 01–04 产物。`ui_change: true` 触发 `03.6-ui-spec.md`、UJ/出站出口（`E104`/`E161`）、入口即承责（`E162`）、三查锚点（`E157–E159`）与 UAT/业务终审（`E96`/`E98`/`E107`/`E124`）。
-2. **门禁推进**：改源码前执行 `scripts/agent-gate begin <变更号>`（可先 `preflight <变更号>` 一次列全缺口，v3.82.0 起并收 stop 侧交付形状面），按阶段过 `--stage spec|design|testplan`（`E126`）；项目总册 13 册须在位（§1.3）。
+2. **门禁推进**：改源码前执行 `scripts/agent-gate begin <变更号>`（可先 `preflight <变更号>` 一次列全缺口，v3.82.0 起并收 stop 侧交付形状面），按阶段过 `--stage spec|design|testplan`（`E126`）；默认 3 核总册（`P02/P10/P11`；全量 13 册见 `--pack enterprise-masters`）须在位（§1.3）。
 3. **提交与交付**：提交前 `scripts/agent-gate --stage staged`；pre-commit 自动执行 `scripts/stamp-provenance.sh --all <变更号>`（及 `--bug <BUG-id>`）；交付前补全 05、07、09（含 ReAct 记录与 P00–P12 总册回填清单）与 01.5 RTVM 回填。
 4. **无账改动与度量**：无活跃变更直接改源码在编辑/提交时拦截（`GATE-E125`）；`scripts/agent-gate metrics` 只读输出度量。严禁删除/绕过 Hook、CI 或 `agent-gate`。
 
@@ -73,12 +73,10 @@
 | 缺陷修复（六件套 / `docs/bugfix-log.md` 双登记） | DS §2.5 阶段 6 + §1.1（`docs/bugs/BATCH-YYYYMMDD/`） |
 | 按变更类型与栈取阅读包 | `bash scripts/generate-reading-pack.sh <type> [--profile <栈>]` |
 | 交付前跨文档审计（G1–G16，含 G10 废弃条款 / A20–A21） | `bash tests/audit-docs-consistency.sh [--only-fail] [--incremental]` |
-| 动态适配（Hook/CI/画像/评审模型，v4.7.0） | `scripts/install-hook-adapter`、`scripts/install-ci-adapter`、`bootstrap --print-profile-contract`、`agent-gate review-models` |
-| 过程真实性与原子流（v4.8.0） | `agent-gate start/advance/next/fix/record-red`、`GATE-E163` DAG 因果序、L0/L1 单文件变更卡 |
-| 架构收敛与热冷分层（v4.9.0） | `lib-json.sh` 共享库、`lib-gate-cold.sh` 冷路径懒加载、`tests/governance-smoke.sh` 目标仓轻冒烟 |
-| 渐进执法与诊断收官（v4.10.0+） | `enforcement.mode`（`strict\|ratchet\|advisory`）、`agent-gate doctor [--live]`、`metrics --summary` |
-| 全景上下文、UI 探针与实证收敛（v4.15–v4.18） | `seed-context`/`confirm-context`、`brief`、`dispatch --pack`、`docs-snapshot`、`runtime-profile`、`review-models --draft`、`ui-probe`、`mutation-spot`、`bootstrap --upgrade --rollback` |
-| 模型分级、引导初始化与生态集成（v4.21+） | `model_tier`（`high\|mid\|low`）、`init --wizard`（7天 `advisory`）、`export --format sarif\|json\|csv`、`install-ci-adapter --diagnose-github\|--fix-pr` |
+| 日常门禁、策略表与证据签名 | `agent-gate start/advance/next/fix/record-red`、`policy`（`gate-policy.tsv`）、`rtvm`（`rtvm.json`）、`plan-check`、`scripts/run-and-stamp.sh`、`L0/L1` 变更卡 |
+| 动态适配、渐进执法与升级合并 | `install-hook-adapter` / `install-ci-adapter`（`--diagnose-github\|--fix-pr`）、`enforcement.mode`、`doctor [--live]`、`metrics --summary`、`bootstrap --upgrade --merge`（`governance.manifest.json`） |
+| 全景上下文、UI 探针与扩展包 | `seed-context`/`confirm-context`、`brief`、`dispatch --pack`、`docs-snapshot`、`runtime-profile`、`review-models --draft`、`ui-probe`、`mutation-spot`、`--pack standards-modules\|enterprise-masters` |
+| 模型分级、引导初始化与生态导出 | `model_tier`（`high\|mid\|low` / `AGENTS.lite.md`）、`init --wizard`（7天 `advisory`）、`export --format sarif\|json\|csv`（`BMAD/Spec Kit → Superpowers → dev-standards-bootstrap`） |
 | 项目级总册（P00–P12） / 配置与发布 / 终检 | DS §1.3 / §2.6–§2.9 / §2.16.2–§2.16.6 / §4 |
 
 ## 本仓评审要点（按仓定制承载面）

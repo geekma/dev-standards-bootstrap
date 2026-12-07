@@ -15,13 +15,14 @@
 # 零依赖：bash 3.2+、git。路径根遵循 .agent-governance.yml（与安装器同源）。
 set -u
 
-usage() { echo "usage: scripts/uninstall-standards [--dry-run] [--force]"; exit 2; }
+usage() { echo "usage: scripts/uninstall-standards [--dry-run] [--force] [-h|--help]"; exit "${1:-2}"; }
 DRY=0; FORCE=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
     --force)   FORCE=1 ;;
-    *) usage ;;
+    -h|--help) usage 0 ;;
+    *) usage 2 ;;
   esac
 done
 
@@ -162,6 +163,7 @@ tier2 "$GITHOOKS_DIR/pre-commit" "agent-gate" "pre-commit hook"
 tier2 "$GITHOOKS_DIR/pre-push"   "agent-gate" "pre-push hook"
 tier2 "$GITHOOKS_DIR/commit-msg" "agent-gate" "commit-msg hook"
 tier2 ".github/PULL_REQUEST_TEMPLATE.md" "门禁[1-5]|agent-gate" "PR template"
+tier2 ".github/PULL_REQUEST_SUMMARY_LITE.md" "PR 精简摘要|风险等级" "lite PR template"
 tier2 ".github/workflows/agent-governance.yml"  "agent-gate|audit-docs-consistency" "workflow"
 tier2 ".github/workflows/artifact-pipeline.yml" "agent-gate|audit-docs-consistency" "workflow"
 tier2 ".github/workflows/incident-to-intent.yml" "agent-gate|incident" "workflow"
@@ -171,7 +173,7 @@ tier2 ".github/workflows/github-reviewer-rescore.yml" "eval-rescore|schedule" "w
 if [[ -d "$DOCS_DIR/templates" ]]; then
   while IFS= read -r f; do
     case "$f" in
-      */entry/*)   tier2 "$f" "__CHANGE_ID__|RTVM" "entry scaffold" ;;
+      */entry/*)   tier2 "$f" "__CHANGE_ID__|RTVM|轻量变更卡" "entry scaffold" ;;
       */project/*) tier2 "$f" "独立完整声明|总册编号" "project scaffold" ;;
       *)           tier2 "$f" "agent-gate|stamp-provenance|audit-docs-consistency|__CHANGE_ID__|独立完整声明|总册编号|dev-standards-bootstrap" "template" ;;
     esac

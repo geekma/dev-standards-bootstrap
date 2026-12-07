@@ -2177,8 +2177,11 @@ section_T88() {
   check_output "T88 P3-4 expired advisory_until graduates to target_mode ratchet" '"enforcement_mode":"ratchet"' "$(env -u AGENT_GUARD_ENFORCEMENT_MODE scripts/agent-gate status --json 2>&1)"
   check_output "T88 P3-4 bootstrap --wizard --dry-run --json maps org,high,high" '"governance_profile":"enterprise-audit"' "$(bash "$ROOT/scripts/bootstrap.sh" --wizard --answers org,high,high --dry-run --json . 2>&1)"
   _t88_bw=$(mktemp -d); git -C "$_t88_bw" init -q
+  _t88_bd=$(bash "$ROOT/scripts/bootstrap.sh" --model-tier low --dry-run "$_t88_bw" 2>&1)
+  report "T88 CHG-175 Lite --dry-run previews 3 Lite templates & zero writes" 4 "$(( $(grep -c 'AGENTS.lite.md' <<< "$_t88_bd" || true) + $(grep -c '00-lite-change-card.md' <<< "$_t88_bd" || true) + $(grep -c 'PULL_REQUEST_SUMMARY_LITE.md' <<< "$_t88_bd" || true) + $([[ ! -e "$_t88_bw/AGENTS.lite.md" ]] && echo 1 || echo 0) ))"
   bash "$ROOT/scripts/bootstrap.sh" --wizard --answers solo,low,low "$_t88_bw" >/dev/null 2>&1
   report "T88 P3-4 bootstrap --wizard seeds full template .agent-governance.yml" 1 "$(grep -c '^required_before_source_write:' "$_t88_bw/.agent-governance.yml" || true)"
+  report "T88 CHG-175 Lite templates tracked in manifest & governance.manifest.json" 4 "$(( $(grep -c 'AGENTS.lite.md' "$_t88_bw/.dev-standards-manifest" || true) + $(grep -c '00-lite-change-card.md' "$_t88_bw/.dev-standards-manifest" || true) + $(grep -c 'PULL_REQUEST_SUMMARY_LITE.md' "$_t88_bw/.dev-standards-manifest" || true) + $(grep -c 'AGENTS.lite.md' "$_t88_bw/governance.manifest.json" || true) ))"
   rm -rf "$_t88_bw"
   bash "$ROOT/scripts/bootstrap.sh" --model-tier bogus . >/dev/null 2>&1; report "T88 P3-4 bootstrap --model-tier bogus exits 2" 2 $?
   _t88_gh=$(mktemp -d); git -C "$_t88_gh" init -q
@@ -2210,6 +2213,21 @@ section_T88() {
   scripts/agent-gate export --sbom .agent-state/bad.sbom.json >/dev/null 2>&1; report "T88 P3-5 export malformed signal JSON exits 2" 2 $?
   scripts/agent-gate export --format xml >/dev/null 2>&1; report "T88 P3-5 export invalid format exits 2" 2 $?
   scripts/agent-gate export --sbom /nonexistent-sbom-file.json >/dev/null 2>&1; report "T88 P3-5 export missing signal file exits 2" 2 $?
+  env "${_t88_fb}=1" scripts/agent-gate export --sbom .agent-state/bad.sbom.json >/dev/null 2>&1; report "T88 CHG-175 export FORCE_BASH=1 malformed JSON exits 2" 2 $?
+  mkdir -p docs/changes/BATCH-20261207
+  printf '## CHG-8804\n' > docs/changes/BATCH-20261207/00-intent.md
+  printf '{\n  "change_id": "CHG-8804",\n  "risk_level": "L1"\n}\n' > docs/changes/BATCH-20261207/00-governance.json
+  printf '{"schema_version":1,"change_id":"CHG-8804","rows":[{"req":"REQ-1","des":"DES-1","task":"T1","tc":"TC-1","status":"waived"}]}\n' > docs/changes/BATCH-20261207/rtvm.json
+  _t88_bat=$(scripts/agent-gate export --format json --change CHG-8804 2>&1)
+  check_output "T88 CHG-175 export handles BATCH + multiline gov + waived RTVM" '"rule_id": "GOV-META".*"risk_level=L1".*"rule_id": "RTVM-MATRIX".*"status": "pass"' "$_t88_bat"
+  _t88_cc=$(mktemp -d)
+  ( cd "$_t88_cc" && git init -q && git config user.email t@x.local && git config user.name t && bash "$ROOT/scripts/bootstrap.sh" --core --ci --guard . >/dev/null 2>&1 && git add -A && git commit --no-verify -qm base && for _uf in scripts/lib-fastpath.py scripts/lib-gate-docs.sh scripts/run-and-stamp.sh; do printf '# upg\n' >> "$_uf"; done && git add -A && git commit --no-verify -qm upg )
+  ( cd "$_t88_cc" && bash scripts/check-standards-compliance.sh HEAD~1 >/dev/null 2>&1 ); report "T88 CHG-175 check-standards-compliance exempts v4.20+ scripts" 0 $?
+  ( cd "$_t88_cc" && mkdir -p src && echo 'x=1' > src/app.py && git add src/app.py && git commit --no-verify -qm app )
+  ( cd "$_t88_cc" && bash scripts/check-standards-compliance.sh HEAD~1 >/dev/null 2>&1 ); report "T88 CHG-175 check-standards-compliance still catches app .py" 1 $?
+  rm -rf "$_t88_cc"
+  bash "$ROOT/resources/templates/uninstall-standards.sh" --help >/dev/null 2>&1; report "T88 CHG-175 uninstall-standards --help exits 0" 0 $?
+  bash "$ROOT/scripts/release.sh" --help >/dev/null 2>&1; report "T88 CHG-175 release.sh --help exits 0" 0 $?
   cd "$ROOT"
 }
 

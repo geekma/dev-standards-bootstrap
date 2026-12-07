@@ -115,7 +115,11 @@ SCRIPTS_RE=$(printf '%s' "$SCRIPTS_DIR" | sed 's/[.[\*^$]/\\&/g')
 TESTS_RE=$(printf '%s' "$TESTS_DIR" | sed 's/[.[\*^$]/\\&/g')
 GITHOOKS_RE=$(printf '%s' "$GITHOOKS_DIR" | sed 's/[.[\*^$]/\\&/g')
 
-_CC_GOV_RE="^(${DOCS_RE}/|\\.github/|\\.agent-governance/|README|AGENTS\\.md|CLAUDE\\.md|GEMINI\\.md|${GITHOOKS_RE}/|\\.agents/|\\.claude/|\\.cursor/|\\.gemini/|\\.opencode/|\\.agent-state/|\\.agent-governance\\.yml$|${SCRIPTS_RE}/agent-gate$|${SCRIPTS_RE}/lib-json\\.sh$|${SCRIPTS_RE}/lib-gov-paths\\.sh$|${SCRIPTS_RE}/lib-gate-staged\\.sh$|${SCRIPTS_RE}/lib-gate-cold\\.sh$|${SCRIPTS_RE}/session-gate\\.sh$|${SCRIPTS_RE}/install-hook-adapter$|${SCRIPTS_RE}/install-ci-adapter$|${SCRIPTS_RE}/check-standards-compliance\\.sh$|${SCRIPTS_RE}/stamp-provenance\\.sh$|${SCRIPTS_RE}/generate-reading-pack\\.sh$|${SCRIPTS_RE}/behavior-extract\\.sh$|${SCRIPTS_RE}/ui-probe\\.sh$|${SCRIPTS_RE}/mcp-governance-server\\.sh$|${SCRIPTS_RE}/lib-suite-tree-fingerprint\\.sh$|${SCRIPTS_RE}/lib-suite-lock\\.sh$|${SCRIPTS_RE}/shard-sum\\.sh$|${SCRIPTS_RE}/evidence-round\\.sh$|${TESTS_RE}/run-tests\\.sh$|${TESTS_RE}/governance-smoke\\.sh$|${TESTS_RE}/audit-docs-consistency\\.sh$|${TESTS_RE}/fresh-clone-check\\.sh$|${TESTS_RE}/lib/test-harness\\.sh$|${TESTS_RE}/suites/suite-0[1-8]-[a-z]+\\.sh$)"
+if command -v gov_non_code_regex >/dev/null 2>&1; then
+  _CC_GOV_RE=$(gov_non_code_regex "$DOCS_RE" "$SCRIPTS_RE" "$TESTS_RE" "$GITHOOKS_RE")
+else
+  _CC_GOV_RE="^(${DOCS_RE}/|${SCRIPTS_RE}/(agent-gate|check-standards-compliance\.sh|session-gate\.sh|lib-[a-z0-9-]+\.(sh|py)|run-and-stamp\.sh|stamp-provenance\.sh|new-change\.sh|audit-docs-consistency\.sh|uninstall-standards\.sh|install-(ci|hook)-adapter\.sh|generate-reading-pack\.sh)|${TESTS_RE}/audit-docs-consistency\.sh|${GITHOOKS_RE}/)"
+fi
 _APP_CHANGED_FILES=$(echo "$CHANGED_FILES" | grep -vE "$_CC_GOV_RE" || true)
 
 # 代码路径定义必须与 agent-gate.sh is_code_path() 保持一致（同层守卫，单一口径）：

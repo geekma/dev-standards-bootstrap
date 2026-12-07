@@ -114,4 +114,15 @@ gov_override_get() { # <yaml_key> <env_var_name> <default> [yml_file] -> env > o
   printf '%s' "$d"
 }
 
+gov_non_code_regex() { # <docs_re> <scripts_re> <tests_re> <githooks_re> -> single-source governance exclusion ERE
+  local d="$1" s="$2" t="$3" g="$4"
+  printf '%s' "^(${d}/|\\.github/|\\.agent-governance/|README|AGENTS\\.md|AGENTS\\.lite\\.md|CLAUDE\\.md|GEMINI\\.md|${g}/|\\.agents/|\\.claude/|\\.cursor/|\\.gemini/|\\.opencode/|\\.agent-state/|\\.agent-governance\\.yml$|${s}/agent-gate$|${s}/gate-policy\\.tsv$|${s}/lib-json\\.sh$|${s}/lib-fastpath\\.py$|${s}/lib-gov-paths\\.sh$|${s}/lib-gate-staged\\.sh$|${s}/lib-gate-docs\\.sh$|${s}/lib-gate-evidence\\.sh$|${s}/lib-gate-review\\.sh$|${s}/lib-gate-ui\\.sh$|${s}/lib-gate-cold\\.sh$|${s}/session-gate\\.sh$|${s}/install-hook-adapter$|${s}/install-ci-adapter$|${s}/check-standards-compliance\\.sh$|${s}/stamp-provenance\\.sh$|${s}/run-and-stamp\\.sh$|${s}/generate-reading-pack\\.sh$|${s}/behavior-extract\\.sh$|${s}/ui-probe\\.sh$|${s}/mcp-governance-server\\.sh$|${s}/lib-suite-tree-fingerprint\\.sh$|${s}/lib-suite-lock\\.sh$|${s}/shard-sum\\.sh$|${s}/evidence-round\\.sh$|${t}/run-tests\\.sh$|${t}/governance-smoke\\.sh$|${t}/audit-docs-consistency\\.sh$|${t}/fresh-clone-check\\.sh$|${t}/lib/test-harness\\.sh$|${t}/suites/suite-01-core\\.sh$|${t}/suites/suite-02-install\\.sh$|${t}/suites/suite-03-session\\.sh$|${t}/suites/suite-04-gates\\.sh$|${t}/suites/suite-05-adapter\\.sh$|${t}/suites/suite-06-runner\\.sh$|${t}/suites/suite-07-adapt\\.sh$|${t}/suites/suite-08-infra\\.sh$)"
+}
+
+gov_is_non_code_path() { # <path> <docs_re> <scripts_re> <tests_re> <githooks_re> -> 0 if governance/non-code
+  local _re
+  _re=$(gov_non_code_regex "$2" "$3" "$4" "$5")
+  [[ "$1" =~ $_re ]]
+}
+
 fi

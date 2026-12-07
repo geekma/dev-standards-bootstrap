@@ -93,7 +93,7 @@ resolve_hook_cmd_prefix() {
 
 usage() {
   cat <<'EOF'
-Usage: install-hook-adapter.sh [--detect | --client <name>] [--force] [--all] [--offline] [--reprobe]
+Usage: install-hook-adapter.sh [--detect | --client <name>] [--force] [--all] [--offline] [--reprobe] [--canary] [-h|--help]
 
 Detects the AI coding clients present in this environment/repo and writes the
 session-enforcement wiring for each:
@@ -135,6 +135,8 @@ Flags:
   --offline                skip network doc fetches during opencode probing (or AGENT_GUARD_OFFLINE=1)
   --reprobe                ignore cached opencode arbitration result and force fresh probes (or AGENT_GUARD_REPROBE=1)
   --force                  overwrite existing static-schema configs that differ (diff is shown)
+  --canary                 write a behavioral canary marker in .agent-state/ and verify persistence
+  -h, --help               show this help message and exit
 EOF
 }
 

@@ -10,7 +10,6 @@ esac
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 BUDGET_FILE="$ROOT/.complexity-budget"
 mode="check"
-budget_override=""
 
 usage() {
   cat <<'EOF'

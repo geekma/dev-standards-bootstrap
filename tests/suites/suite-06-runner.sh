@@ -2885,7 +2885,7 @@ report "T55 TC-1265 gate header pins the CHG-093 erratum" 1 "$(cat "$GATE_SRC" "
 report "T55 TC-1265 governance yml pins the active-change scan face" 1 "$(grep -c '扫描面' "$PAYLOAD_YML")"
 report "T55 TC-1265 playbook pins the narrowed scan face" 1 "$(grep -c '扫描面限活跃变更 05' "$PAYLOAD_DOCS/STAGE_PLAYBOOK.md")"
 report "T55 TC-1265 DS anchor pins the narrowed scan face" 1 "$(grep -c '豁免/证据限活跃变更 05' "$STD_SRC")"
-report "T55 TC-1265 registry pins pointer fail-open semantics" 1 "$(grep -c '指针缺失 fail-open' "$PAYLOAD_DOCS/CLAUSE_REGISTRY.md")"
+report "T55 TC-1265 registry pins pointer fail-open semantics" 1 "$([[ $(grep -c '指针缺失 fail-open' "$PAYLOAD_YML") -ge 1 && $(grep -cE '^GATE-E111[[:space:]]' "$ROOT/resources/templates/gate-policy.tsv") -ge 1 ]] && echo 1 || echo 0)"
 # TC-1266（评审 P1-1 第 4 象限机钉）：指针缺失 × 未声明 smoke_command → 配置门仍拦（fail-open 仅豁免扫描面）
 new_repo
 seed_begin CHG-1081 L1 claude/s-1
@@ -2906,7 +2906,7 @@ report "T55 TC-1258 pre-commit carries the reminder and pre-push the shift gate"
   "$([[ $(grep -c 'SHIFT REMINDER' "$PAYLOAD_HOOKS/pre-commit") -ge 1 && $(grep -c -- '--stage shift' "$PAYLOAD_HOOKS/pre-push") -ge 1 ]] && echo 1 || echo 0)"
 report "T55 TC-1258 04 entry template carries the landing section" 1 "$(grep -c 'TC 落点清单' "$PAYLOAD_DOCS/templates/entry/04-test-scripts.md")"
 report "T55 TC-1258 governance yml carries the smoke key" 1 "$(grep -c 'smoke_command:' "$PAYLOAD_YML")"
-report "T55 TC-1258 registry indexes the four new codes" 4 "$(grep -cE 'GATE-E11[0-3] \|' "$PAYLOAD_DOCS/CLAUSE_REGISTRY.md")"
+report "T55 TC-1258 registry indexes the four new codes" 4 "$(grep -cE '^GATE-E11[0-3][[:space:]]' "$ROOT/resources/templates/gate-policy.tsv")"
 # ⑥ A42 通用性：四门 payload 面无来源项目特异 token（扫描面=评审 P0-1 扩至 8 文件）
 a42_hit=0
 for pf in resources/templates/agent-gate.sh resources/templates/pre-commit resources/STAGE_PLAYBOOK.md resources/templates/agent-governance.yml resources/templates/entry/04-test-scripts.md resources/DEVELOPMENT_STANDARDS.md resources/AGENTS.md resources/CLAUSE_REGISTRY.md; do

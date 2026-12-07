@@ -63,6 +63,12 @@ Flags:
   --json                   pass --json through (for --recommend)
   --verify-sha256          verify skill checkout files against SHA256SUMS before installing (fail-closed)
   --layer <name>           pass a layer flag through (core/claude/ci/guard/pipeline; repeatable)
+  --pack <name|all>        install packs/ extension (enterprise-masters, standards-modules, all)
+  --extras                 include experimental extras/ bundle
+  --merge                  3-way merge modified managed files during --upgrade
+  --rollback [--snapshot <id>]  restore target files from .agent-state/upgrade-snapshots/
+  --adapt-agent / --rules-dir <p> [--rules-ext <ext>] [--rules-glob-key <k>]
+                           synthesize agent-scoped rule slices
   --docs-dir <p> / --scripts-dir <p> / --tests-dir <p> / --githooks-dir <p>
                            pass-through to bootstrap (default roots when omitted)
   -h, --help               this help
@@ -112,6 +118,11 @@ for arg in "$@"; do
       model-tier)    passthrough+=("--model-tier=$arg") ;;
       answers)       passthrough+=("--answers=$arg") ;;
       entry-file)    passthrough+=("--entry-file=$arg") ;;
+      pack)          passthrough+=("--pack=$arg") ;;
+      rules-dir)     passthrough+=("--rules-dir=$arg") ;;
+      rules-ext)     passthrough+=("--rules-ext=$arg") ;;
+      rules-glob-key) passthrough+=("--rules-glob-key=$arg") ;;
+      snapshot)      passthrough+=("--snapshot=$arg") ;;
     esac
     pending=""
     continue
@@ -157,6 +168,20 @@ for arg in "$@"; do
     --as-skill=*)      as_skill_given=true; as_skill="${arg#*=}" ;;
     --layer)        pending="layer" ;;
     --layer=*)      layers_given=true; passthrough+=("--${arg#*=}") ;;
+    --pack)         pending="pack" ;;
+    --pack=*)       passthrough+=("$arg") ;;
+    --rules-dir)    pending="rules-dir" ;;
+    --rules-dir=*)  passthrough+=("$arg") ;;
+    --rules-ext)    pending="rules-ext" ;;
+    --rules-ext=*)  passthrough+=("$arg") ;;
+    --rules-glob-key)   pending="rules-glob-key" ;;
+    --rules-glob-key=*) passthrough+=("$arg") ;;
+    --adapt-agent)  passthrough+=("--adapt-agent") ;;
+    --extras)       layers_given=true; passthrough+=("--extras") ;;
+    --merge)        passthrough+=("--merge") ;;
+    --rollback)     passthrough+=("--rollback") ;;
+    --snapshot)     pending="snapshot" ;;
+    --snapshot=*)   passthrough+=("$arg") ;;
     -*)          echo "install: unknown flag '$arg'" >&2; usage >&2; exit 2 ;;
     *)           [[ -z "$target" ]] || { echo "install: unexpected extra argument '$arg' (target already '$target')" >&2; exit 2; }
                  target="$arg" ;;

@@ -27,7 +27,7 @@
 |---|---|---|
 | **需求与设计对齐** | 边聊边改，上下文一压缩就丢意图 | 文档先行门禁（`begin`），未落盘意图/规格禁止写源码 |
 | **测试真实性** | AI 口头宣称“测试已过”或偷偷删断言 | 先红后绿证据闭环 + `GATE-E160` 拦截测试弱化 |
-| **跨会话 / 多人交接** | 换个会话从零失忆重启 | 状态落盘 `docs/changes/` 与 13 册总册，SDLC 贡献平均 **44%** |
+| **跨会话 / 多人交接** | 换个会话从零失忆重启 | 状态落盘 `docs/changes/` 与总册（3 核 + 10 册 `--pack enterprise-masters`），SDLC 贡献平均 **44%** |
 | **缺陷复发** | 同类 Bug 反复修六次 | `bugfix-log.md` + **同族推演**强制扫查，达标率 **~59% → 100%** |
 
 > **证据与数据边界**：上表基于 11 个真实工作会话的分析师编码核对（非对照实验）；所有遥测仅本地写入 `.agent-state/` 或由本地 git 历史派生，**零外发**。
@@ -105,7 +105,7 @@ scripts/uninstall-standards             # 正式卸载
 
 | 资产分级 | 卸载行为 |
 |---|---|
-| **可执行运行时件**（`agent-gate`、Hooks、`.agent-state/`、`.dev-standards-manifest`） | **一律直接删除，含被改动者**（避免残留篡改门禁形成安全风险） |
+| **可执行运行时件**（`agent-gate`、Hooks、`.agent-state/`、`governance.manifest.json`、`.dev-standards-manifest`） | **一律直接删除，含被改动者**（避免残留篡改门禁形成安全风险） |
 | **托管模板件**（规范、模板、workflows、tests） | 安装器标记完好时删除；本地修改过的保留并提示 |
 | **用户知识资产**（`AGENTS.md`、`docs/` 历史、`bugfix-log.md`） | **默认保留**；加 `--force` 时备份移动至 `.uninstall-backup-<时间戳>/` |
 
@@ -113,8 +113,8 @@ scripts/uninstall-standards             # 正式卸载
 <summary>高级参数、自定义目录根、多客户端 `--as-skill` 与供应链说明（低频配置，按需展开）</summary>
 
 - **自定义目录根**：默认 `docs/`、`scripts/`、`tests/`、`.githooks/`（`.github/` 平台强制固定）；可通过 `--docs-dir`、`--scripts-dir`、`--tests-dir`、`--githooks-dir` 覆盖。四个根键仅在 `.agent-governance.yml` 的 `paths:` 块内解析（扁平键如 `profile.tests` 仅作画像元数据）。`AGENTS.md`、门禁落点名、变更产物与缺陷六件套等契约名刻意不可配置。
-- **分层、来源与显式覆盖**：支持 `--layer core|claude|ci|guard|pipeline` 按层安装（省略即 `--all`）、`--skill-dir <路径>`、`--from <本地>`、`--repo <url>`、`--ref <分支或tag>`、`--profile solo-fast|startup|enterprise-audit|auto`、`--model-tier high|mid|low`、`--wizard [--answers t,c,m]`、`--entry-file <路径>`（非原生读 `AGENTS.md` 客户端动态桥接）；`--check` 做只读版本比对（有漂移退出 1）；你本地改过的文件会原样保留并报告（`--force` 可显式覆盖或越过脏树）；`--rollback [<id>]` 回退最近升级快照。
-- **客户端技能目录手动链接（`--as-skill`）**：除 `npx skills` 外，可执行 `install.sh --as-skill <all|/path/to/skills/dev-standards-bootstrap>` 传入含 skill 名的完整链接路径创建 symlink（Windows 自动回退安全拷贝，含 `.dev-standards-skill-copy`），或通过插件市场配置。检查版本可执行 `bootstrap.sh --check <目标仓>`。
+- **分层、来源与显式覆盖**：支持 `--layer core|claude|ci|guard|pipeline` 按层安装（省略即 `--all`）、`--pack <名|all>`（如 `enterprise-masters`、`standards-modules`）、`--extras`、`--adapt-agent`、`--rules-dir <路径>`、`--skill-dir <路径>`、`--from <本地>`、`--repo <url>`、`--ref <分支或tag>`、`--profile solo-fast|startup|enterprise-audit|auto`、`--model-tier high|mid|low`、`--wizard [--answers t,c,m]`、`--entry-file <路径>`（非原生读 `AGENTS.md` 客户端动态桥接）；`--check` 做只读版本比对（有漂移退出 1）；你本地改过的文件会原样保留并报告或经 `--upgrade --merge` 安全三路合并（`--force` 可显式覆盖或越过脏树）；`--rollback [<id>]` 回退最近升级快照。
+- **客户端技能目录手动链接（`--as-skill`）**：除 `npx skills` 外，可执行 `install.sh --as-skill <all|/path/to/skills/dev-standards-bootstrap>` 传入含 skill 名的完整链接路径创建 symlink（Windows 自动回退安全拷贝，含 `.dev-standards-skill-copy`），或通过插件市场配置（`claude plugin marketplace add geekma/dev-standards-bootstrap` / `claude plugin install dev-standards-bootstrap@geekma-dev-standards`）。检查版本可执行 `bootstrap.sh --check <目标仓>`。
 - **供应链安全**：不建议未校验直接 `curl | bash` 拉取 `main`；远程拉取请钉住发布 tag 并开启校验：`curl -fsSL https://raw.githubusercontent.com/geekma/dev-standards-bootstrap/vX.Y.Z/scripts/install.sh | bash -s -- . --ref vX.Y.Z --verify-sha256`。根目录 [`SHA256SUMS`](SHA256SUMS) 由 `scripts/release.sh checksums [--check]` 维护。
 
 </details>
@@ -156,7 +156,7 @@ scripts/uninstall-standards             # 正式卸载
 | **缺陷六件套与同族推演** | `bugfix-log.md` 索引 + `docs/bugs/BATCH-YYYYMMDD/`；强制**同族推演**与互斥根因分类，未做同族扫描直接拒绝 |
 | **渐进执法与模型分级** | `enforcement.mode`（`strict\|ratchet\|advisory`）、`init --wizard`（3 问题 + 默认 7 天 `advisory` 观察期）、`model_tier`（`high\|mid\|low`——`low` 自动切 `AGENTS.lite.md` 与 ≤2 KB 单步 `next --json`）、`agent-gate fix` 6 规则、`doctor [--live] [--json]`、`metrics [--summary] [--json]` |
 | **生态分工与证据导出** | 工具链定位：`BMAD / Spec Kit`（规格/任务真源）→ `Superpowers`（执行引擎）→ `dev-standards-bootstrap`（门禁/证据/RTVM/豁免）；`install-ci-adapter --diagnose-github \| --fix-pr`（Actions/CODEOWNERS/Rulesets）；`agent-gate export --format sarif\|json\|csv`（聚合 SBOM/SAST/Secret 信号） |
-| **可观测与标准扩展** | `scripts/friction-report.sh`（摩擦趋势 + Top-3 占比）、零依赖只读 `scripts/mcp-governance-server.sh`、`ui-probe`、`mutation-spot`、L3 `release_authorized_by` 人类授权、`commit-msg attribution gate` |
+| **可观测与标准扩展** | `scripts/friction-report.sh`（摩擦趋势 + Top-3 占比）、零依赖只读 `extras/mcp-governance-server.sh`（`--extras` 安装）、`ui-probe`、`mutation-spot`、L3 `release_authorized_by` 人类授权、`commit-msg attribution gate` |
 | **方法论与跨文档审计** | `METHODOLOGY.md` + `methodologies/`（含 `state-trigger-audit` 三向遍历）；`audit-docs-consistency.sh` 运行 **G1–G16** 一致性审计 |
 
 ### 事件驱动自动化与手动边界
@@ -175,7 +175,7 @@ scripts/uninstall-standards             # 正式卸载
 <details>
 <summary>常用手动排查命令与治理细节（按需展开）</summary>
 
-- **日常命令**：`scripts/agent-gate init --wizard|start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|export --format sarif|plan|resume|baseline|tc-index|review-models --draft`
+- **日常命令**：`scripts/agent-gate init --wizard|start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|policy|rtvm|plan-check|export --format sarif|plan|resume|baseline|tc-index|review-models --draft` + `scripts/run-and-stamp.sh`
 - **同日变更批次（v3.18.0+）**：当天**首个 L0/L1** 变更/缺陷**即建** `BATCH-YYYYMMDD/`，后续同日 L0/L1 以锚段并入；**L2/L3 必须独立目录**。缺陷六件套默认按天入扁平批次。
 - **执行侧纪律 & 自进化**：`AGENTS.md` 内置**十五条**资源纪律；声明 `derived_from: dev-standards-bootstrap` 的派生 Skill 在升级时自动跳过（`bootstrap.sh --derived-report` 可盘点）。
 
@@ -213,13 +213,18 @@ dev-standards-bootstrap/
 ├── README.md                               # 英文文档
 ├── README.zh-CN.md                         # 中文文档（本文件）
 ├── LICENSE                                 # MIT 许可证
+├── AGENTS.md                               # 源仓防膨胀与减法优先入口（不下发）
+├── LITE_START.md                           # 5 分钟极简上手指南
+├── QUICK-REFERENCE.md                      # 一页 Top-15 GATE-E 修复与核心环境变量速查
+├── .complexity-budget                      # 6 项核心指标只减不增复杂度棘轮
 ├── .gitattributes                          # 强制脚本、Hook、模板、配置与 Markdown 使用 LF 行尾
 ├── SHA256SUMS                              # 核心交付物 SHA-256 校验和（由 scripts/release.sh checksums [--check] 生成与校验）
 ├── MAINTAINER.md                           # 维护者须知（不随 Skill 分发）：文件角色 / 变更联动表 / 两道自测试与顺序 / 版本载体 / 逐版本升级动作
-├── CAPABILITY-COMPARISON.md                # 三方能力贡献分析（模型/Harness/治理）——Measured Impact 章节数据来源
+├── CAPABILITY-COMPARISON.md                # 三方能力贡献分析（模型/Harness/治理）——「为什么需要它」章节数据来源
 ├── 能力对比分析.md                          # 能力对比分析中文版
 ├── .github/
-│   └── workflows/ci.yml                    # 本仓自身的 CI（非模板下发）：每次 PR 与 push main 各跑一遍两套自测试，并把入库套件基线与本次运行收据硬对齐
+│   ├── workflows/ci.yml                    # 本仓自身的 CI（非模板下发）：每次 PR 与 push main 各跑一遍两套自测试，并把入库套件基线与本次运行收据硬对齐
+│   └── workflows/complexity-budget.yml     # CI 复杂度预算棘轮检查 workflow
 ├── .claude-plugin/
 │   ├── plugin.json                         # Claude Code 插件清单——本仓库即插件（根级 SKILL.md 被发现）
 │   └── marketplace.json                    # 市场条目：claude plugin marketplace add geekma/dev-standards-bootstrap
@@ -236,9 +241,10 @@ dev-standards-bootstrap/
 │   │   ├── shard-plan.sh                   # 源层专用（不下发）：读取 tests/.shard-plan-costs.tsv 的 6 分片 LPT 成本均衡规划器 -> tests/run-tests.sh
 │   │   ├── mutation-check.sh               # 源层专用（不下发）：检查器自证——四类固定变异必须让快检查器变红，且只发生在一次性副本里
 │   │   ├── ci-summary.sh                   # 源层专用（不下发）：渲染 CI 运行汇总，并把 tests/.suite-baseline 与收据 passed 数硬对齐
+│   │   ├── complexity-budget.sh            # 源层专用（不下发）：执行 6 项 .complexity-budget 只减不增棘轮检查
 │   │   ├── batch-metrics.sh                # 源层专用（不下发）：每批次成本台账（轮次 / 编辑 / 轮询 / 整跑 / 墙钟）落到 .agent-state
 │   │   ├── replay-plan.sh                  # 源层专用（不下发）：只读回放历史变更 diff 过今天的 `-T auto` 解析器，对照 05 记录的实测节——报 FULL 回落率与假阴
-│   │   ├── lib-source-facts.sh             # 源层专用（不下发）：上述六个工具共用的只读事实助手
+│   │   ├── lib-source-facts.sh             # 源层专用（不下发）：上述 `scripts/dev/` 工具共用的只读事实助手
 │   │   ├── sync-local-wrappers.sh          # 源层专用（不下发）：维护 7 份单源 3 行 exec 包装器 -> resources/templates/*
 │   │   └── setup-branch-protection.sh      # 源层专用（不下发）：打印必需检查的 gh api 载荷（默认 dry-run）；`--apply` 才改远端
 │   ├── release.sh                          # 源层专用（不下发）：发布载体核对 / 机械升版 / 本地附注 tag；不生成 CHANGELOG 正文
@@ -249,11 +255,12 @@ dev-standards-bootstrap/
 │   ├── evidence-round.sh                   # 并行 6 分片证据轮执行器：带冻结写保护与树指纹收据（随 --guard 安装）
 │   ├── eval-cases                          # 评测用例派生执行器（实验性；源层包装 extras/eval-cases.sh）
 │   └── eval-rescore                        # 评测重打分执行器（实验性；源层包装 extras/eval-rescore.sh）
-├── packs/                                  # 可选扩展包（传 --pack enterprise-masters 或 --profile enterprise-audit 安装）
-│   └── enterprise-masters/                 # 扩展 10 册总册（P00/P01/P03–P09/P12），补齐默认 3 核总册
+├── packs/                                  # 可选扩展包（传 --pack <包名> 或 --profile enterprise-audit 安装）
+│   ├── enterprise-masters/                 # 扩展 10 册总册（P00/P01/P03–P09/P12），补齐默认 3 核总册
+│   └── standards-modules/                  # 按需加载规范扩展模块（ux-ui / ops-release / ai-review / lifecycle-ref）
 ├── extras/                                 # 可选实验资产（仅传 --extras 安装；默认 --all 不含）
 │   ├── behavior-extract.sh, eval-cases.sh, eval-rescore.sh, github-reviewer-rescore.yml, mcp-governance-server.sh
-├── archive/                                # 源层专用（不下发）：规范升级历史归档 v1.0.0–v4.13.1（ITEM-40；CHG-160 起移出 resources/）
+├── archive/                                # 源层专用（不下发）：规范升级历史归档 v1.0.0–v4.14.2（ITEM-40；CHG-160 起移出 resources/）
 │   └── STANDARDS_CHANGELOG_ARCHIVE.md
 ├── screenshots/                            # README 截图（动机、门禁拦截、产物、门禁5评审）
 ├── tests/
@@ -304,7 +311,6 @@ dev-standards-bootstrap/
         ├── governance-smoke.sh             # 目标仓治理配置轻量冒烟自检（ITEM-41，→ tests/）
         ├── ui-probe.sh                     # 可选 Node+Playwright DOM 几何探针（批 F，缺依赖退出码 3，CHG-166）
         ├── uninstall-standards.sh          # 一键卸载：三层分类 + 标记核验删除 + 共享资产备份移动（v3.43.0）
-        ├── coding-record.md                # docs/changes/<CHG>/04.5-coding-record.md 的编码记录模板（不下发——由 Agent 按变更生成）
         ├── stamp-provenance.sh             # 溯源盖章脚本：从运行环境读作者/主机/时间（v3.17.0；批感知 v3.18.0；--all v3.22.0）
         ├── run-and-stamp.sh                # 运行时证据自动签名：执行命令、凭据脱敏、绑定退出码/UTC/树指纹与 CI 关联（P2-4）
         ├── bugfix-log.md                   # 仓库级缺陷修复索引模板（复制到 docs/bugfix-log.md）
@@ -317,7 +323,7 @@ dev-standards-bootstrap/
         ├── agent-governance.yml            # 团队可复核的治理配置记录（复制到 .agent-governance.yml）
         ├── pre-commit、pre-push、commit-msg  # Git Hook 模板（commit-msg：归因闸门）
         ├── install-hook-adapter.sh         # 探测本地 AI 客户端（进程环境 > 仓配置 > PATH），输出动态/全局路由契约（支持 --offline / --reprobe 与探测缓存）并自证接线（--verify-wiring）
-        ├── install-ci-adapter.sh           # 非 GitHub 平台 CI 与分支保护动态适配器（--detect / --print-contract / --print-branch-protection-contract / --verify-wiring）
+        ├── install-ci-adapter.sh           # CI 与分支保护动态适配器（--detect / --print-contract / --print-branch-protection-contract / --verify-wiring / --diagnose-github / --fix-pr）
         ├── session-gate.sh                  # 会话内执法：start [--full]=默认增量审计亮红灯+缺陷信号交互三选项，idle=stop 等价检查 + SHIFT-GUARD
         ├── bug-autointent.sh               # 缺陷发现入口：信号 -> 完整六件套骨架 + 指纹频控（v3.43.0）
         ├── generate-reading-pack.sh        # 阅读包生成器：条款注册表 -> 按类型切片，锚点 fail-closed 防漂移（v3.46.0）
@@ -347,7 +353,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **Source-layer audit** | `tests/audit-standards-src.sh` —— 校验版本链、关键词矩阵与防恒真断言（断言：841） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2619 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2627 条 golden-case 断言，bash + git 零依赖） |
 | **Complexity budget** | `scripts/dev/complexity-budget.sh` —— 只减不增复杂度棘轮 |
 
 ```bash

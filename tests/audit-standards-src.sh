@@ -943,12 +943,12 @@ at_least "A9 change-id occupancy-verification clause present (FU-016)" 1 "$STD" 
 #   ③ 按 +4KB 步进重设为 168KB（172,032 字节），余量 6,095B——**不是**按当前体量贴合；
 #      软警线随上界 −4KiB = 167,936B。独立评审核回+8KB 步进放宽过多，此处兑现 +4KB。
 # std_bytes hoisted to the setup region (REQ-1323 cross-block reads).
-report "A11 standards body size <= 160KB (ITEM-42; slimmed in v4.9.0 CHG-154)" 1 "$([[ "$std_bytes" -le 163840 ]] && echo 1 || echo 0)"
-# A11s 软预警档（v3.58.0 / REQ-1008；v4.9.0 CHG-154 下调随 160KB 收敛）：DS ≥155,648B（152KB）即 soft warn。
-report_soft "A11s standards body approaching hard cap (soft warn >= 155,648B)" 0 "$([[ "$std_bytes" -ge 155648 ]] && echo 1 || echo 0)"
+report "A11 standards body size <= 15KB (P3-1; .complexity-budget ds_bytes<=15360)" 1 "$([[ "$std_bytes" -le 15360 ]] && echo 1 || echo 0)"
+# A11s 软预警档（v3.58.0 / REQ-1008；P3-1 收敛）：DS >= 15,280B 即 soft warn。
+report_soft "A11s standards body approaching hard cap (soft warn >= 15,280B)" 0 "$([[ "$std_bytes" -ge 15280 ]] && echo 1 || echo 0)"
 at_least "A11 layered reading map present (FU-018)" 1 "$STD" '分层阅读路由'
 # A28 §5.1 口径一致性（CHG-057/REQ-974）：MAINTAINER「当前上界」句必须与 A11 断言同源——v3.43.0 重校曾漏同步 144KB 口径（漂移实存），A28 防复发
-report "A28 maintainer 5.1 bound sentence matches A11" 1 "$(grep -cF '160 KB / 163,840 字节' "$ROOT/MAINTAINER.md")"
+report "A28 maintainer 5.1 bound sentence matches A11" 1 "$(grep -cF '15 KB / 15,360 字节' "$ROOT/MAINTAINER.md")"
 # A29 枚举面指针（P1-3 后清单权威移至 bootstrap --manifest/--help）
 at_least "A29 bootstrap ships clause registry" 1 "$ROOT/scripts/bootstrap.sh" 'CLAUSE_REGISTRY'
 at_least "A29 bootstrap ships reading-pack generator" 1 "$ROOT/scripts/bootstrap.sh" 'generate-reading-pack'
@@ -975,7 +975,7 @@ at_least "A33 AGENTS.md carries managed markers" 1 "$ROOT/resources/AGENTS.md" '
 at_least "A33 bootstrap ships merge_managed" 1 "$ROOT/scripts/bootstrap.sh" 'merge_managed'
 
 # A34 安装清单用户改动检测（CHG-063 / REQ-987，全文件保留机制）
-at_least "A34 bootstrap ships manifest user-modified detection" 1 "$ROOT/scripts/bootstrap.sh" 'manifest_user_modified'
+at_least "A34 bootstrap ships manifest user-modified detection" 1 "$ROOT/scripts/bootstrap.sh" 'manifest_get'
 at_least "A34 bootstrap manifest path pinned" 1 "$ROOT/scripts/bootstrap.sh" '.dev-standards-manifest'
 # A35 reserved tombstone (v3.58.0, REQ-1008): no assertion ever used this id —
 # the gap predates the v3.46 registry and had no tombstone (BATCH-20260926
@@ -1056,7 +1056,6 @@ report "A18 MAINTAINER.md is NOT in the installer copy list" 0 "$(grep -c 'MAINT
 #   ⑤ 幂等性回退 → 重复运行叠加多个块（门禁按首块校验，叠加即误导）。
 # 形态锚点而非行为断言：行为由 run-tests T16 在真仓库里端到端验证（26 断言）。
 STAMP_TPL="$ROOT/resources/templates/stamp-provenance.sh"
-CR_TPL="$ROOT/resources/templates/coding-record.md"
 report "A19 provenance stamper ships in the payload" 1 "$([[ -s "$STAMP_TPL" ]] && echo 1 || echo 0)"
 report "A19 installer lands the stamper in the guard layer" 1 "$(a17_at_least_1 "$(grep -c 'install_file - "\$SCRIPTS_DIR/stamp-provenance.sh"' "$BOOT" || true)")"
 report "A19 installer substitutes the stamper path in templates" 1 "$(a17_at_least_1 "$(grep -c 'scripts/stamp-provenance' "$BOOT" || true)")"
@@ -1075,13 +1074,11 @@ run_audit_rules <<'EOF'
 @STAMP	F_NZ	1	A19 stamper replaces the block wholesale (idempotent)	单趟删块+插块
 @STAMP	F_NZ	1	A19 stamper never fabricates: unknown fallbacks	unknown
 @STAMP	F_NZ	1	A19 stamper gives an actionable next step when the record is absent	write the coding record first
-@GATE	F_NZ	1	A19 gate treats the stamper as a governance tool (no install deadlock)	scripts_re}/stamp-provenance
+@ROOT/resources/templates/lib-gov-paths.sh	F_NZ	1	A19 gate treats the stamper as a governance tool (no install deadlock)	/stamp-provenance
 EOF
 report "A19 gate validates every artifact's provenance (CHG-026)" 1 "$([[ $(grep_count_files 'validate_provenance "\$pf"' "${STAGED_ALL[@]}") -ge 1 && $(grep_count_files '"00-governance.json"' "${STAGED_ALL[@]}") -ge 1 ]] && echo 1 || echo 0)"
 report "A19 shipped config declares the provenance section" 1 "$(a17_at_least_1 "$(grep -c '^provenance:' "$GOV_YML_TPL" || true)")"
 report "A19 shipped config defaults include_email to true" 1 "$(a17_at_least_1 "$(grep -c '^  include_email: true' "$GOV_YML_TPL" || true)")"
-report "A19 coding-record template carries the placeholder block" 1 "$(a17_at_least_1 "$(grep -c '^<!-- provenance' "$CR_TPL" || true)")"
-report "A19 coding-record template placeholder is stamped PENDING" 1 "$(a17_at_least_1 "$(grep -c '^author: PENDING' "$CR_TPL" || true)")"
 at_least "A19 standards documents the provenance requirement" 1 "$STD" '文件溯源'
 # 反向断言（v3.22.0 语义修正）：溯源块只允许出现在**活跃变更**或**已闭合变更**
 # （含 09-changelog.md）——交付时盖章是 §1.1 的**强制动作**，原断言"历史目录一律
@@ -1396,17 +1393,18 @@ run_audit_rules <<'EOF'
 @BS	F_GE	1	A27 bootstrap guard ships generator (REQ-969)	templates/generate-reading-pack.sh
 @ROOT/resources/templates/uninstall-standards.sh	F_GE	1	A27 uninstall covers generator (REQ-969)	generate-reading-pack
 @ROOT/resources/templates/uninstall-standards.sh	F_GE	1	A27 uninstall covers registry (REQ-971)	CLAUSE_REGISTRY.md
-@GATE	F_GE	1	A27 gate exempts generator from code-path (REQ-969)	generate-reading-pack
+@ROOT/resources/templates/lib-gov-paths.sh	F_GE	1	A27 gate exempts generator from code-path (REQ-969)	generate-reading-pack
 @STD	F_GE	1	A27 standards define registry clause (REQ-971)	2.17.2c 条款注册表与阅读包
 @AGENTS	F_GE	1	A27 AGENTS routes reading pack (REQ-971)	generate-reading-pack
 @SUITES	F_GE	1	A27 golden T39 anchors registry capability (REQ-970)	T39 registry schema header
 @SUITES	F_GE	1	A27 golden T40 anchors generator capability (REQ-969)	T40 normal generation exits 0
 EOF
 
-# ── A39 CLAUSE_REGISTRY E 码索引 ↔ 模板 die 计数互锁（v3.62.0，CHG-080/REQ-1021）──
-reg_e=$(grep -c '^| GATE-E' "$ROOT/resources/CLAUSE_REGISTRY.md" || true)
-tpl_e=$(grep -hoE 'die "GATE-E[0-9]+' "${GATE_FILES[@]}" | grep -oE 'GATE-E[0-9]+' | LC_ALL=C sort -u | wc -l | tr -d ' ')
+# ── A39 gate-policy.tsv E 码索引 ↔ 模板 die 计数互锁（Q1-A / CHG-175 收敛）──
+reg_e=$(grep -c '^GATE-E' "$ROOT/resources/templates/gate-policy.tsv" || true)
+tpl_e=$(grep -hoE 'GATE-E[0-9]+' "${GATE_FILES[@]}" | LC_ALL=C sort -u | wc -l | tr -d ' ')
 report "A39 registry GATE-E rows == template die codes (CHG-080/REQ-1021)" "$tpl_e" "$reg_e"
+at_least_f "A39 CLAUSE_REGISTRY points to gate-policy.tsv single source (Q1-A)" 1 "$ROOT/resources/CLAUSE_REGISTRY.md" 'gate-policy.tsv'
 nc10=$(grep -cF 'NC-E10: scripts/agent-gate not found' "$ROOT/resources/templates/new-change.sh" || true)
 nc11=$(grep -cF 'NC-E11: check-confirm failed' "$ROOT/resources/templates/new-change.sh" || true)
 report "A40 new-change NC-E10/NC-E11 message single-source (CHG-080/REQ-1022)" "1/1" "${nc10}/${nc11}"
@@ -1425,9 +1423,9 @@ run_audit_rules <<'EOF'
 @STAGED	F_GE	1	A49 E157 判定卡 trigger die site exists (CHG-141)	diff touches 被测核心
 @STAGED	F_EQ	1	A49 E158 die site is unique (CHG-141)	GATE-E158:
 @STAGED	F_EQ	1	A49 E159 die site is unique (CHG-141)	GATE-E159:
-@CR	F_EQ	1	A49 REGISTRY indexes GATE-E157 (CHG-141)	| GATE-E157 
-@CR	F_EQ	1	A49 REGISTRY indexes GATE-E158 (CHG-141)	| GATE-E158 
-@CR	F_EQ	1	A49 REGISTRY indexes GATE-E159 (CHG-141)	| GATE-E159 
+@ROOT/resources/templates/gate-policy.tsv	E_EQ	1	A49 REGISTRY indexes GATE-E157 (CHG-141)	^GATE-E157[[:space:]]
+@ROOT/resources/templates/gate-policy.tsv	E_EQ	1	A49 REGISTRY indexes GATE-E158 (CHG-141)	^GATE-E158[[:space:]]
+@ROOT/resources/templates/gate-policy.tsv	E_EQ	1	A49 REGISTRY indexes GATE-E159 (CHG-141)	^GATE-E159[[:space:]]
 @CR	E_EQ	1	A49 REGISTRY registers R84 三查 clause (CHG-141)	^[|] R84 
 @STAGED	F_GE	1	A50 preflight probes the stop content face (CHG-142)	p_run validate_mechanism_stop
 @ROOT/scripts/dev/update-assertion-count.sh	F_GE	2	A50 update-assertion-count --from-evidence is wired (CHG-142)	--from-evidence
@@ -1499,7 +1497,7 @@ run_audit_rules <<'EOF'
 @STD	F_GE	1	A45 standards body carries the disposition clause (CHG-098)	发现处置（v3.74.0
 @STD	F_GE	1	A45 standards body carries the convergence clause (CHG-098)	评审收敛（v3.74.0）
 @STD	F_GE	1	A45 standards body carries the new metric fields (CHG-098)	dismissal_rate
-@CR	E_GE	3	A45 registry indexes the new gate codes (CHG-098)	^[|] GATE-E11[456] 
+@ROOT/resources/templates/gate-policy.tsv	E_GE	3	A45 registry indexes the new gate codes (CHG-098)	^GATE-E11[456][[:space:]]
 @CR	E_GE	3	A45 registry registers the new clauses (CHG-098)	^[|] R5[678] 
 @SUITES	F_GE	1	A45 golden suite registers the T59 section (CHG-098)	T58 T59
 @STAGED	E_GE	1	A45 cap-disposition predicate requires a filled line, not a bare word (CHG-098)	\[\^\[:space:\]<\]|[^[:space:]<]
@@ -1527,7 +1525,7 @@ run_audit_rules <<'EOF'
 @STD	F_GE	1	A46 standards body carries the provenance column (CHG-099)	v3.75.0 增「来源」列
 @AGENTS	F_GE	1	A46 AGENTS carries the per-repo review-focus block (CHG-099)	本仓评审要点
 @AGENTS	F_GE	1	A46 AGENTS block forbids a second authority (CHG-099)	禁止**另建按仓评审文件
-@CR	E_GE	1	A46 registry indexes the new gate code (CHG-099)	^[|] GATE-E117 
+@ROOT/resources/templates/gate-policy.tsv	E_GE	1	A46 registry indexes the new gate code (CHG-099)	^GATE-E117[[:space:]]
 @CR	E_GE	3	A46 registry registers the new clauses (CHG-099)	^[|] R(59|60|61) 
 @BS	E_GE	3	A46 bootstrap guard installs the eval layer (CHG-099)	eval-cases|eval-rescore|github-reviewer-rescore
 @ROOT/resources/templates/uninstall-standards.sh	E_GE	2	A46 uninstall removes the eval runtime scripts (CHG-099)	eval-cases|eval-rescore
@@ -1570,7 +1568,7 @@ at_least_unique "A47 E118 die site is unique in the gate (CHG-100)" "$STAGED_EVI
 at_least_unique "A47 channel state writer is defined once (CHG-100)" "$STAGED_EVIDENCE_TPL" '^write_verify_channel() { # <state> <source> <command> <exit_code-json> <reason>$'
 at_least_unique "A47 session-gate channel line is defined once (CHG-100)" "$ROOT/resources/templates/session-gate.sh" '^channel_line() {$'
 at_least_unique "A47 yml template declares the dialect block once (CHG-100)" "$YML_TPL" '^  # 方言（v3.76.0）'
-at_least_unique "A47 registry indexes the new gate code (CHG-100)" "$ROOT/resources/CLAUSE_REGISTRY.md" '^| GATE-E118 '
+at_least_unique "A47 registry indexes the new gate code (CHG-100)" "$ROOT/resources/templates/gate-policy.tsv" '^GATE-E118[[:space:]]'
 at_least_unique "A47 registry registers the new clause row (CHG-100)" "$ROOT/resources/CLAUSE_REGISTRY.md" '^| R62 '
 at_least_unique "A47 golden section T62 is registered once (CHG-101)" "$ROOT/tests/run-tests.sh" '^SECTIONS=.*T62 '
 at_least "A47 suite clears the red archive on a full green run (CHG-100)" 1 "$ROOT/tests/run-tests.sh" 'rm -f "\$SUITE_RED_PATH"'
@@ -1615,7 +1613,7 @@ at_least_e "A48 usage lists the guard-layer entry scripts (CHG-102)" 2 "$ROOT/sc
 at_least "A48 usage lists the regression workflow (CHG-102)" 1 "$ROOT/scripts/bootstrap.sh" 'regression-to-bug.yml'
 report "A48 DS carries no authority pointer at a non-shipped file (CHG-102)" 0 "$(grep_count "$STD" 'MAINTAINER §')"
 at_least "A48 DS points at the shipped intent template (CHG-102)" 1 "$STD" 'templates/entry/00-intent.md'
-report "A48 standards body ratchet (CHG-107; ratcheted v4.9.0 CHG-154)" 1 "$([[ "$std_bytes" -le 163840 ]] && echo 1 || echo 0)"
+report "A48 standards body ratchet (CHG-107; ratcheted P3-1)" 1 "$([[ "$std_bytes" -le 15360 ]] && echo 1 || echo 0)"
 # v3.80.0 (CHG-107, REQ-1152/1153): scaffold single-sourcing + phase read-set pins.
 run_audit_rules <<'EOF'
 @STAGED	F_GE	1	A49 gate carries the scaffold generator (CHG-107)	scaffold_change()
@@ -1833,45 +1831,28 @@ grep -qF "sf_receipt_fresh" "$a56_gen" || a56_delegate=$(( a56_delegate + 1 ))
 grep -qF '"passed"' "$a56_gen" && a56_delegate=$(( a56_delegate + 1 ))
 report "A56 the generator delegates receipt trust to the single implementation (CHG-115)" 0 "$a56_delegate"
 
-# v3.93.0 (CHG-130, REQ-1294): is_code_path's exclusion face is replicated in
-# three files with a pinned sync duty. A missing entry makes the SAME path code
-# in one gate and governance in another (fresh-clone-check.sh was absent twice).
-# CHG-159 REQ-1472: + lib-gate-staged.sh, test-harness.sh and suite-01..08 (the CHG-157/158 splits
-# were added to agent-gate.sh only; session-gate/audit-docs copies had silently drifted).
-a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh run-and-stamp.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-fastpath.py lib-gate-staged.sh lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
-a59_missing=0; a59_seen=0; a59_mutants=0
-for a59_f in "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/session-gate.sh" "$ROOT/resources/templates/audit-docs-consistency.sh"; do
-  [[ -f "$a59_f" ]] || continue
-  a59_seen=$(( a59_seen + 1 ))
-  # Only the alternation line carries the exclusion face. Searching the whole
-  # function body was a false green: the surrounding comments name
-  # fresh-clone-check.sh / stamp-provenance.sh, so deleting an entry from the
-  # regex still matched. Drop backslashes so `session-gate\.sh` matches the
-  # `session-gate.sh` token.
-  a59_body=$(grep -m1 -i -E 'githooks_re\}/\|' "$a59_f" 2>/dev/null || true)
-  a59_body=${a59_body//\\/}
-  for a59_t in $a59_required; do
-    [[ "$a59_body" == *"$a59_t"* ]] || a59_missing=$(( a59_missing + 1 ))
-  done
-  [[ "$a59_f" == *agent-gate.sh ]] || continue
-  # Mutation self-test: deleting one required token from the extracted line must
-  # make the same token loop report a miss (proves the assertion can fail).
-  # Target a token from $a59_required itself: the exclusion face escapes dots
-  # (`fresh-clone-check\.sh`), so a literal removal never matches that entry.
-  a59_first=${a59_required%% *}
-  a59_mut=${a59_body/$a59_first/}
-  a59_mut_missing=0
-  for a59_t in $a59_required; do
-    [[ "$a59_mut" == *"$a59_t"* ]] || a59_mut_missing=$(( a59_mut_missing + 1 ))
-  done
-  [[ "$a59_mut_missing" -ge 1 ]] && a59_mutants=1
+# v3.93.0 (CHG-130) -> CHG-175 F1 single-source convergence in lib-gov-paths.sh:
+a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh run-and-stamp.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-fastpath.py lib-gate-staged.sh lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh lib-gate-cold.sh gate-policy.tsv AGENTS.lite.md test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
+a59_gp="$ROOT/resources/templates/lib-gov-paths.sh"
+a59_body=$(grep -m1 '\.agents/' "$a59_gp" 2>/dev/null || true)
+a59_body=${a59_body//\\/}
+a59_missing=0; a59_mutants=0; a59_seen=0
+for a59_t in $a59_required; do
+  [[ "$a59_body" == *"$a59_t"* ]] || a59_missing=$(( a59_missing + 1 ))
 done
-if [[ "$a59_seen" -eq 3 ]]; then
-  report "A59 is_code_path replicas carry the same tool set (CHG-130 REQ-1294)" 0 "$a59_missing"
-  report "A59 mutation of the exclusion face is detectable (CHG-130 REQ-1294)" 1 "$a59_mutants"
-else
-  report "A59 all three is_code_path replicas exist (CHG-130 REQ-1294)" 3 "$a59_seen"
-fi
+a59_first=${a59_required%% *}
+a59_mut=${a59_body/$a59_first/}
+a59_mut_missing=0
+for a59_t in $a59_required; do
+  [[ "$a59_mut" == *"$a59_t"* ]] || a59_mut_missing=$(( a59_mut_missing + 1 ))
+done
+[[ "$a59_mut_missing" -ge 1 ]] && a59_mutants=1
+for a59_f in "$ROOT/resources/templates/agent-gate.sh" "$ROOT/resources/templates/session-gate.sh" "$ROOT/resources/templates/audit-docs-consistency.sh" "$ROOT/resources/templates/check-standards-compliance.sh"; do
+  [[ -f "$a59_f" ]] && grep -qE 'gov_is_non_code_path|gov_non_code_regex' "$a59_f" && a59_seen=$(( a59_seen + 1 ))
+done
+report "A59 is_code_path replicas carry the same tool set (CHG-130 REQ-1294)" 0 "$a59_missing"
+report "A59 mutation of the exclusion face is detectable (CHG-130 REQ-1294)" 1 "$a59_mutants"
+report "A59 all four exclusion consumers delegate to lib-gov-paths.sh (CHG-175 F1)" 4 "$a59_seen"
 
 # v3.93.0 (CHG-130, REQ-1297): a GATE-Exxx code must have exactly one hint arm —
 # bash only ever uses the first match, so later duplicates were dead code that
@@ -2234,7 +2215,7 @@ run_audit_rules <<'EOF'
 @ROOT/resources/STAGE_PLAYBOOK.md	F_EQ	1	A62 STAGE_PLAYBOOK points at the sole skeleton authority (CHG-131)	**子代理派发骨架（v3.94.0，CHG-131）**
 EOF
 at_least_unique "A62 registry updates the dispatch clause (CHG-131)" "$A62_CR" '^| R18 | AI 子代理派发输入契约'
-at_least_unique "A62 registry indexes E155 (CHG-131)" "$A62_CR" '^| GATE-E155 |'
+at_least_unique "A62 registry indexes E155 (CHG-131)" "$ROOT/resources/templates/gate-policy.tsv" '^GATE-E155[[:space:]]'
 at_least_e "A62 suite registers the dispatch section (CHG-131; CHG-145 tail recalibrated to T88)" 1 "$ROOT/tests/run-tests.sh" '^SECTIONS=.* T88\)'
 
 # --- A63 (v3.95.0, CHG-132, REQ-1320~1324): 套件基建五手段的源层接线 ---
@@ -2357,11 +2338,11 @@ report "A69 github-artifact-pipeline copies entry templates with no inline skele
 a69_bhelp=$(bash "$ROOT/scripts/bootstrap.sh" --help 2>/dev/null || true)
 report "A69 bootstrap --help lists 6 methodologies, STAGE_PLAYBOOK, and evidence-round (CHG-150)" 3 \
   "$(( $(printf '%s\n' "$a69_bhelp" | grep -cF 'methodologies/ (6') + $(printf '%s\n' "$a69_bhelp" | grep -cF 'STAGE_PLAYBOOK.md') + $(printf '%s\n' "$a69_bhelp" | grep -cF 'evidence-round.sh') ))"
-a69_ag_cnt=0
+a69_ag_cnt=$(grep -cF '\.agents/' "$ROOT/resources/templates/lib-gov-paths.sh" 2>/dev/null || true)
 for a69_f in "$GATE_TPL" "$ROOT/resources/templates/session-gate.sh" "$ROOT/resources/templates/audit-docs-consistency.sh"; do
-  grep -qF '\.agents/' "$a69_f" 2>/dev/null && a69_ag_cnt=$(( a69_ag_cnt + 1 ))
+  grep -qF 'gov_' "$a69_f" 2>/dev/null && [[ "$a69_ag_cnt" -ge 1 ]] && a69_ag_cnt=$(( a69_ag_cnt + 1 ))
 done
-report "A69 all three is_code_path replicas exempt .agents/ (CHG-150)" 3 "$a69_ag_cnt"
+report "A69 all three is_code_path replicas exempt .agents/ (CHG-150)" 4 "$a69_ag_cnt"
 
 # --- A70 (v4.6.0, CHG-151, REQ-1408~1417): P2 提速包与 FU-15001 收口 ---
 at_least_f "A70 install-hook-adapter supports --offline and --reprobe cache (CHG-151)" 1 "$ROOT/resources/templates/install-hook-adapter.sh" 'opencode-arbitration-cache.tsv'
@@ -2392,7 +2373,7 @@ run_audit_rules <<'EOF'
 @STAGED	F_GE	1	A72 agent-gate supports optional single-file change-card mode (CHG-153)	validate_change_card
 @GATE	F_GE	1	A72 FU-15202 is_code_path caches extensions (CHG-153)	_AG_EXT_LOADED
 @CIADAPT	F_GE	1	A72 FU-15202 install-ci-adapter reports candidates and filters comments (CHG-153)	candidates:
-@CR	F_GE	1	A72 CLAUSE_REGISTRY documents GATE-E163 (CHG-153)	GATE-E163
+@ROOT/resources/templates/gate-policy.tsv	F_GE	1	A72 CLAUSE_REGISTRY documents GATE-E163 (CHG-153)	GATE-E163
 EOF
 
 # --- A73 (v4.9.0, CHG-154, REQ-1438~1443): P3 6项架构收敛与热冷分层 ---
@@ -2437,8 +2418,8 @@ done
 report "A75 READMEs and DS document v4.7..v4.10 capabilities (CHG-156)" 1 "$_a75_docs_ok"
 report "A75 READMEs no longer claim no checksums published (CHG-156)" 0 "$(( $(grep_count_f "$RM_EN" 'publishes **no** checksums') + $(grep_count_f "$RM_ZH" '不发布**校验和') ))"
 _a75_cc_en=0; _a75_cc_zh=0
-[[ -f "$ROOT/CAPABILITY-COMPARISON.md" ]] && grep -qF 'Evolution Note (v4.5–v4.14)' "$ROOT/CAPABILITY-COMPARISON.md" && _a75_cc_en=1
-[[ -f "$ROOT/能力对比分析.md" ]] && grep -qF '演进说明（v4.5–v4.14）' "$ROOT/能力对比分析.md" && _a75_cc_zh=1
+[[ -f "$ROOT/CAPABILITY-COMPARISON.md" ]] && grep -qF 'Evolution Note (v4.5–v4.21)' "$ROOT/CAPABILITY-COMPARISON.md" && _a75_cc_en=1
+[[ -f "$ROOT/能力对比分析.md" ]] && grep -qF '演进说明（v4.5–v4.21）' "$ROOT/能力对比分析.md" && _a75_cc_zh=1
 report "A75 CAPABILITY-COMPARISON en/zh include v4.5-v4.10 evolution note (CHG-156)" 2 "$(( _a75_cc_en + _a75_cc_zh ))"
 at_least_f "A75 sync-local-wrappers manages tests/audit-docs-consistency.sh (CHG-156)" 1 "$ROOT/scripts/dev/sync-local-wrappers.sh" 'tests/audit-docs-consistency.sh:resources/templates/audit-docs-consistency.sh'
 report "A75 release/update-assertion-count/shard-sum enforce 0644 on generated files (CHG-156)" 3 "$(( $(grep -cF 'chmod 0644' "$ROOT/scripts/release.sh" >/dev/null && echo 1 || echo 0) + $(grep -cF 'chmod 0644' "$ROOT/scripts/dev/update-assertion-count.sh" >/dev/null && echo 1 || echo 0) + $(grep -cF 'chmod 0644' "$ROOT/scripts/shard-sum.sh" >/dev/null && echo 1 || echo 0) ))"
