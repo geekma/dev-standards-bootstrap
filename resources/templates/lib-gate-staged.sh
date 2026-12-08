@@ -530,6 +530,8 @@ die_e03() { die "GATE-E03: $*"; }
 die_e04() { die "GATE-E04: $*"; }
 die_e05() { die "GATE-E05: $*"; }
 die_e06() { die "GATE-E06: $*"; }
+die_e02() { die "GATE-E02: $*"; }; die_e28() { die "GATE-E28: $*"; }; die_e48() { die "GATE-E48: $*"; }; die_e49() { die "GATE-E49: $*"; }
+die_e64() { die "GATE-E64: $*"; }; die_e71() { die "GATE-E71: $*"; }; die_e142() { die "GATE-E142: $*"; }; die_e150() { die "GATE-E150: $*"; }
 
 working_code_changed() {
   local files f
@@ -734,7 +736,7 @@ is_change_reopened() { # <id> -> 0 if explicitly reopened via agent-gate reopen
 }
 reopen_change_cmd() { # <CHG> [--reason <text>]
   local id="${1:-}" reason="explicit reopen"
-  [[ -n "$id" && "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "GATE-E02: usage: scripts/agent-gate reopen <CHG> [--reason <text>]"
+  [[ -n "$id" && "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die_e02 "usage: scripts/agent-gate reopen <CHG> [--reason <text>]"
   shift || true
   [[ "${1:-}" == "--reason" && -n "${2:-}" ]] && reason="$2"
   mkdir -p "$repo_root/.agent-state" 2>/dev/null || true
@@ -751,10 +753,10 @@ check_closed_chg_lock() { # <ids...> — Closed-CHG Immutability Lock (v4.22)
     [[ -n "$d" ]] || continue
     if is_batch_dir "$d"; then
       if git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null && git show "HEAD:$d/09-changelog.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")"; then
-        die "GATE-E71: closed-CHG immutability lock — $cid is already closed and committed in $d/09-changelog.md; open a new CHG or run 'scripts/agent-gate reopen $cid'"
+        die_e71 "closed-CHG immutability lock — $cid is already closed and committed in $d/09-changelog.md; open a new CHG or run 'scripts/agent-gate reopen $cid'"
       fi
     elif git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null || git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null; then
-      die "GATE-E71: closed-CHG immutability lock — $cid is already closed and committed ($d); open a new CHG or run 'scripts/agent-gate reopen $cid'"
+      die_e71 "closed-CHG immutability lock — $cid is already closed and committed ($d); open a new CHG or run 'scripts/agent-gate reopen $cid'"
     fi
   done
 }
@@ -766,7 +768,7 @@ check_staged_diff_guard() { # <files> — real-diff risk escalation & scope circ
     [[ -n "$f" ]] || continue
     is_code_path "$f" || continue
     code_n=$(( code_n + 1 ))
-    [[ -z "$sens_hit" ]] && printf '%s' "$f" | grep -qiE "$sens_re" && sens_hit="$f"
+    [[ -z "$sens_hit" ]] && grep -qiE "$sens_re" <<< "$f" && sens_hit="$f"
   done <<< "$files"
   [[ "$code_n" -gt 0 ]] || return 0
   loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1} END{print s+0}')
@@ -778,13 +780,13 @@ check_staged_diff_guard() { # <files> — real-diff risk escalation & scope circ
       rec=$(gov_record "$cd_dir/00-governance.json" "$cur_id" 2>/dev/null || true)
       rk=$(json_field "$rec" risk_level 2>/dev/null || true)
       if [[ "$rk" == "L0" || "$rk" == "L1" ]]; then
-        die "GATE-E28: staged diff touches sensitive path '$sens_hit' — $cur_id risk=$rk cannot carry sensitive changes; escalate to L2/L3 (or set AGENT_GUARD_ALLOW_RISK_OVERRIDE=1 with justification)"
+        die_e28 "staged diff touches sensitive path '$sens_hit' — $cur_id risk=$rk cannot carry sensitive changes; escalate to L2/L3 (or set AGENT_GUARD_ALLOW_RISK_OVERRIDE=1 with justification)"
       fi
     fi
   fi
   if [[ "${AGENT_GUARD_ALLOW_SCOPE_OVERRUN:-0}" != "1" ]] && { [[ "$code_n" -gt "$max_f" ]] || [[ "${loc:-0}" -gt "$max_l" ]]; }; then
     if [[ ! -s "$repo_root/.agent-state/review-plan.json" ]] || ! grep -q '"sharded_review":true' "$repo_root/.agent-state/review-plan.json" 2>/dev/null; then
-      die "GATE-E142: scope overrun circuit breaker (staged_files=$code_n > $max_f or staged_loc=${loc:-0} > $max_l) — split into batches or run 'scripts/agent-gate review-plan ${cur_id:-<CHG>} --write' for sharded parallel deep review"
+      die_e142 "scope overrun circuit breaker (staged_files=$code_n > $max_f or staged_loc=${loc:-0} > $max_l) — split into batches or run 'scripts/agent-gate review-plan ${cur_id:-<CHG>} --write' for sharded parallel deep review"
     fi
   fi
 }
@@ -804,7 +806,7 @@ run_static_checks() { # .agent-governance.yml static_checks adapter (v4.25, Bug-
     else
       bash -c "$cmd" >/dev/null 2>&1 || rc=$?
     fi
-    [[ "$rc" -eq 0 ]] || die "GATE-E64: static_checks failed (rc=$rc, cmd='$cmd') — fix violation or update .agent-governance.yml static_checks (Bug-to-Rule Ratchet)"
+    [[ "$rc" -eq 0 ]] || die_e64 "static_checks failed (rc=$rc, cmd='$cmd') — fix violation or update .agent-governance.yml static_checks (Bug-to-Rule Ratchet)"
   done <<< "$cmds"
 }
 
@@ -1032,7 +1034,7 @@ gate_staged_dispatch() {
       if is_batch_dir "$d"; then
         if [[ -e "$d/09-changelog.md" || -L "$d/09-changelog.md" ]] \
            && grep -qE "$(anchor_re "$id")" "$d/09-changelog.md" 2>/dev/null; then
-          die "GATE-E71: change $id is already closed ($d/09-changelog.md carries a '## $id' section) — open a new change id or run 'scripts/agent-gate reopen $id' (standards §2.15 rule 4, FU-015)"
+          die_e71 "change $id is already closed ($d/09-changelog.md carries a '## $id' section) — open a new change id or run 'scripts/agent-gate reopen $id' (standards §2.15 rule 4, FU-015)"
         fi
       elif [[ -e "$d/09-changelog.md" || -L "$d/09-changelog.md" || -e "$d/05-delivery.md" ]]; then
         die "GATE-E72: change $id is already closed ($d/09-changelog.md or 05-delivery.md exists) — open a new change id or run 'scripts/agent-gate reopen $id' (standards §2.15 rule 4, FU-015)"

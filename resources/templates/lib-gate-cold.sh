@@ -1104,6 +1104,16 @@ _cold_defect_metrics() { # -> "<bugs> <escaped> <erate> <fps> <reopened> <rrate>
   [[ "$fp_tot" -gt 0 ]] && rrate=$(awk -v r="$fp_re" -v t="$fp_tot" 'BEGIN{printf "%.2f", r/t}')
   printf '%s %s %s %s %s %s' "$b_tot" "$b_esc" "$erate" "$fp_tot" "$fp_re" "$rrate"
 }
+_cold_budget_metrics() {
+  local desc="${1:-0}" d_b=0 t_b=0 f sz sr=0 doc_r="null" esc_r="null"
+  if [[ -d "${change_root:-docs/changes}" ]]; then
+    while IFS= read -r f; do [[ -f "$f" ]] || continue; sz=$(wc -c < "$f" 2>/dev/null | tr -d '[:space:]'); t_b=$(( t_b + ${sz:-0} )); [[ "$f" == *.md ]] && d_b=$(( d_b + ${sz:-0} )); done < <(find "${change_root:-docs/changes}" -type f 2>/dev/null)
+  fi
+  [[ "$t_b" -gt 0 ]] && doc_r=$(awk -v d="$d_b" -v t="$t_b" 'BEGIN{printf "%.2f", d/t}')
+  [[ -f ".agent-governance.yml" ]] && sr=$(grep -cE '^[[:space:]]*-?[[:space:]]*cmd:' ".agent-governance.yml" 2>/dev/null || echo 0)
+  [[ "${desc:-0}" -gt 0 ]] && esc_r=$(awk -v s="$sr" -v d="$desc" 'BEGIN{r=s/d; if(r>1)r=1; printf "%.2f", r}')
+  printf '%s null null %s' "$doc_r" "$esc_r"
+}
 emit_metrics() {
   local sum=0 jmode=0 rpt=""
   while [[ $# -gt 0 ]]; do
@@ -1137,11 +1147,12 @@ emit_metrics() {
       _retire=$(awk -F'\t' 'NF>=4{c=$1;k=$4;seen[c]=1;if(k=="DIE")d[c]++;else a[c]++} END{s="";for(c in seen)if(d[c]+0==0&&a[c]+0>=3)s=s (s?",":"") "\"" c "\"";printf "[%s]",s}' "${repo_root:-.}/.agent-state/gate-friction.tsv" 2>/dev/null || echo "[]")
     fi
     read -r _dm_bugs _dm_esc _dm_erate _dm_fps _dm_reop _dm_rrate <<< "$(_cold_defect_metrics)"
+    local _bm_doc _bm_eng _bm_beh _bm_esc; read -r _bm_doc _bm_eng _bm_beh _bm_esc <<< "$(_cold_budget_metrics "$_dm_esc")"
     local _fp=""
     if _fp=$(_ag_fastpath_py 2>/dev/null); then
-      python3 "$_fp" metrics-summary "$jmode" "$rpt" "$_cutoff" "$_retire" "$_rv_recall" "$_dm_bugs" "$_dm_esc" "$_dm_erate" "$_dm_fps" "$_dm_reop" "$_dm_rrate" <<< "$_raw" && return 0
+      python3 "$_fp" metrics-summary "$jmode" "$rpt" "$_cutoff" "$_retire" "$_rv_recall" "$_dm_bugs" "$_dm_esc" "$_dm_erate" "$_dm_fps" "$_dm_reop" "$_dm_rrate" "$_bm_doc" "$_bm_eng" "$_bm_beh" "$_bm_esc" <<< "$_raw" && return 0
     fi
-    awk -v jmode="$jmode" -v rpt="$rpt" -v cutoff="$_cutoff" -v retire="$_retire" -v rrecall="$_rv_recall" -v dbugs="$_dm_bugs" -v desc="$_dm_esc" -v derate="$_dm_erate" -v dfps="$_dm_fps" -v dreop="$_dm_reop" -v drrate="$_dm_rrate" '
+    awk -v jmode="$jmode" -v rpt="$rpt" -v cutoff="$_cutoff" -v retire="$_retire" -v rrecall="$_rv_recall" -v dbugs="$_dm_bugs" -v desc="$_dm_esc" -v derate="$_dm_erate" -v dfps="$_dm_fps" -v dreop="$_dm_reop" -v drrate="$_dm_rrate" -v bdoc="$_bm_doc" -v beng="$_bm_eng" -v bbeh="$_bm_beh" -v besc="$_bm_esc" '
       function jesc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\t\r\n]/, " ", s); return s }
       function hesc(s) { gsub(/&/, "\\&amp;", s); gsub(/</, "\\&lt;", s); gsub(/>/, "\\&gt;", s); gsub(/"/, "\\&quot;", s); return s }
       BEGIN { c=0; l0=0; l1=0; l2=0; l3=0; ready=0; rr=0; ftot=0; fint=0; fpre=0; fr_tot=0; nl=0; dfreq=0 }
@@ -1198,7 +1209,7 @@ emit_metrics() {
         } else if (jmode == 1) {
           printf "{\"changes\":%d,\"by_risk\":{\"L0\":%d,\"L1\":%d,\"L2\":%d,\"L3\":%d},\"delivery_ready\":%d,\"review_rounds\":%d,\"findings_total\":%d,\"findings_introduced\":%d,\"findings_pre_existing\":%d,\"friction_events\":%d,\"top_friction\":\"%s\",\"bugs_total\":%d,\"escaped_bugs\":%d,\"escape_rate\":%s,\"fingerprints_total\":%d,\"reopened_fingerprints\":%d,\"same_fp_reopen_rate\":%s,\"rework_rounds_avg\":%s,\"first_pass_rate\":%s,\"review_recall\":%s,\"lead_time_median_h\":%s,\"lead_time_p90_h\":%s,\"delivery_freq_30d\":%d,\"local_change_failure_rate\":%s,\"rule_retirement_candidates\":%s,\"doc_overhead_ratio\":%s,\"engineering_finding_ratio\":%s,\"behavior_tc_ratio\":%s,\"escaped_defect_to_rule_rate\":%s}\n",
             c, l0, l1, l2, l3, ready, rr, ftot, fint, fpre, fr_tot, jesc(top_code),
-            dbugs+0, desc+0, derate, dfps+0, dreop+0, drrate, ravg, fprate, rrecall, lt_med, lt_p90, dfreq, cfr, retire, "null", "null", "null", "null"
+            dbugs+0, desc+0, derate, dfps+0, dreop+0, drrate, ravg, fprate, rrecall, lt_med, lt_p90, dfreq, cfr, retire, bdoc, beng, bbeh, besc
         } else {
           printf "metrics summary: changes=%d (L0=%d L1=%d L2=%d L3=%d) delivery_ready=%d\n", c, l0, l1, l2, l3, ready
           printf "metrics dora: lead_time_median_h=%s lead_time_p90_h=%s delivery_freq_30d=%d local_change_failure_rate=%s\n", lt_med, lt_p90, dfreq, cfr
@@ -1206,7 +1217,7 @@ emit_metrics() {
           printf "metrics friction: events=%d top=%s (%d) retirement=%s\n", fr_tot, top_code, top_n, retire
           printf "metrics review: rework_rounds_avg=%s first_pass_rate=%s review_recall=%s\n", ravg, fprate, rrecall
           printf "metrics defects: bugs=%d escaped=%d escape_rate=%s fingerprints=%d reopened=%d same_fp_reopen_rate=%s\n", dbugs+0, desc+0, derate, dfps+0, dreop+0, drrate
-          printf "metrics budget: doc_overhead_ratio=null engineering_finding_ratio=null behavior_tc_ratio=null escaped_defect_to_rule_rate=null\n"
+          printf "metrics budget: doc_overhead_ratio=%s engineering_finding_ratio=%s behavior_tc_ratio=%s escaped_defect_to_rule_rate=%s\n", bdoc, beng, bbeh, besc
         }
       }
     ' <<< "$_raw"
@@ -2888,7 +2899,7 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
       echo "policy: OK ($pf)" ;;
     json)
       read -r _nf _nc _t1 _t2 _t3 < <(awk -F'\t' 'NR>1{gsub(/\r/,""); f[$2]=1; n++; if($11=="Tier1-AutoFix")t1++; else if($11=="Tier2-HardBlock")t2++; else if($11=="Tier3-Retire")t3++} END{for(k in f) nf++; printf "%d %d %d %d %d\n",nf+0,n+0,t1+0,t2+0,t3+0}' "$pf")
-      printf '{"families":%d,"total_codes":%d,"tier1_autofix":%d,"tier2_hard_block":%d,"tier3_retire":%d,"core_env_vars":10,"policy_file":"%s"}\n' "$_nf" "$_nc" "$_t1" "$_t2" "$_t3" "$(json_escape "$pf")" ;;
+      printf '{"families":%d,"total_codes":%d,"core_env_vars":10,"tier1_autofix":%d,"tier2_hard_block":%d,"tier3_retire":%d,"policy_file":"%s"}\n' "$_nf" "$_nc" "$_t1" "$_t2" "$_t3" "$(json_escape "$pf")" ;;
     tier)
       awk -F'\t' -v t="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $11==t {printf "%s\t%s\t%s\t%s\n",$1,$2,$3,$4}' "$pf" ;;
     code)

@@ -1194,7 +1194,7 @@ core_changed_files() { # -> newline list of core files in worktree/index/last co
     git -C "$repo_root" diff --name-only HEAD~1 2>/dev/null; } \
     | awk 'NF' | sort -u | grep -E "$(gate_core_paths)" 2>/dev/null || true
 }
-die_e150() { die "GATE-E150: $*"; }
+die_e150() { die_e150 "$*"; }
 tracked_tree_sha() { # -> content hash of the tracked working tree (receipt freshness)
   ( cd "$repo_root" && git ls-files -z | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}' )
 }
@@ -1384,7 +1384,7 @@ plan_consume_check() { # <id>
   _ps=$(_gate_opt plan_strict AGENT_GUARD_PLAN_STRICT 0)
   if ! grep -q '"decision"' "$d/00-governance.json" 2>/dev/null; then
     if [[ "$_ps" == "1" ]]; then
-      die "GATE-E142: $id has no decision in 00-governance.json — expected: an engine decision recorded at begin (scripts/agent-gate plan $id); allowed: AGENT_GUARD_PLAN_STRICT=0 (WARN only) or AGENT_GUARD_ADAPT=0; fix: run plan, then re-run stop; ref: CHG-126 P2-2"
+      die_e142 "$id has no decision in 00-governance.json — expected: an engine decision recorded at begin (scripts/agent-gate plan $id); allowed: AGENT_GUARD_PLAN_STRICT=0 (WARN only) or AGENT_GUARD_ADAPT=0; fix: run plan, then re-run stop; ref: CHG-126 P2-2"
     fi
     echo "agent-gate: WARN — $id has no engine decision (run: scripts/agent-gate plan $id); continuing in WARN mode (P2-2)" >&2
     return 0
@@ -1813,7 +1813,7 @@ validate_stop() {
     append_verify_evidence "- 通道未验证（${vstate}：${vreason}）"
   fi
   if [[ "$vexit" != "0" ]]; then
-    die "GATE-E64: cannot finish: verification command failed (from $vsrc): $vcmd"
+    die_e64 "cannot finish: verification command failed (from $vsrc): $vcmd"
   fi
 }
 
@@ -1826,6 +1826,6 @@ validate_anti_fake_tests() { # <change-dir> — Anti-Fake-Test Layering Gate (v4
   grep -qE 'TC-[0-9]+' "$tf" 2>/dev/null || return 0
   grep -qiE '(grep |rg |test -f|存在性检查|字符串匹配|L0 静态)' "$tf" 2>/dev/null || return 0
   if ! grep -qiE '(L1|L2|E2E|http|curl|pytest|jest|vitest|go test|mvn|cargo test|npm test|bash |python|node |assert|expect|返回|状态变更|失效|退出码|rc=0|四象限|往返|双身份|空集)' "$tf" 2>/dev/null; then
-    die "GATE-E150: anti-fake-test gate — $tf declares TC items backed ONLY by L0 static grep/existence checks with zero L1/L2 runtime behavior assertions (add runtime assertions or register explicit L0豁免; standards §2.5 stage 7)"
+    die_e150 "anti-fake-test gate — $tf declares TC items backed ONLY by L0 static grep/existence checks with zero L1/L2 runtime behavior assertions (add runtime assertions or register explicit L0豁免; standards §2.5 stage 7)"
   fi
 }

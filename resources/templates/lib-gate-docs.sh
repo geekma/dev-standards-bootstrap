@@ -599,7 +599,7 @@ required_docs_present() { # <id> [entry]
   local id="$1" scope="${2:-full}" doc d
   local docs=("${required_docs[@]}")
   [[ "$scope" == "entry" ]] && docs=(00-intent.md 00-governance.json 00.5-communication.md)
-  [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "GATE-E02: invalid change id '$id' (start with [A-Za-z0-9], then alnum/_/-; no dots)"
+  [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die_e02 "invalid change id '$id' (start with [A-Za-z0-9], then alnum/_/-; no dots)"
   d=$(change_dir "$id")
   if is_v5_core_layout "$d"; then
     if [[ "$scope" == "entry" ]]; then docs=(00-governance.json 01-brief.md)
@@ -865,7 +865,7 @@ validate_governance_state() {
   # independence or release authorization. Enforced here, on the record, so it
   # cannot be bypassed by simply dropping artifacts into a BATCH-*/ directory.
   if is_batch_dir "$d" && [[ "$risk" != L0 && "$risk" != L1 ]]; then
-    die "GATE-E28: $d is a change batch but '$id' declares risk_level $risk — batches are L0/L1 only; move '$id' to $change_root/$id/ (standards §1.1)"
+    die_e28 "$d is a change batch but '$id' declares risk_level $risk — batches are L0/L1 only; move '$id' to $change_root/$id/ (standards §1.1)"
   fi
   if is_l1_spec_delta "$d" "$id"; then
     reason86=""
@@ -1121,8 +1121,8 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
   rec=$(gov_record "$d/00-governance.json" "$id")
   [[ -n "$rec" ]] && risk=$(json_field "$rec" risk_level)
   if is_v5_core_layout "$d"; then
-    [[ -s "$d/03-verify.md" ]] || die "GATE-E48: cannot finish: missing $d/03-verify.md (v5 layout)"
-    [[ "$risk" == "L0" || "$risk" == "L1" || -s "$d/05-delivery.md" ]] || die "GATE-E49: cannot finish: missing $d/05-delivery.md (v5 L2/L3 layout)"
+    [[ -s "$d/03-verify.md" ]] || die_e48 "cannot finish: missing $d/03-verify.md (v5 layout)"
+    [[ "$risk" == "L0" || "$risk" == "L1" || -s "$d/05-delivery.md" ]] || die_e49 "cannot finish: missing $d/05-delivery.md (v5 L2/L3 layout)"
     return 0
   fi
   is_l1_spec_delta "$d" "$id" && l1sd=1
@@ -1135,10 +1135,10 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
   if [[ "$risk" == "L0" ]] && grep -qE "$dcl" "$d/05-test-results.md" 2>/dev/null; then
     :
   else
-    [[ -s "$d/05-test-results.md" ]] || die "GATE-E48: cannot finish: missing test evidence $d/05-test-results.md"
+    [[ -s "$d/05-test-results.md" ]] || die_e48 "cannot finish: missing test evidence $d/05-test-results.md"
     stub_guard "$d/05-test-results.md" "$risk" "$id"
   fi
-  [[ -s "$d/09-changelog.md" ]] || die "GATE-E49: cannot finish: missing changelog $d/09-changelog.md"
+  [[ -s "$d/09-changelog.md" ]] || die_e49 "cannot finish: missing changelog $d/09-changelog.md"
   if [[ -e "$d/07-review-report.md" ]] && [[ -s "$d/07-review-report.md" ]]; then
     grep -Eq "${sig_head}(task[-_][A-Za-z0-9_-]+|ses[-_][A-Za-z0-9_-]+)" "$d/07-review-report.md" \
       || die_e85 "$d/07-review-report.md lacks an independent-review signature with a traceable subtask/session id (§2.1.7 'platform / model / task-… or ses-…') — self-reviews posing as reviews are a gate-5 violation (standards §2.5 stage 8, v3.56.0 CHG-069)"
