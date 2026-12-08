@@ -410,6 +410,7 @@ command="${1:-help}"
 unset AGENT_GUARD_DIM_PROBE 2>/dev/null || true
 case "$command" in
   end)           rm -f "$active_file"; echo "agent-gate: active change cleared" ;;
+  reopen)        shift; load_gate_staged; reopen_change_cmd "$@" ;;
   status)        runtime_status "${2:-}" ;;
   help|--help|-h) load_gate_cold --bare; print_help_cmd ;;
   review-models) shift; load_gate_cold; review_models_cmd "$@" ;;

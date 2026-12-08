@@ -85,6 +85,24 @@ assert_finding_disposition() { # <dir> <report-file>
   if [[ -z "$e115" ]] && grep -qE "$dhead" "$f" && [[ "${rows:-0}" -eq 0 ]] && ! grep -qE "$ddecl" "$f"; then
     e115="「发现处置」 section carries no real finding row and no 未命中 declaration"
   fi
+  if [[ -z "$e115" && "${rows:-0}" -gt 0 ]]; then
+    local proc_rows
+    proc_rows=$(awk -F'|' '
+      /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
+      sec && /^#{1,6}[[:space:]]/ { sec=0 }
+      !sec { next }
+      /^[[:space:]]*\|/ {
+        if (NF < 6) next
+        id=$2; desc=$3
+        gsub(/<!--[^>]*-->/,"",id); gsub(/[[:space:]]/,"",id)
+        if (id == "" || id == "编号" || id ~ /^-+$/ || id ~ /^<.*>$/) next
+        if (desc ~ /(文档编号|盖章|provenance|模板措辞|表格对齐|编号跳号|少戳|文档缺节|排版格式|拼写|格式对齐)/ && desc !~ /(逻辑|崩溃|并发|缓存|安全|越权|性能|契约|边界|空值|注入|异常|等值|断言|回归|状态|sql|xss|idor|crash|leak|race|bug|500)/) p++
+      }
+      END { print p+0 }' "$f" 2>/dev/null || true)
+    if [[ "${proc_rows:-0}" -eq "${rows:-0}" ]]; then
+      e115="only process-ceremony findings ($proc_rows/$rows) with zero engineering defects — process compliance belongs to automated gates, not B-layer code review (review-intelligence §0.7)"
+    fi
+  fi
   if [[ -n "$e115" ]]; then
     die "GATE-E115: $d/07-review-report.md $e115 — every finding must be fixed or dismissed with a reason (standards §2.5 stage 8, v3.74.0 CHG-098)"
   fi
@@ -205,10 +223,33 @@ review_plan_json() { # <id> -> one-line plan JSON; no writes, never exits 2
   [[ -n "$rt" ]] || rt="unknown"
   [[ -n "$fam" ]] || fam="unknown"
   cfg=$(review_models_file)
+  local _rp_files _rp_loc
+  _rp_files=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
+  [[ -n "$_rp_files" ]] || _rp_files=$(git diff --name-only --diff-filter=ACMR 2>/dev/null || true)
+  _rp_loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1} END{print s+0}')
+  [[ "${_rp_loc:-0}" -gt 0 ]] || _rp_loc=$(git diff --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1} END{print s+0}')
   if has_real_python3; then
-    python3 - "$cfg" "$(printf '%s' "$roles" | tr ' ' ',')" "$id" "$rt" "$fam" "$clients" "$layers" <<'PY'
+    python3 - "$cfg" "$(printf '%s' "$roles" | tr ' ' ',')" "$id" "$rt" "$fam" "$clients" "$layers" "${_rp_loc:-0}" "$(printf '%s' "$_rp_files" | tr '
+' ',')" <<'PY'
 import json, os, sys, datetime
-cfg, roles_s, cid, rt, fam, clients, layers = sys.argv[1:8]
+cfg, roles_s, cid, rt, fam, clients, layers, loc_s, files_s = sys.argv[1:10]
+staged_files = [f for f in files_s.split(',') if f]
+staged_loc = int(loc_s) if loc_s.isdigit() else 0
+sharded_review = (len(staged_files) > 8) or (staged_loc > 800)
+shards = []
+if sharded_review:
+    buckets = {'core-auth-cache-config': [], 'write-tx-security': [], 'read-report-logic': [], 'cross-boundary-contract': []}
+    for f in staged_files:
+        fl = f.lower()
+        if any(k in fl for k in ('auth', 'security', 'cache', 'config', 'session', 'token', 'middleware', 'schema', 'migration')):
+            buckets['core-auth-cache-config'].append(f)
+        elif any(k in fl for k in ('write', 'create', 'update', 'delete', 'mutate', 'post', 'tx', 'service', 'handler', 'controller')):
+            buckets['write-tx-security'].append(f)
+        elif any(k in fl for k in ('ui', 'view', 'page', 'component', 'route', 'api', 'export', 'contract', 'drill')):
+            buckets['cross-boundary-contract'].append(f)
+        else:
+            buckets['read-report-logic'].append(f)
+    shards = [{'name': k, 'files': v} for k, v in buckets.items() if v]
 now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 if fam in ('json-hooks', 'plugin-api'):
     scheme = 'in-session-independent-subagent'
@@ -262,6 +303,7 @@ out = {
     'effective_layers': layers, 'scheme': scheme, 'roles': roles, 'models': models,
     'selected': selected, 'tier': tier, 'approval_required': approval_required,
     'approved': False, 'approved_by': '', 'approved_at': '',
+    'staged_files': len(staged_files), 'staged_loc': staged_loc, 'sharded_review': sharded_review, 'shards': shards,
     'role_evidence': {r: {'code': 'git diff + 05 test evidence', 'handoff': 'handoffs/stage-*.brief.md ack', 'architecture': '02 affected_files + 03 pre-mortem', 'business': '01-spec + P12 context', 'ui': 'evidence/ui-probe.json', 'bug': 'record-red/record-green receipts'}.get(r, '') for r in roles},
 }
 print(json.dumps(out, ensure_ascii=False, separators=(',', ':')))

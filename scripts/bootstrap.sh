@@ -1333,7 +1333,7 @@ run_layer() {
       for b in bug-diagnosis.md bug-impact.md bug-test-plan.md bug-matrix.md bug-config.md bug-tasks.md; do
         install_file - "$DOCS_DIR/bugs/_templates/$b" "resources/templates/$b"
       done
-      for e in 00-intent.md 00-governance.json 00.5-communication.md 01-spec.md spec-delta.md 02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md 03.6-ui-spec.md 04-test-scripts.md 01.5-rtvm-matrix.md 05-test-results.md 07-review-report.md 09-changelog.md; do
+      for e in 00-intent.md 00-governance.json 00.5-communication.md 01-spec.md spec-delta.md 02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md 03.6-ui-spec.md 04-test-scripts.md 01.5-rtvm-matrix.md 05-test-results.md 07-review-report.md 09-changelog.md 01-brief.md 02-design.md 03-verify.md 04-review.md 05-delivery.md; do
         install_file - "$DOCS_DIR/templates/entry/$e" "resources/templates/entry/$e"
       done
       install_file - "$DOCS_DIR/templates/communication.md" resources/templates/communication.md

@@ -1816,3 +1816,16 @@ validate_stop() {
     die "GATE-E64: cannot finish: verification command failed (from $vsrc): $vcmd"
   fi
 }
+
+validate_anti_fake_tests() { # <change-dir> — Anti-Fake-Test Layering Gate (v4.25, L0 != L1/L2)
+  local d="$1" tf=""
+  if [[ -s "$d/03-verify.md" ]]; then tf="$d/03-verify.md"
+  elif [[ -s "$d/04-test-scripts.md" ]]; then tf="$d/04-test-scripts.md"
+  else return 0; fi
+  grep -qE '(L0豁免|静态检查豁免|纯文档|未命中，不适用)' "$tf" 2>/dev/null && return 0
+  grep -qE 'TC-[0-9]+' "$tf" 2>/dev/null || return 0
+  grep -qiE '(grep |rg |test -f|存在性检查|字符串匹配|L0 静态)' "$tf" 2>/dev/null || return 0
+  if ! grep -qiE '(L1|L2|E2E|http|curl|pytest|jest|vitest|go test|mvn|cargo test|npm test|bash |python|node |assert|expect|返回|状态变更|失效|退出码|rc=0|四象限|往返|双身份|空集)' "$tf" 2>/dev/null; then
+    die "GATE-E150: anti-fake-test gate — $tf declares TC items backed ONLY by L0 static grep/existence checks with zero L1/L2 runtime behavior assertions (add runtime assertions or register explicit L0豁免; standards §2.5 stage 7)"
+  fi
+}

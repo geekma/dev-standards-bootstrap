@@ -516,7 +516,7 @@ confirmation_gate_reason() { # <id> <dir>
   local id="$1"
   local d="$2"
   CONFIRM_REASON=""
-  local comm05="$d/00.5-communication.md" scope05
+  local comm05="$d/00.5-communication.md" scope05; is_v5_core_layout "$d" && comm05="$d/01-brief.md"
   if [[ ! -s "$comm05" ]]; then
     CONFIRM_REASON="missing $comm05"
     return 0
@@ -594,13 +594,21 @@ confirmation_gate_reason() { # <id> <dir>
   fi
   return 0
 }
+is_v5_core_layout() { [[ -s "$1/01-brief.md" && ! -e "$1/00-intent.md" ]]; }
 required_docs_present() { # <id> [entry]
   local id="$1" scope="${2:-full}" doc d
   local docs=("${required_docs[@]}")
   [[ "$scope" == "entry" ]] && docs=(00-intent.md 00-governance.json 00.5-communication.md)
   [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "GATE-E02: invalid change id '$id' (start with [A-Za-z0-9], then alnum/_/-; no dots)"
   d=$(change_dir "$id")
-  if is_l1_spec_delta "$d" "$id"; then
+  if is_v5_core_layout "$d"; then
+    if [[ "$scope" == "entry" ]]; then docs=(00-governance.json 01-brief.md)
+    else
+      local _v5r; _v5r=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level 2>/dev/null || true)
+      if [[ "$_v5r" == "L0" || "$_v5r" == "L1" ]]; then docs=(00-governance.json 01-brief.md 03-verify.md)
+      else docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md); fi
+    fi
+  elif is_l1_spec_delta "$d" "$id"; then
     docs=(00-governance.json spec-delta.md)
   fi
   for doc in "${docs[@]}"; do
@@ -610,7 +618,10 @@ required_docs_present() { # <id> [entry]
     fi
     [[ -s "$d/$doc" ]] || die_e03 "missing required artifact: $d/$doc"
   done
-  if is_l1_spec_delta "$d" "$id"; then
+  if is_v5_core_layout "$d"; then
+    grep -qE '(REQ-|目标|验收)' "$d/01-brief.md" || die_e04 "$d/01-brief.md missing REQ/goal section (v5 5-core layout)"
+    return 0
+  elif is_l1_spec_delta "$d" "$id"; then
     validate_l1_spec_delta "$d/spec-delta.md"
   elif [[ "$scope" == "entry" ]]; then
     validate_entry_content "$id"
@@ -918,7 +929,7 @@ validate_governance_state() {
     reason86="'$id' placement declaration must state BATCH-YYYYMMDD or 独立目录（<理由>）"
   fi
   fi
-  [[ -z "$reason86" ]] || die "GATE-E86: $reason86 (standards §1.1, v3.60.0)"
+  is_v5_core_layout "$d" && reason86=""; [[ -z "$reason86" ]] || die "GATE-E86: $reason86 (standards §1.1, v3.60.0)"
   fi
   implementation=$(json_field "$rec" implementation_owner)
   [[ -n "$implementation" ]] || die "GATE-E29: $file must declare implementation_owner"
@@ -1109,6 +1120,11 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
   d=$(change_dir "$id")
   rec=$(gov_record "$d/00-governance.json" "$id")
   [[ -n "$rec" ]] && risk=$(json_field "$rec" risk_level)
+  if is_v5_core_layout "$d"; then
+    [[ -s "$d/03-verify.md" ]] || die "GATE-E48: cannot finish: missing $d/03-verify.md (v5 layout)"
+    [[ "$risk" == "L0" || "$risk" == "L1" || -s "$d/05-delivery.md" ]] || die "GATE-E49: cannot finish: missing $d/05-delivery.md (v5 L2/L3 layout)"
+    return 0
+  fi
   is_l1_spec_delta "$d" "$id" && l1sd=1
   if [[ "$l1sd" -eq 1 ]] || { [[ "$risk" == "L0" ]] && grep -qE "$dcl" "$d/04.5-coding-record.md" 2>/dev/null; }; then
     :
@@ -1131,6 +1147,14 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
 validate_delivery_shape_back() { # change-id — probe-safe face 2 (no side effects)
   local id="$1" d
   d=$(change_dir "$id")
+  validate_anti_fake_tests "$d"
+  if is_v5_core_layout "$d"; then
+    if [[ -s "$d/04-review.md" ]]; then
+      assert_finding_disposition "$d" "$d/04-review.md"
+      assert_finding_source "$d" "$d/04-review.md"
+    fi
+    return 0
+  fi
   if [[ -s "$d/07-review-report.md" ]]; then
     assert_finding_disposition "$d" "$d/07-review-report.md"
     assert_finding_source "$d" "$d/07-review-report.md"

@@ -107,6 +107,59 @@ def cmd_metrics_summary(args):
         lt_p90 = "null"
     cfr = f"{desc / (ready + desc):.2f}" if (ready + desc) > 0 else "null"
 
+    # v5.0 budget & true-defect telemetry (Mechanism 6)
+    doc_bytes = 0
+    total_bytes = 0
+    eng_f = tot_f = beh_tc = tot_tc = 0
+    for chg_root in ("docs/changes",):
+        if os.path.isdir(chg_root):
+            for dp, _, fns in os.walk(chg_root):
+                for fn in fns:
+                    p_full = os.path.join(dp, fn)
+                    try:
+                        sz = os.path.getsize(p_full)
+                    except OSError:
+                        continue
+                    if fn.endswith(".md"):
+                        doc_bytes += sz
+                    total_bytes += sz
+                    if fn in ("07-review-report.md", "04-review.md"):
+                        try:
+                            txt = open(p_full, encoding="utf-8", errors="ignore").read()
+                            for ln in txt.splitlines():
+                                if ln.lstrip().startswith("|") and ln.count("|") >= 6:
+                                    parts = [x.strip() for x in ln.split("|")]
+                                    fid = parts[1] if len(parts) > 1 else ""
+                                    desc_col = parts[2] if len(parts) > 2 else ""
+                                    if not fid or fid in ("编号", "<编号>") or set(fid) <= set("-"):
+                                        continue
+                                    tot_f += 1
+                                    is_proc = bool(re.search(r"(文档编号|盖章|provenance|模板措辞|表格对齐|编号跳号|少戳|文档缺节)", desc_col)) and not bool(re.search(r"(逻辑|崩溃|并发|缓存|安全|越权|性能|契约|边界|空值|注入|异常|等值|断言|回归|状态|sql|xss|idor|crash|leak|race|bug|500)", desc_col, re.I))
+                                    if not is_proc:
+                                        eng_f += 1
+                        except OSError:
+                            pass
+                    if fn in ("04-test-scripts.md", "03-verify.md"):
+                        try:
+                            txt = open(p_full, encoding="utf-8", errors="ignore").read()
+                            for ln in txt.splitlines():
+                                if re.search(r"TC-[0-9]+", ln):
+                                    tot_tc += 1
+                                    if re.search(r"(L1|L2|E2E|http|curl|pytest|jest|vitest|go test|mvn|cargo test|npm test|bash |python|node |assert|expect|返回|状态变更|失效|退出码|rc=0|四象限|往返|双身份|空集)", ln, re.I):
+                                        beh_tc += 1
+                        except OSError:
+                            pass
+    doc_overhead = f"{doc_bytes / total_bytes:.2f}" if total_bytes > 0 else "null"
+    eng_ratio = f"{eng_f / tot_f:.2f}" if tot_f > 0 else "null"
+    beh_ratio = f"{beh_tc / tot_tc:.2f}" if tot_tc > 0 else "null"
+    static_rules = 0
+    if os.path.isfile(".agent-governance.yml"):
+        try:
+            ytxt = open(".agent-governance.yml", encoding="utf-8", errors="ignore").read()
+            static_rules = len(re.findall(r"^\s*-?\s*cmd:", ytxt, re.M))
+        except OSError:
+            pass
+    esc_rule_rate = f"{min(1.0, static_rules / desc):.2f}" if desc > 0 else "null"
     if rpt == "md":
         sys.stdout.write(
             "# Governance Metrics Report\n\n| Metric | Value |\n|---|---|\n"
@@ -133,7 +186,8 @@ def cmd_metrics_summary(args):
             f'"escape_rate":{derate},"fingerprints_total":{dfps},"reopened_fingerprints":{dreop},'
             f'"same_fp_reopen_rate":{drrate},"rework_rounds_avg":{ravg},"first_pass_rate":{fprate},'
             f'"review_recall":{rrecall},"lead_time_median_h":{lt_med},"lead_time_p90_h":{lt_p90},'
-            f'"delivery_freq_30d":{dfreq},"local_change_failure_rate":{cfr},"rule_retirement_candidates":{retire}}}\n'
+            f'"delivery_freq_30d":{dfreq},"local_change_failure_rate":{cfr},"rule_retirement_candidates":{retire},' \
+            f'"doc_overhead_ratio":{doc_overhead},"engineering_finding_ratio":{eng_ratio},"behavior_tc_ratio":{beh_ratio},"escaped_defect_to_rule_rate":{esc_rule_rate}}}\n'
         )
     else:
         sys.stdout.write(
@@ -143,6 +197,7 @@ def cmd_metrics_summary(args):
             f"metrics friction: events={fr_tot} top={top_code} ({top_n}) retirement={retire}\n"
             f"metrics review: rework_rounds_avg={ravg} first_pass_rate={fprate} review_recall={rrecall}\n"
             f"metrics defects: bugs={dbugs} escaped={desc} escape_rate={derate} fingerprints={dfps} reopened={dreop} same_fp_reopen_rate={drrate}\n"
+            f"metrics budget: doc_overhead_ratio={doc_overhead} engineering_finding_ratio={eng_ratio} behavior_tc_ratio={beh_ratio} escaped_defect_to_rule_rate={esc_rule_rate}\n"
         )
     return 0
 
