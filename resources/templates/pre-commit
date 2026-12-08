@@ -55,6 +55,12 @@ if [[ -n "${active:-}" && -s "$active" && -f scripts/stamp-provenance.sh ]]; the
         echo "pre-commit: skip index backfill for $f (unstaged changes beyond stamp)" >&2
       fi
     done
+    # v4.25 auto-fix: auto-append missing change row into P10-change-ledger.md
+    _p10="${CHANGE_ROOT%/changes}/project/P10-change-ledger.md"
+    if [[ -s "$_p10" ]] && ! grep -qF "| $id |" "$_p10" 2>/dev/null; then
+      printf '| %s | %s | auto-recorded | - |\n' "$id" "$(date -u +%Y-%m-%d 2>/dev/null || echo unknown)" >> "$_p10" 2>/dev/null || true
+      git ls-files --error-unmatch -- "$_p10" >/dev/null 2>&1 && git add -- "$_p10" 2>/dev/null || true
+    fi
   fi
 fi
 

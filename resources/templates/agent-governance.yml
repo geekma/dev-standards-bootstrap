@@ -168,3 +168,15 @@ provenance:
 # test_weakening_patterns: []       # 追加 GATE-E160 测试弱化扫描模式
 # change_card_mode: off             # on 时支持 L0/L1 单文件变更卡（00-lite-change-card.md）
 # red_classifier: ""                # 可选覆写 record-red 失败分类规则
+
+# ── 技术栈静态防线与「缺陷转规则」棘轮（v4.25，Bug-to-Rule Ratchet）──────────────
+# static_checks: pre-commit 与 agent-gate --stage staged 自动执行秒级静态检查；
+# 每当出现可静态判定的 P0/P1 系统性 Bug，闭环时优先在此追加一条通用规则，让整类缺陷永久免疫。
+# static_checks:
+#   timeout_sec: 15
+#   commands:
+#     - name: stack-lint
+#       cmd: "bash -n scripts/*.sh"
+#       on_staged: true
+# sensitive_paths: "(^|/)(auth|security|crypto|pii|redact|migration|schema|cache|token|session)"
+# layout: v5   # 支持 5 核布局（01-brief ~ 05-delivery）与 --legacy-layout 旧 14 件兼容

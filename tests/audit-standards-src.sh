@@ -1324,7 +1324,7 @@ run_audit_rules <<'EOF'
 EOF
 report "A25 scaffolder template exists" 1 "$([[ -s "$ROOT/resources/templates/new-change.sh" ]] && echo 1 || echo 0)"
 report "A25 scaffolder shipped by bootstrap guard" 1 "$(a17_at_least_1 "$(grep -c 'resources/templates/new-change.sh' "$ROOT/scripts/bootstrap.sh" || true)")"
-report "A25 entry templates exist (8 core + spec-delta + conditional 03.6 + shape 4, CHG-045/P1-2)" 15 "$(ls "$ROOT/resources/templates/entry/"* 2>/dev/null | wc -l | tr -d ' ')"
+report "A25 entry templates exist (8 core + spec-delta + conditional 03.6 + shape 4, CHG-045/P1-2)" 20 "$(ls "$ROOT/resources/templates/entry/"* 2>/dev/null | wc -l | tr -d ' ')"
 a25_shape=0
 for sf in 01.5-rtvm-matrix.md 05-test-results.md 07-review-report.md 09-changelog.md; do
   [[ -s "$ROOT/resources/templates/entry/$sf" ]] && grep -q "$sf" "$ROOT/scripts/bootstrap.sh" && a25_shape=$(( a25_shape + 1 ))

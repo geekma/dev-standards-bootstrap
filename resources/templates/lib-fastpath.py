@@ -107,6 +107,7 @@ def cmd_metrics_summary(args):
         lt_p90 = "null"
     cfr = f"{desc / (ready + desc):.2f}" if (ready + desc) > 0 else "null"
 
+    doc_overhead, eng_ratio, beh_ratio, esc_rule_rate = (args[11], args[12], args[13], args[14]) if len(args) >= 15 else ("null", "null", "null", "null")
     if rpt == "md":
         sys.stdout.write(
             "# Governance Metrics Report\n\n| Metric | Value |\n|---|---|\n"
@@ -133,7 +134,8 @@ def cmd_metrics_summary(args):
             f'"escape_rate":{derate},"fingerprints_total":{dfps},"reopened_fingerprints":{dreop},'
             f'"same_fp_reopen_rate":{drrate},"rework_rounds_avg":{ravg},"first_pass_rate":{fprate},'
             f'"review_recall":{rrecall},"lead_time_median_h":{lt_med},"lead_time_p90_h":{lt_p90},'
-            f'"delivery_freq_30d":{dfreq},"local_change_failure_rate":{cfr},"rule_retirement_candidates":{retire}}}\n'
+            f'"delivery_freq_30d":{dfreq},"local_change_failure_rate":{cfr},"rule_retirement_candidates":{retire},' \
+            f'"doc_overhead_ratio":{doc_overhead},"engineering_finding_ratio":{eng_ratio},"behavior_tc_ratio":{beh_ratio},"escaped_defect_to_rule_rate":{esc_rule_rate}}}\n'
         )
     else:
         sys.stdout.write(
@@ -143,6 +145,7 @@ def cmd_metrics_summary(args):
             f"metrics friction: events={fr_tot} top={top_code} ({top_n}) retirement={retire}\n"
             f"metrics review: rework_rounds_avg={ravg} first_pass_rate={fprate} review_recall={rrecall}\n"
             f"metrics defects: bugs={dbugs} escaped={desc} escape_rate={derate} fingerprints={dfps} reopened={dreop} same_fp_reopen_rate={drrate}\n"
+            f"metrics budget: doc_overhead_ratio={doc_overhead} engineering_finding_ratio={eng_ratio} behavior_tc_ratio={beh_ratio} escaped_defect_to_rule_rate={esc_rule_rate}\n"
         )
     return 0
 

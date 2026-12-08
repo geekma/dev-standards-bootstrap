@@ -84,9 +84,11 @@ only_fail=0
 since_ref=""
 incremental=0
 recent_n=3
+fix_mode=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --only-fail) only_fail=1 ;;
+    --fix) fix_mode=1 ;;
     --incremental) incremental=1 ;;
     --recent)
       [[ -n "${2:-}" && "${2:-}" =~ ^[0-9]+$ && "${2:-}" -ge 1 ]] \
@@ -104,6 +106,24 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 ROOT="${ROOT:-$(pwd)}"
+
+# v4.25 --fix auto-repair mode: stamp provenance & backfill P10-change-ledger.md
+if [[ "$fix_mode" -eq 1 ]]; then
+  _af=$(git -C "$ROOT" rev-parse --git-path agent-governance/active-change 2>/dev/null || true)
+  [[ -n "$_af" && "$_af" != /* ]] && _af="$ROOT/$_af"
+  if [[ -s "$_af" ]]; then
+    _cid=$(tr -d '[:space:]' < "$_af" 2>/dev/null || true)
+    if [[ -n "$_cid" ]]; then
+      if [[ -x "$ROOT/scripts/stamp-provenance.sh" ]]; then
+        ( cd "$ROOT" && scripts/stamp-provenance.sh --all "$_cid" >/dev/null 2>&1 ) && echo "audit --fix: stamped provenance for $_cid"
+      fi
+      _p10="$ROOT/docs/project/P10-change-ledger.md"
+      if [[ -s "$_p10" ]] && ! grep -qF "| $_cid |" "$_p10" 2>/dev/null; then
+        printf '| %s | %s | auto-recorded | - |\n' "$_cid" "$(date -u +%Y-%m-%d 2>/dev/null || echo unknown)" >> "$_p10" 2>/dev/null && echo "audit --fix: appended $_cid to P10-change-ledger.md"
+      fi
+    fi
+  fi
+fi
 
 if [[ -n "$since_ref" ]]; then
   # An unresolvable ref must never read as "nothing changed" (review CHG-123 #3).

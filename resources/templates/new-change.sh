@@ -43,6 +43,7 @@ shift || true
 risk=""
 allow_unconfirmed=0
 spec_delta=0
+v5_layout=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --risk)
@@ -52,6 +53,10 @@ while [[ $# -gt 0 ]]; do
       allow_unconfirmed=1; shift ;;
     --spec-delta)
       spec_delta=1; shift ;;
+    --v5|--core-layout)
+      v5_layout=1; shift ;;
+    --legacy-layout)
+      v5_layout=0; shift ;;
     *) die "NC-E03: unknown argument '$1'" ;;
   esac
 done
@@ -136,6 +141,25 @@ batch_put() { # <doc>
   fi
 }
 
+if [[ -z "$v5_layout" ]] && [[ -f ".agent-governance.yml" ]] && grep -qE '^[[:space:]]*layout:[[:space:]]*v5([[:space:]#]|$)' ".agent-governance.yml" 2>/dev/null; then
+  v5_layout=1
+fi
+if [[ "${v5_layout:-0}" == "1" ]]; then
+  d="$change_root/$id"
+  [[ ! -e "$d" ]] || die "NC-E08: $d already exists — open a new change id"
+  mkdir -p "$d" 2>/dev/null || write_fail "$d"
+  created_dir="$d"
+  if [[ "$risk" == "L0" || "$risk" == "L1" ]]; then
+    v5_docs=(00-governance.json 01-brief.md 03-verify.md)
+  else
+    v5_docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md 04-review.md)
+  fi
+  for doc in "${v5_docs[@]}"; do
+    [[ -s "$tmpl_dir/$doc" ]] && { fill "$tmpl_dir/$doc" > "$d/$doc" || write_fail "$d/$doc"; }
+  done
+  echo "new-change: scaffolded v5 core layout (${v5_docs[*]}) in $d"
+  exit 0
+fi
 today=$(date -u +%Y%m%d)
 batch="$change_root/BATCH-$today"
 if [[ "$spec_delta" -eq 1 ]]; then
