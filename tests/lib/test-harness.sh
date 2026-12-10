@@ -45,6 +45,27 @@ sedi() { # <script> <files...>
   fi
 }
 
+# v5.1.0 (CHG-179, REQ-1795): the exact downgrade face of a non-denylist
+# Tier3-Retire site — WARN + site key + bare code (the GATE- prefix is dropped
+# on the WARN face). One regex, one place, so no assertion can drift from it.
+T3WARN='WARN \[Tier3-Retire @ [^]]+\]'
+# Assert BOTH halves of a downgrade: exit code 0 AND the site-keyed WARN line for
+# the named code. A bare rc-0 assertion would also pass if the gate stopped
+# running altogether, and a bare WARN assertion would pass on a hard die that
+# happens to print the same words — neither alone proves the downgrade.
+soft_warn() { # name code out rc
+  local name="$1" code="${2#GATE-}" out="$3" rc="$4"
+  if [[ "$rc" == 0 ]] && grep -Eq "$T3WARN $code:" <<< "$out"; then
+    pass=$(( pass + 1 ))
+    printf 'ok   %s\n' "$name"
+  else
+    fail=$(( fail + 1 ))
+    failed_names+=("$name")
+    fail_lines+=("$(printf 'FAIL %s (expected rc=0 + %s %s:, got rc=%s)' "$name" "$T3WARN" "$code" "$rc")")
+    printf 'FAIL %s (expected rc=0 + %s %s:, got rc=%s)\n' "$name" "$T3WARN" "$code" "$rc" >&2
+  fi
+}
+
 
 copy_gate_to() { # <dest_dir> [bin_name]
   local dest="$1" bin="${2:-agent-gate}" d

@@ -211,23 +211,23 @@ if [[ -s "$GATE42_SRC" && -s "$NC42_SRC" ]]; then
   scripts/agent-gate begin CHG-952 >/dev/null 2>&1
   report "T42 batch member with own anchor passes" 0 $?
   seed_entry_templates intent '' comm '<!-- 标记待追加 -->' '' '' ''
-  scripts/new-change CHG-955 --risk L1 >/dev/null 2>&1
+  scripts/new-change CHG-955 --legacy-layout --risk L1 >/dev/null 2>&1
   report "T42 wave1-only three files" 3 "$(ls docs/changes/CHG-955/*.md docs/changes/CHG-955/*.json 2>/dev/null | wc -l | tr -d ' ')"
-  out=$(scripts/new-change CHG-955 --risk L1 2>&1 || true)
+  out=$(scripts/new-change CHG-955 --legacy-layout --risk L1 2>&1 || true)
   check_output "T42 re-entry refuses before confirmation (NC-E09)" "NC-E09" "$out"
   printf -- '- 确认状态：已整体确认\n' >> docs/changes/CHG-955/00.5-communication.md
-  scripts/new-change CHG-955 --risk L1 >/dev/null 2>&1
+  scripts/new-change CHG-955 --legacy-layout --risk L1 >/dev/null 2>&1
   report "T42 wave2 scaffolded after confirmation" 0 $?
   report "T42 full eight entry files" 8 "$(ls docs/changes/CHG-955/*.md docs/changes/CHG-955/*.json 2>/dev/null | wc -l | tr -d ' ')"
-  scripts/new-change CHG-956 --risk L1 --allow-unconfirmed >/dev/null 2>&1
+  scripts/new-change CHG-956 --legacy-layout --risk L1 --allow-unconfirmed >/dev/null 2>&1
   report "T42 allow-unconfirmed scaffolds all eight" 8 "$(ls docs/changes/CHG-956/*.md docs/changes/CHG-956/*.json 2>/dev/null | wc -l | tr -d ' ')"
-  scripts/new-change CHG-957 --risk L0 >/dev/null 2>&1
+  scripts/new-change CHG-957 --legacy-layout --risk L0 >/dev/null 2>&1
   printf -- '- **沟通确认**：未命中，不适用（文案级变更）\n' >> docs/changes/CHG-957/00.5-communication.md
-  scripts/new-change CHG-957 --risk L0 >/dev/null 2>&1
+  scripts/new-change CHG-957 --legacy-layout --risk L0 >/dev/null 2>&1
   report "T42 L0 declaration unblocks wave2" 8 "$(ls docs/changes/CHG-957/*.md docs/changes/CHG-957/*.json 2>/dev/null | wc -l | tr -d ' ')"
-  scripts/new-change CHG-959 --risk L1 >/dev/null 2>&1
+  scripts/new-change CHG-959 --legacy-layout --risk L1 >/dev/null 2>&1
   printf -- '- **沟通确认**：未命中，不适用（文案级变更）\n' >> docs/changes/CHG-959/00.5-communication.md
-  out=$(scripts/new-change CHG-959 --risk L1 2>&1 || true)
+  out=$(scripts/new-change CHG-959 --legacy-layout --risk L1 2>&1 || true)
   check_output "T42 L1 declaration does not unblock wave2 (NC-E09)" "NC-E09" "$out"
   bash "$ROOT/resources/templates/stamp-provenance.sh" --all CHG-955 >/dev/null 2>&1
   grep -q '^<!-- provenance$' docs/changes/CHG-955/00.5-communication.md
@@ -278,7 +278,7 @@ if [[ -s "$GATE44_SRC" ]]; then
   seed_artifacts CHG-970 L1 claude/s-44
   sed -i '' '/历史相似检索/d' docs/changes/CHG-970/02-code-impact-analysis.md 2>/dev/null || sed -i '/历史相似检索/d' docs/changes/CHG-970/02-code-impact-analysis.md
   out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-970 2>&1 || true)
-  check_output "T44 CHG track refuses 02 missing 历史相似检索 (E84)" "GATE-E84" "$out"
+  check_output "T44 CHG track downgrades 02 missing 历史相似检索 (E84)" "$T3WARN E84:" "$out"
   printf '历史相似检索：未命中（根因关键词检索）\n' >> docs/changes/CHG-970/02-code-impact-analysis.md
   AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-970 >/dev/null 2>&1
   report "T44 CHG track passes with declaration line" 0 $?
@@ -311,12 +311,12 @@ if [[ -s "$GATE44_SRC" ]]; then
   out=$(scripts/agent-gate begin CHG-973 2>&1 || true)
   check_output "T44 own anchor with empty confirmation refused (E83)" "GATE-E83" "$out"
   # TC-1055: confirm_ok 兄弟名单外溢负例（v3.54 收口）——兄弟有确认、本成员无 → wave2 仍拒
-  scripts/new-change CHG-975 --risk L1 >/dev/null 2>&1
+  scripts/new-change CHG-975 --legacy-layout --risk L1 >/dev/null 2>&1
   printf -- '- 确认状态：已整体确认\n' >> docs/changes/CHG-975/00.5-communication.md
-  scripts/new-change CHG-975 --risk L1 >/dev/null 2>&1
+  scripts/new-change CHG-975 --legacy-layout --risk L1 >/dev/null 2>&1
   report "T44 sibling-confirmed member scaffolds wave2" 8 "$(ls docs/changes/CHG-975/*.md docs/changes/CHG-975/*.json 2>/dev/null | wc -l | tr -d ' ')"
-  scripts/new-change CHG-976 --risk L1 >/dev/null 2>&1
-  out=$(scripts/new-change CHG-976 --risk L1 2>&1 || true)
+  scripts/new-change CHG-976 --legacy-layout --risk L1 >/dev/null 2>&1
+  out=$(scripts/new-change CHG-976 --legacy-layout --risk L1 2>&1 || true)
   check_output "T44 no cross-member confirmation bleed (NC-E09)" "NC-E09" "$out"
   # TC-1056/1057: check-confirm 子命令 exit 协议（0/1/2）
   scripts/agent-gate check-confirm CHG-975 >/dev/null 2>&1
@@ -547,15 +547,17 @@ _g178() { bash -c "change_root=docs/changes; is_code_path() { return 0; }; die()
 mkdir -p docs/changes/CHG-1781
 printf '# brief\n' > docs/changes/CHG-1781/01-brief.md; printf '{"change_id":"CHG-1781","risk_level":"L2","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1781/00-governance.json
 printf '# verify\n' > docs/changes/CHG-1781/03-verify.md; printf '# delivery\n' > docs/changes/CHG-1781/05-delivery.md
-check_output "T48 TC-1781 v5 L2 blocked at the gate (E49, L0/L1-only)" 'GATE-E49.*v5 core layout is L0/L1-only' "$(_g178 'validate_delivery_shape_front CHG-1781')"
+check_output "T48 TC-1781 v5 L2 without a review artifact is blocked (E49)" 'GATE-E49' "$(_g178 'validate_delivery_shape_front CHG-1781')"
+printf '# review\n' > docs/changes/CHG-1781/04-review.md
+check_output "T48 TC-1782 v5 L2 with an unsigned review artifact is blocked (E85)" 'GATE-E85' "$(_g178 'validate_delivery_shape_front CHG-1781')"
 printf '# review\nopencode / minimax-m4 / ses-1782abc\n' > docs/changes/CHG-1781/04-review.md
-check_output "T48 TC-1782 v5 L2 with signed review still blocked (no bypass)" 'GATE-E49' "$(_g178 'validate_delivery_shape_front CHG-1781')"
+_g178 'validate_delivery_shape_front CHG-1781' >/dev/null 2>&1; report "T48 TC-1782 v5 L2 with a signed review artifact passes the front face" 0 $?
 printf '{"change_id":"CHG-1781","risk_level":"L1","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1781/00-governance.json
 _g178 'validate_delivery_shape_front CHG-1781' >/dev/null 2>&1; report "T48 TC-1782 v5 L1 passes front face (no review required)" 0 $?
-out=$(bash "$ROOT/resources/templates/new-change.sh" CHG-1783 --risk L2 --v5 2>&1)
-check_output "T48 TC-1783 new-change --v5 rejects L2 (NC-E13)" 'NC-E13' "$out"
-check_output "T48 TC-1783 rejection names the --legacy-layout fallback" '--legacy-layout' "$out"
-report "T48 TC-1783 rejected --v5 leaves no change dir" 0 "$(ls -d docs/changes/CHG-1783 2>/dev/null | wc -l | tr -d ' ')"
+out=$(bash "$ROOT/resources/templates/new-change.sh" CHG-1783 --risk L2 --v5 --legacy-layout 2>&1); rc=$?
+report "T48 TC-1783 --v5 with --legacy-layout exits 2 (mutually exclusive)" 2 "$rc"
+check_output "T48 TC-1783 the refusal names NC-E03" 'NC-E03' "$out"
+report "T48 TC-1783 the refused combination leaves no change dir" 0 "$(ls -d docs/changes/CHG-1783 2>/dev/null | wc -l | tr -d ' ')"
 mkdir -p docs/changes/CHG-1784
 printf '{"change_id":"CHG-1784","risk_level":"L1","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1784/00-governance.json
 mkdir -p "$(git rev-parse --git-path agent-governance)"
@@ -633,10 +635,132 @@ report "T48 TC-1792 audit --fix wrote into the configurable ledger" 1 "$(grep -c
 report "T48 TC-1793 CHANGELOG carries v5.0.1 row" 1 "$(grep -c '^| v5\.0\.1 ' "$ROOT/resources/STANDARDS_CHANGELOG.md")"
 report "T48 TC-1793 v5.0.0 row keeps backfill note" 1 "$(grep -c '^| v5\.0\.0 |.*已接入项目' "$ROOT/resources/STANDARDS_CHANGELOG.md")"
 report "T48 TC-1794 complexity budget within all caps" 0 "$(bash "$ROOT/scripts/dev/complexity-budget.sh" 2>&1 | grep -c 'FAIL\|exceed')"
-printf 'layout: v5\n' > .agent-governance.yml; check_output "T48 TC-1783 yml layout:v5 rejects L3 too (NC-E13)" 'NC-E13' "$(bash "$ROOT/resources/templates/new-change.sh" CHG-1783c --risk L3 2>&1)"
+printf 'layout: v5\n' > .agent-governance.yml; report "T48 TC-1783 yml layout:v5 scaffolds L3 (no NC-E13 refusal)" 0 "$(bash "$ROOT/resources/templates/new-change.sh" CHG-1783c --risk L3 >/dev/null 2>&1; echo $?)"; rm -rf docs/changes/CHG-1783c
 mkdir -p docs/changes/CHG-1784 docs/changes/BATCH-20261213; printf 'x\n' > docs/changes/CHG-1784/00-intent.md; printf '{"change_id":"CHG-1784","risk_level":"L1","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1784/00-governance.json; printf 'x\n## CHG-1784\n' > docs/changes/BATCH-20261213/00-intent.md; printf '{"change_id":"CHG-1784"}\n' > docs/changes/BATCH-20261213/00-governance.json; git add docs/changes/CHG-1784 docs/changes/BATCH-20261213 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b184 >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1784; report "T48 TC-1785 deleting the ACTIVE change dir is not masked by an anchoring batch dir" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E24')"; mkdir -p docs/project; printf '| CHG-000 | x |\n' > docs/project/P10-change-ledger.md; printf 'paths:\n  change_root: docs/changes//\n' > .agent-governance.yml; printf 'CHG-1784\n' > "$(git rev-parse --git-path agent-governance/active-change)"; report "T48 TC-1792 audit --fix appends with a double-slash change_root" 1 "$(bash "$ROOT/resources/templates/audit-docs-consistency.sh" --fix "$PWD" >/dev/null 2>&1; grep -c 'CHG-1784' docs/project/P10-change-ledger.md)"
 mkdir -p docs/changes/CHG-1785i; printf 'x\n' > docs/changes/CHG-1785i/00-intent.md; printf '# 09\n' > docs/changes/CHG-1785i/09-changelog.md; git add docs/changes/CHG-1785i >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b182 >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1785i; report "T48 TC-1785 a DOUBLE trailing slash on docs_dir keeps the lane alive" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 AGENT_GUARD_DOCS_DIR=docs// bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"; printf '' > "$(git rev-parse --git-path agent-governance/active-change)"; mkdir -p docs/changes/BATCH-20261212; printf 'x\n' > docs/changes/BATCH-20261212/00-intent.md; printf '{"change_id":"CHG-1785j","bug_ref":""}\n' > docs/changes/BATCH-20261212/00-governance.json; git add docs/changes/BATCH-20261212 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b183 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261212; report "T48 TC-1785 no active change: deleting an unclosed BATCH dir is not blocked" 0 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged >/dev/null 2>&1; echo $?)"; printf 'CHG-1784\n' > "$(git rev-parse --git-path agent-governance/active-change)"
 mkdir -p docs/changes/BATCH-20261209; printf 'x\n' > docs/changes/BATCH-20261209/00-intent.md; printf '# 09\n## CHG-1785f\n' > docs/changes/BATCH-20261209/09-changelog.md; git add docs/changes/BATCH-20261209 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b178 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261209; report "T48 TC-1785 deleting a BATCH dir with a closed member trips E71" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"; mkdir -p docs/changes/BATCH-20261210; printf 'x\n' > docs/changes/BATCH-20261210/00-intent.md; printf '# 05\n## CHG-1785g\n' > docs/changes/BATCH-20261210/05-delivery.md; git add docs/changes/BATCH-20261210 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b179 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261210; report "T48 TC-1785 deleting a BATCH dir closed via 05-delivery.md trips E71" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"
 mkdir -p docs/changes/BATCH-20261211; printf 'x\n' > docs/changes/BATCH-20261211/00-intent.md; printf '{"change_id":"CHG-1784"}\n' > docs/changes/BATCH-20261211/00-governance.json; git add docs/changes/BATCH-20261211 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b180 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261211; report "T48 TC-1785 deleting the BATCH dir that holds the ACTIVE change is blocked" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E24')"; mkdir -p docs/changes/CHG-1785h; printf 'x\n' > docs/changes/CHG-1785h/00-intent.md; printf '# 09\n' > docs/changes/CHG-1785h/09-changelog.md; git add docs/changes/CHG-1785h >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b181 >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1785h; report "T48 TC-1785 a trailing slash on docs_dir keeps the change-dir lane alive" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 AGENT_GUARD_DOCS_DIR=docs/ bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"
+
+# ---- CHG-179 (v5.1.0): real-defect regression assertions — defect-replay DoD-3 ----
+# Every assertion below names the defect it pins; scripts/dev/mutation-check.sh
+# carries the matching counter-example (break the production fix -> red, restore -> green).
+new_repo
+mkdir -p docs/templates/entry; cp "$ROOT"/resources/templates/entry/* docs/templates/entry/ 2>/dev/null
+_g179() { bash -c "change_root=docs/changes; is_code_path() { return 0; }; die() { printf '%s\\n' \"\$*\" >&2; exit 1; }; active_change_quiet() { tr -d '[:space:]' < \"\$(git rev-parse --git-path agent-governance/active-change)\" 2>/dev/null; }; repo_root=\"\$(git rev-parse --show-toplevel)\"; . scripts/lib-json.sh; . scripts/lib-gov-paths.sh; . scripts/lib-gate-staged.sh; $1" 2>&1; }
+# BUG-003 — an already-existing change id must be refused (NC-E08)
+bash "$ROOT/resources/templates/new-change.sh" CHG-903 --risk L1 >/dev/null 2>&1
+_o=$(bash "$ROOT/resources/templates/new-change.sh" CHG-903 --risk L1 2>&1); _r=$?
+report "T48 TC-1795 BUG-003 new-change on an existing id exits 2" 2 "$_r"
+check_output "T48 TC-1795 BUG-003 refusal names NC-E08" 'NC-E08' "$_o"
+# BUG-005 — a day-batched defect group missing pieces must be flagged (both group layouts)
+mkdir -p docs/bugs/BATCH-20260101/BUG-900; printf '# diag\n' > docs/bugs/BATCH-20260101/BUG-900/01-diagnosis.md
+printf 'x\n' > src/f905.py; git add src/f905.py >/dev/null 2>&1
+_o=$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage staged 2>&1)
+check_output "T48 TC-1795 BUG-005 day-batched defect group missing pieces is flagged" 'defect group BUG-900 is missing:' "$_o"
+# BUG-102 / F-02 — the metrics fastpath arg-count contract (non-vacuity proven by the
+# counter-example in scripts/dev/mutation-check.sh: dropping one arg flips both lines)
+_fp_n=$(sed -nE 's/.*python3 "\$_fp" metrics-summary (.*) <<< "\$_raw".*/\1/p' scripts/lib-gate-cold.sh | awk '{print NF}')
+_o=$(python3 scripts/lib-fastpath.py metrics-summary $(seq 1 "$_fp_n" | sed 's/^/0/' | tr '\n' ' ') </dev/null 2>&1)
+report "T48 TC-1795 F-02 emit_metrics hands lib-fastpath an accepted arg arity" 1 "$([[ "$_fp_n" == 11 || "$_fp_n" == 15 || "$_fp_n" == 17 ]] && echo 1 || echo 0)"
+report "T48 TC-1795 F-02 lib-fastpath accepts that arity without the refusal" 0 "$(grep -cE 'expects [0-9]+' <<< "$_o")"
+# BUG-107 / F-03 — on_staged outside the static_checks block is not a block key
+printf 'metrics:\n  on_staged: false\nstatic_checks:\n  commands:\n    - name: t\n      cmd: "touch ran179.txt"\n' > .agent-governance.yml
+_o=$(_g179 'run_static_checks')
+report "T48 TC-1795 F-03 on_staged outside static_checks is not a block key" 0 "$(grep -c 'on_staged' <<< "$_o")"
+report "T48 TC-1795 F-03 the static_checks block still executed" 1 "$(ls ran179.txt 2>/dev/null | wc -l | tr -d ' ')"
+# BUG-110 / F-07 — a v5 dir must not pass on a self-declared low risk alone
+mkdir -p docs/changes/CHG-907; printf '# brief\n' > docs/changes/CHG-907/01-brief.md
+printf '{"change_id":"CHG-907","risk_level":"L1","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-907/00-governance.json
+_o=$(_g179 'validate_delivery_shape_front CHG-907')
+check_output "T48 TC-1795 F-07 v5 dir with a self-declared L1 risk is not a silent pass" 'GATE-E48' "$_o"
+# BUG-111 / F-08 — a single trailing slash on change_root still appends the P10 row
+mkdir -p docs/project; printf '| CHG-000 | x |\n' > docs/project/P10-change-ledger.md
+printf 'paths:\n  change_root: docs/changes/\n' > .agent-governance.yml
+mkdir -p "$(git rev-parse --git-path agent-governance)"; printf 'CHG-908\n' > "$(git rev-parse --git-path agent-governance/active-change)"
+bash "$ROOT/resources/templates/audit-docs-consistency.sh" --fix "$PWD" >/dev/null 2>&1
+report "T48 TC-1795 F-08 a single trailing slash on change_root still appends the P10 row" 1 "$(grep -c 'CHG-908' docs/project/P10-change-ledger.md)"
+# BUG-113 / F-20 — guard staged_loc and review-plan staged_loc share one source
+for _i in $(seq 1 16); do printf 'a\nb\n' > "src/f$_i.py"; done
+git add -A >/dev/null 2>&1; git commit -qm f20base >/dev/null 2>&1
+for _i in $(seq 1 16); do printf 'a\nCHANGED\nc\n' > "src/f$_i.py"; done
+git add -A >/dev/null 2>&1
+_gl=$(_g179 'check_staged_diff_guard "$(for i in $(seq 16); do echo src/f$i.py; done)"' | sed -nE 's/.*staged_loc=([0-9]+).*/\1/p' | head -1)
+_pl=$(_g179 'has_real_python3() { return 1; }; review_plan_json CHG-920' | sed -nE 's/.*"staged_loc":([0-9]+).*/\1/p' | head -1)
+report "T48 TC-1795 F-20 guard and review-plan staged_loc share one source" 1 "$([[ -n "$_gl" && -n "$_pl" && "$_gl" == "$_pl" ]] && echo 1 || echo 0)"
+report "T48 TC-1795 F-20 the shared staged_loc is a positive churn count" 1 "$([[ -n "$_gl" && "$_gl" -gt 0 ]] && echo 1 || echo 0)"
+# BUG-114 / F-28 — review-plan --write must satisfy E142 on the same staged diff
+printf 'CHG-928\n' > "$(git rev-parse --git-path agent-governance/active-change)"
+_g179 'review_plan_write CHG-928' >/dev/null 2>&1
+_g179 'check_staged_diff_guard "$(for i in $(seq 16); do echo src/f$i.py; done)"' >/dev/null 2>&1
+report "T48 TC-1795 F-28 review-plan write clears E142 on the same staged diff" 0 $?
+# F-36 — the CI lane must still block a deletion-only commit
+printf '' > "$(git rev-parse --git-path agent-governance/active-change)"
+printf 'x\n' > src/del36.py; git add -A >/dev/null 2>&1; git commit -qm f36a >/dev/null 2>&1
+git rm -q src/del36.py >/dev/null 2>&1; git commit -qm f36del >/dev/null 2>&1
+_o=$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage ci --base HEAD~1 2>&1)
+check_output "T48 TC-1795 F-36 the CI lane still blocks a deletion-only commit" 'GATE-E66' "$_o"
+
+# ---- CHG-179 (v5.1.0): END-TO-END v5 default-layout gate parity (F-P01/P02/P03/P04) ----
+# F-P11: every earlier v5 assertion drove ONE function through the _g178/_g179
+# fixture; not one ran the real `agent-gate begin/staged/stop` lane on a v5 dir,
+# so a whole class of "skeleton piece == closed change" defects stayed invisible.
+# Every line below drives the shipped lane end-to-end; scripts/dev/mutation-check.sh
+# carries the paired counter-example (revert the production fix -> the line goes red).
+new_repo
+mkdir -p docs/templates/entry; cp "$ROOT"/resources/templates/entry/* docs/templates/entry/ 2>/dev/null
+_v5gov() { printf '{"change_id":"%s","change_uid":"%s-1","risk_level":"%s","standards_version_at_begin":"5.1.0","spec_author":"a","implementation_owner":"b","test_owner":"c","review_owner":"d","bug_ref":"","release_authorized_by":"","release_authorized_at":"","release_authorization_evidence":"","dispatch_contract":"v2"}\n' "$1" "$1" "$2" > "docs/changes/$1/00-governance.json"; }
+_v5mk() { bash "$ROOT/resources/templates/new-change.sh" "$1" --risk "$2" >/dev/null 2>&1; _v5gov "$1" "$2"; }
+_v5ok() { sedi 's/确认状态：待确认.*/确认状态：已整体确认/' "docs/changes/$1/01-brief.md"; }
+_v5act() { mkdir -p "$(git rev-parse --git-path agent-governance)"; printf '%s\n' "$1" > "$(git rev-parse --git-path agent-governance/active-change)"; }
+# F-P01 — a v5 L2 skeleton (05-delivery present, NO closure anchor) must be able to begin
+_v5mk CHG-9301 L2; _v5ok CHG-9301
+report "T48 TC-1796 F-P01 a v5 L2 skeleton with an anchor-less 05-delivery begins" 0 "$(bash scripts/agent-gate begin CHG-9301 >/dev/null 2>&1; echo $?)"
+# F-P02 — the same committed skeleton must not be frozen by the closed-CHG immutability lock
+git add -A >/dev/null 2>&1; git commit -qm c9301 >/dev/null 2>&1
+printf 'x\n' > src/f9301.py; git add src/f9301.py >/dev/null 2>&1
+report "T48 TC-1796 F-P02 a committed v5 skeleton does not trip the E71 lock" 0 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage staged 2>&1 | grep -c 'GATE-E71')"
+git reset -q HEAD src/f9301.py >/dev/null 2>&1; rm -f src/f9301.py
+# F-P02 (enforcement) — a v5 dir whose 05-delivery carries the closure anchor stays frozen
+_v5mk CHG-9302 L2; _v5ok CHG-9302; printf '\n## CHG-9302\n' >> docs/changes/CHG-9302/05-delivery.md
+git add -A >/dev/null 2>&1; git commit -qm c9302 >/dev/null 2>&1
+_v5act CHG-9302
+printf 'y\n' > src/f9302.py; git add src/f9302.py >/dev/null 2>&1
+report "T48 TC-1796 F-P02 a v5 dir closed by a 05-delivery anchor stays E71-frozen" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage staged 2>&1 | grep -c 'GATE-E71')"
+report "T48 TC-1796 F-P02 the same closed v5 dir cannot be begun again (E72)" 1 "$(bash scripts/agent-gate begin CHG-9302 2>&1 | grep -c 'GATE-E72')"
+git reset -q HEAD src/f9302.py >/dev/null 2>&1; rm -f src/f9302.py
+# F-P03 — the communication-first gate must reach the v5 default layout
+_v5mk CHG-9303 L1
+report "T48 TC-1796 F-P03 a v5 L1 brief left at 待确认 is blocked by E83" 1 "$(bash scripts/agent-gate begin CHG-9303 2>&1 | grep -c 'GATE-E83')"
+_v5ok CHG-9303
+report "T48 TC-1796 F-P03 the same v5 L1 begins once the confirmation is recorded" 0 "$(bash scripts/agent-gate begin CHG-9303 >/dev/null 2>&1; echo $?)"
+# F-P04 — REQ-1791 open-debt block must not go vacuous on the v5 default layout
+_v5mk CHG-9304 L2; _v5ok CHG-9304
+rm -f docs/changes/CHG-9304/03-verify.md docs/changes/CHG-9304/04-review.md
+printf 'z\n' > src/debt9304.py; git add -A >/dev/null 2>&1; git commit -qm "CHG-9304 debt" >/dev/null 2>&1
+_v5act CHG-9301
+printf 'w\n' > src/unrel9304.py; git add src/unrel9304.py >/dev/null 2>&1
+report "T48 TC-1796 F-P04 an unclosed v5 L2 debt blocks an unrelated business commit" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage staged 2>&1 | grep -c 'open high-risk debt')"
+git reset -q HEAD src/unrel9304.py >/dev/null 2>&1; rm -f src/unrel9304.py
+# (g) legacy parity — the same lanes on the legacy layout must be byte-for-byte unchanged
+mkdir -p docs/changes/CHG-9310; printf 'x\n' > docs/changes/CHG-9310/00-intent.md; printf '# 09\n' > docs/changes/CHG-9310/09-changelog.md; _v5gov CHG-9310 L2
+printf '# 00.5\n## 用户整体确认记录\n- 确认状态：已整体确认\n## 影响范围\n- **影响范围**：x\n## 风险\n- **风险**：x\n## 候选方案与取舍\n- 方案 A\n## 测试思路\n- **测试思路**：x\n' > docs/changes/CHG-9310/00.5-communication.md
+git add -A >/dev/null 2>&1; git commit -qm c9310 >/dev/null 2>&1
+_v5act CHG-9310
+printf 'q\n' > src/f9310.py; git add src/f9310.py >/dev/null 2>&1
+report "T48 TC-1796 legacy: a committed legacy 09-changelog dir stays E71-frozen" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage staged 2>&1 | grep -c 'GATE-E71')"
+report "T48 TC-1796 legacy: the same legacy dir cannot be begun again (E72)" 1 "$(bash scripts/agent-gate begin CHG-9310 2>&1 | grep -c 'GATE-E72')"
+git reset -q HEAD src/f9310.py >/dev/null 2>&1; rm -f src/f9310.py
+mkdir -p docs/changes/CHG-9311; _v5gov CHG-9311 L1
+printf '# 00-intent\n## 预期结果\n- x\n## 开放问题\n- x\n' > docs/changes/CHG-9311/00-intent.md
+printf '# 00.5\n## 用户整体确认记录\n- 确认状态：待确认\n' > docs/changes/CHG-9311/00.5-communication.md
+report "T48 TC-1796 legacy: an unconfirmed 00.5 is still blocked by E83" 1 "$(bash scripts/agent-gate begin CHG-9311 2>&1 | grep -c 'GATE-E83')"
+mkdir -p docs/changes/CHG-9312; _v5gov CHG-9312 L2; printf 'x\n' > docs/changes/CHG-9312/00-intent.md
+printf 'v\n' > src/debt9312.py; git add -A >/dev/null 2>&1; git commit -qm "CHG-9312 debt" >/dev/null 2>&1
+_v5act CHG-9301
+printf 'u\n' > src/unrel9312.py; git add src/unrel9312.py >/dev/null 2>&1
+report "T48 TC-1796 legacy: an unclosed legacy L2 debt still blocks an unrelated commit" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage staged 2>&1 | grep -c 'open high-risk debt')"
 }
 
+
+# E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言
+# 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。

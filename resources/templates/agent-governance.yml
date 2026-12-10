@@ -179,4 +179,4 @@ provenance:
 #       cmd: "bash -n scripts/*.sh"
 #       on_staged: true          # v5.0.1：必须 true（false 会被 fail-closed 拒绝）；失败时回显命令输出
 # sensitive_paths: "(^|/)(auth|security|crypto|pii|redact|migration|schema|cache|token|session)"
-# layout: v5   # 5 核布局（01-brief ~ 05-delivery）仅 L0/L1；L2/L3 用 14 件（--legacy-layout）
+layout: v5   # 5 核布局（01-brief~05-delivery）为默认；L2/L3 用 5 件，L0/L1 用 01-brief+03-verify；--legacy-layout 退回 14 件

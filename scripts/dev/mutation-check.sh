@@ -22,11 +22,13 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ONLY=""
+REPLAY=""
 LIST=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --root) { [ $# -ge 2 ] && [ -n "$2" ]; } || { echo "mutation-check: --root needs a value" >&2; exit 2; }; ROOT="$2"; shift 2 ;;
     --only) { [ $# -ge 2 ] && [ -n "$2" ]; } || { echo "mutation-check: --only needs a value" >&2; exit 2; }; ONLY="$2"; shift 2 ;;
+    --replay) { [ $# -ge 2 ] && [ -n "$2" ]; } || { echo "mutation-check: --replay needs a value" >&2; exit 2; }; REPLAY="$2"; shift 2 ;;
     --list) LIST=1; shift ;;
     -h|--help) awk 'NR>1 && /^#/{sub(/^# ?/,"");print;next} NR>1{exit}' "$0"; exit 0 ;;
     *) echo "mutation-check: unknown argument '$1'" >&2; exit 2 ;;
@@ -203,6 +205,123 @@ live_state > "$SNAP_BEFORE" || { echo "mutation-check: cannot hash the live tree
 [ -s "$SNAP_BEFORE" ] || { echo "mutation-check: the live tree has no git-visible files to hash: $ROOT" >&2; exit 2; }
 
 control_run control-before || FAILED=1
+
+# --- CHG-179 counter-examples (opt-in: --replay <section>) ---------------------
+# defect-replay.sh only scores a defect "recalled" when a tree assertion turns red
+# once the production fix is broken. These are those counter-examples: each one
+# breaks a named production fix inside a throwaway copy and requires the paired
+# T48 assertion to flip from green to red, so no new assertion can stay vacuous
+# (CHG-178 F-66/F-67). Source-layer only; the live tree is never written.
+REPLAY_MUTS="bug-003-nc-e08 bug-005-bug-groups f-02-fastpath-args f-03-on-staged-scope f-07-v5-narrowing f-08-p10-single-slash f-20-loc-source f-28-review-plan-write f-36-ci-deletion tier3-warn-silent tier3-tier-check-dropped f-p01-v5-begin f-p02-v5-lock f-p02c-anchor-re f-p03-v5-confirm f-p04-v5-debt f-p02-legacy-lock f-p02-legacy-begin f-p03-legacy-confirm f-p04-debt-miss"
+
+replay_spec() { # <name> -> "<file>\t<exact from>\t<exact to>"
+  case "$1" in
+    bug-003-nc-e08)        printf '%s\t%s\t%s\n' 'resources/templates/new-change.sh' '[[ ! -e "$d" ]] || die "NC-E08: $d already exists — open a new change id"' ':' ;;
+    bug-005-bug-groups)    printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' 'for group in "$bugs_root"/BUG-*/ "$bugs_root"/BATCH-*/BUG-*/; do' 'for group in "$bugs_root"/BUG-*/; do' ;;
+    f-02-fastpath-args)    printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-cold.sh' '"$_bm_base" "$_bm_hard" <<< "$_raw" && return 0' '"$_bm_base" <<< "$_raw" && return 0' ;;
+    f-03-on-staged-scope)  printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' 'f && /^[^[:space:]#]/{f=0} f && /^[[:space:]]*-[[:space:]]/' 'f && /^[^[:space:]#]/{f=0} /^[^[:space:]#]/{f=1;li=-1} f && /^[[:space:]]*-[[:space:]]/' ;;
+    f-07-v5-narrowing)     printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' '[[ -s "$d/03-verify.md" ]] || die_e48 "cannot finish: missing $d/03-verify.md (v5 layout)"' ':' ;;
+    f-08-p10-single-slash) printf '%s\t%s\t%s\n' 'resources/templates/audit-docs-consistency.sh' '_cr="${_cr%"${_cr##*[!/]}"}"' ':' ;;
+    f-20-loc-source)       printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-review.sh' '$(git diff --cached --numstat 2>/dev/null | awk ' '$(git diff --cached --shortstat 2>/dev/null | awk ' ;;
+    f-28-review-plan-write) printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-review.sh' 'f="$repo_root/.agent-state/review-plan.json"' 'f="/dev/null/review-plan.json"' ;;
+    f-36-ci-deletion)      printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' 'git diff --name-only --diff-filter=ACMRDT "$base"...HEAD' 'git diff --name-only --diff-filter=ACMRT "$base"...HEAD' ;;
+    # CHG-179 REQ-1795: the two halves every downgrade assertion pins.
+    tier3-warn-silent)     printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' 'echo "agent-gate: WARN [Tier3-Retire @ $site] ${c#GATE-}: $m" >&2' ':' ;;
+    tier3-tier-check-dropped) printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' '[[ "$tier" == Tier3-Retire ]] || { die "$c: $m"; return 2; }' ':' ;;
+    # CHG-179 F-P01/P02/P03/P04 — the v5 default-layout closure semantics. Each entry
+    # reverts ONE production fix back to its existence-level form, so the paired
+    # end-to-end T48 assertion must flip from green to red.
+    f-p01-v5-begin)        printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' '&& grep -qE "$(anchor_re "$id")" "$d/05-delivery.md" 2>/dev/null; }' '; }' ;;
+    f-p02-v5-lock)         printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' '&& _cc=$(git show "HEAD:$d/05-delivery.md" 2>/dev/null) && grep -qE "$(anchor_re "$cid")" <<< "$_cc"; }' '; }' ;;
+    f-p02c-anchor-re)      printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' '^##[[:space:]]+%s([[:space:]]|$)' '^##[[:space:]]+ZZZNEVER%s' ;;
+    f-p03-v5-confirm)      printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' '    validate_entry_confirmation "$id" "$d"' '    :' ;;
+    f-p04-v5-debt)         printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' '[[ -e "$d/05-delivery.md" ]] && grep -qE "$(anchor_re "$id")" "$d/05-delivery.md" 2>/dev/null && continue' '[[ -e "$d/05-delivery.md" ]] && continue' ;;
+    # CHG-179 legacy parity — the legacy lanes must keep their pre-existing semantics,
+    # so each legacy assertion gets its own counter-example (never vacuous).
+    f-p02-legacy-lock)     printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' 'elif git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null' 'elif false' ;;
+    f-p02-legacy-begin)    printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' 'elif [[ -e "$d/09-changelog.md" || -L "$d/09-changelog.md" ]]' 'elif false' ;;
+    f-p03-legacy-confirm)  printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' '  validate_entry_confirmation "$id" "$d"' '  :' ;;
+    f-p04-debt-miss)       printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' ']] || miss=1' ']] || miss=0' ;;
+    *) return 1 ;;
+  esac
+}
+
+replay_assertion() { # <name> -> the assertion that must turn red
+  case "$1" in
+    bug-003-nc-e08)        printf 'TC-1795 BUG-003 refusal names NC-E08\n' ;;
+    bug-005-bug-groups)    printf 'TC-1795 BUG-005 day-batched defect group missing pieces is flagged\n' ;;
+    f-02-fastpath-args)    printf 'TC-1795 F-02 emit_metrics hands lib-fastpath an accepted arg arity\n' ;;
+    f-03-on-staged-scope)  printf 'TC-1795 F-03 on_staged outside static_checks is not a block key\n' ;;
+    f-07-v5-narrowing)     printf 'TC-1795 F-07 v5 dir with a self-declared L1 risk is not a silent pass\n' ;;
+    f-08-p10-single-slash) printf 'TC-1795 F-08 a single trailing slash on change_root still appends the P10 row\n' ;;
+    f-20-loc-source)       printf 'TC-1795 F-20 guard and review-plan staged_loc share one source\n' ;;
+    f-28-review-plan-write) printf 'TC-1795 F-28 review-plan write clears E142 on the same staged diff\n' ;;
+    f-36-ci-deletion)      printf 'TC-1795 F-36 the CI lane still blocks a deletion-only commit\n' ;;
+    tier3-warn-silent)     printf 'T52 E90 downgrades ui_change:true without a UJ\n' ;;
+    tier3-tier-check-dropped) printf 'T52 E96 rejects a review without usability sign-off\n' ;;
+    f-p01-v5-begin)        printf 'T48 TC-1796 F-P01 a v5 L2 skeleton with an anchor-less 05-delivery begins\n' ;;
+    f-p02-v5-lock)         printf 'T48 TC-1796 F-P02 a committed v5 skeleton does not trip the E71 lock\n' ;;
+    f-p02c-anchor-re)      printf 'T48 TC-1796 F-P02 a v5 dir closed by a 05-delivery anchor stays E71-frozen\n' ;;
+    f-p03-v5-confirm)      printf 'T48 TC-1796 F-P03 a v5 L1 brief left at 待确认 is blocked by E83\n' ;;
+    f-p04-v5-debt)         printf 'T48 TC-1796 F-P04 an unclosed v5 L2 debt blocks an unrelated business commit\n' ;;
+    f-p02-legacy-lock)     printf 'T48 TC-1796 legacy: a committed legacy 09-changelog dir stays E71-frozen\n' ;;
+    f-p02-legacy-begin)    printf 'T48 TC-1796 legacy: the same legacy dir cannot be begun again (E72)\n' ;;
+    f-p03-legacy-confirm)  printf 'T48 TC-1796 legacy: an unconfirmed 00.5 is still blocked by E83\n' ;;
+    f-p04-debt-miss)       printf 'T48 TC-1796 legacy: an unclosed legacy L2 debt still blocks an unrelated commit\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+# which section each counter-example's paired assertion lives in (default: the
+# section given on the command line)
+replay_section() { # <name> <fallback>
+  case "$1" in
+    tier3-warn-silent|tier3-tier-check-dropped) printf 'T52\n' ;;
+    *) printf '%s\n' "$2" ;;
+  esac
+}
+
+mut_apply() { # <file> <exact from> <exact to> — whole-file literal substitution
+  local f="$1" from="$2" to="$3" c
+  c=$(cat "$f") || return 1
+  case "$c" in *"$from"*) printf '%s\n' "${c//"$from"/"$to"}" > "$f"; return 0 ;; *) return 1 ;; esac
+}
+
+run_replay() { # <section>
+  local sec="$1" dest="$WORK_ROOT/replay" name spec mf from to an base_out before after msec
+  mkdir -p "$dest/.tmp" || return 1
+  copy_tree "$dest" || { echo "FAIL replay: cannot build the fixture copy" >&2; return 1; }
+  for name in $REPLAY_MUTS; do
+    an=$(replay_assertion "$name") || { echo "FAIL $name: no assertion registered" >&2; FAILED=1; continue; }
+    spec=$(replay_spec "$name") || { echo "FAIL $name: no counter-example registered" >&2; FAILED=1; continue; }
+    msec=$(replay_section "$name" "$sec")
+    base_out=$( cd "$dest" && TMPDIR="$dest/.tmp" bash tests/run-tests.sh -T "$msec" 2>&1 )
+    mf=$(printf '%s' "$spec" | cut -f1); from=$(printf '%s' "$spec" | cut -f2); to=$(printf '%s' "$spec" | cut -f3-)
+    before=$(printf '%s\n' "$base_out" | grep -c "^FAIL .*$an")
+    [[ -f "$dest/$mf" ]] || { echo "FAIL $name: counter-example target $mf is absent" >&2; FAILED=1; continue; }
+    cp "$ROOT/$mf" "$dest/$mf"
+    if ! mut_apply "$dest/$mf" "$from" "$to"; then
+      echo "FAIL $name: the counter-example did not apply to $mf" >&2; cp "$ROOT/$mf" "$dest/$mf"; FAILED=1; continue
+    fi
+    after=$( cd "$dest" && TMPDIR="$dest/.tmp" bash tests/run-tests.sh -T "$msec" 2>&1 | grep -c "^FAIL .*$an" )
+    cp "$ROOT/$mf" "$dest/$mf"
+    if [ "$before" -eq 0 ] && [ "$after" -ge 1 ]; then
+      printf 'ok   %-24s counter-example turns the assertion red (section=%s before=%s after=%s)\n' "$name" "$msec" "$before" "$after"
+    else
+      printf 'FAIL %-24s the assertion did not flip (section=%s before=%s after=%s)\n' "$name" "$msec" "$before" "$after" >&2
+      FAILED=1
+    fi
+  done
+  return 0
+}
+
+if [ -n "$REPLAY" ]; then
+  run_replay "$REPLAY" || FAILED=1
+  verify_live_untouched live-tree || FAILED=1
+  printf '\nmutation-check: %s\n' "$([ "$FAILED" -eq 0 ] && echo PASS || echo FAIL)"
+  [ "$FAILED" -eq 0 ]
+  exit $?
+fi
 
 SELECTED=""
 if [ -n "$ONLY" ]; then

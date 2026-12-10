@@ -15,6 +15,12 @@
 #     骨架以 `## <id>` 锚点小节追加进共享文件（00-governance.json 追加一行）；
 #     L2/L3 一律专用目录（批次拒收 L2/L3）。独立目录须 AGENT_GUARD_ALLOW_INDEPENDENT=1
 #     并在 09「重要上下文」登记理由（与 gate begin 豁免同键）。
+#   - 布局（v5 默认）：5 核布局（01-brief~05-delivery）为默认——L0/L1 生成
+#     00-governance.json + 01-brief.md + 03-verify.md，L2/L3 生成 00-governance.json
+#     + 01-brief.md + 02-design.md + 03-verify.md + 04-review.md + 05-delivery.md；
+#     两档均附机器托管 rtvm.json（RTVM 状态唯一机器源）。
+#     `--legacy-layout` 强制回退 14 件旧路径；`--v5`/`--core-layout`
+#     是显式同义；yml 里显式 `layout: legacy` 是唯一回退声明（与 --v5 互斥）。
 #   - 铁律：本脚本只生成骨架与登记，不生成产物正文（§2.17.1.2）；占位符
 #     PENDING 会被 agent-gate begin 拒绝——执行主体必须显式填写后才能 begin。
 #
@@ -44,6 +50,8 @@ risk=""
 allow_unconfirmed=0
 spec_delta=0
 v5_layout=""
+v5_flag=0
+legacy_flag=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --risk)
@@ -54,12 +62,15 @@ while [[ $# -gt 0 ]]; do
     --spec-delta)
       spec_delta=1; shift ;;
     --v5|--core-layout)
-      v5_layout=1; shift ;;
+      v5_flag=1; shift ;;
     --legacy-layout)
-      v5_layout=0; shift ;;
+      legacy_flag=1; shift ;;
     *) die "NC-E03: unknown argument '$1'" ;;
   esac
 done
+# REQ-1792：两种布局参数同时出现即拒——静默取后者会让"以为在用 v5"的调用生成 14 件。
+[[ "$v5_flag" -eq 0 || "$legacy_flag" -eq 0 ]] || die "NC-E03: --v5/--core-layout and --legacy-layout are mutually exclusive (cannot combine; pick one layout)"
+if [[ "$v5_flag" -eq 1 ]]; then v5_layout=1; elif [[ "$legacy_flag" -eq 1 ]]; then v5_layout=0; fi
 [[ "$risk" =~ ^L[0-3]$ ]] || die "NC-E04: --risk L0|L1|L2|L3 required"
 [[ "$spec_delta" -eq 0 || "$risk" =~ ^L[01]$ ]] || die "NC-E04: --spec-delta is only valid for L0/L1 (got $risk)"
 [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "NC-E05: invalid change id '$id' (start with [A-Za-z0-9], then alnum/_/-; no dots)"
@@ -145,19 +156,38 @@ batch_put() { # <doc>
   fi
 }
 
-if [[ -z "$v5_layout" ]] && [[ -f ".agent-governance.yml" ]] && grep -qE '^[[:space:]]*layout:[[:space:]]*v5([[:space:]#]|$)' ".agent-governance.yml" 2>/dev/null; then
-  v5_layout=1
+# REQ-1792：v5 是默认布局。显式 flag 最优先；yml 里显式 `layout: legacy` 是唯一的
+# 回退声明；其余形态（无 layout 行 / 注释态 / layout: v5）一律按 v5 生成。
+if [[ -z "$v5_layout" ]] && [[ -f ".agent-governance.yml" ]]; then
+  if grep -qE '^[[:space:]]*layout:[[:space:]]*legacy([[:space:]#]|$)' ".agent-governance.yml" 2>/dev/null; then
+    v5_layout=0
+  elif grep -qE '^[[:space:]]*layout:[[:space:]]*v5([[:space:]#]|$)' ".agent-governance.yml" 2>/dev/null; then
+    v5_layout=1
+  fi
 fi
+[[ -n "$v5_layout" ]] || v5_layout=1
+# v5 五核不含 spec-delta 件：v5 目录出现 spec-delta.md 会被 is_l1_spec_delta（缺 01-spec.md）
+# 误判成 L1 spec-delta 形态——显式拒绝，绝不静默丢弃 --spec-delta 语义。
+[[ "$spec_delta" -eq 0 || "$v5_layout" != "1" ]] || die "NC-E04: --spec-delta is not supported by the v5 core layout — re-run with --legacy-layout (or declare layout: legacy in .agent-governance.yml)"
 if [[ "${v5_layout:-0}" == "1" ]]; then
-  [[ "$risk" == "L0" || "$risk" == "L1" ]] || die "NC-E13: v5 core layout is L0/L1-only (L2/L3 gate parity is anchored to the legacy 14-file layout) — re-run with --legacy-layout for $risk"
   d="$change_root/$id"
   [[ ! -e "$d" ]] || die "NC-E08: $d already exists — open a new change id"
   mkdir -p "$d" 2>/dev/null || write_fail "$d"
   created_dir="$d"
-  v5_docs=(00-governance.json 01-brief.md 03-verify.md)
+  # REQ-1794：L2/L3 走 5 核全 5 件 + 00-governance.json（6 件，含交付件 05-delivery.md）。
+  if [[ "$risk" == "L0" || "$risk" == "L1" ]]; then
+    v5_docs=(00-governance.json 01-brief.md 03-verify.md rtvm.json)
+  else
+    v5_docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md 04-review.md 05-delivery.md rtvm.json)
+  fi
   for doc in "${v5_docs[@]}"; do
-    [[ -s "$tmpl_dir/$doc" ]] && { fill "$tmpl_dir/$doc" > "$d/$doc" || write_fail "$d/$doc"; }
+    if [[ -s "$tmpl_dir/$doc" ]]; then fill "$tmpl_dir/$doc" > "$d/$doc" || write_fail "$d/$doc"
+    elif [[ "$doc" != rtvm.json ]]; then write_fail "$tmpl_dir/$doc"   # 缺模板即 fail-closed（REQ-1794 判据 3）；rtvm.json 走下方机器托管骨架
+    fi
   done
+  # rtvm.json 是机器托管件（与 00-governance.json 同类）：v5 的 01-brief RTVM 表无
+  # 「验证状态」列，RTVM 状态唯一机器源=rtvm.json；无模板时写空行骨架，行由门禁工具补齐。
+  [[ -s "$d/rtvm.json" ]] || printf '{"schema_version":1,"change_id":"%s","rows":[]}\n' "$id" > "$d/rtvm.json" || write_fail "$d/rtvm.json"
   echo "new-change: scaffolded v5 core layout (${v5_docs[*]}) in $d"
   exit 0
 fi

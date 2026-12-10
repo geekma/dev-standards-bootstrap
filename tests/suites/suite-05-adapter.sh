@@ -67,8 +67,8 @@ rm -rf .git/agent-governance
 # 态②：同会话交付（delivered 晚于 started）无 handoff → E89 die（rc=2，有码，不静默）
 printf '{"delivered_at":"%s","change":"CHG-950","stage":"stop","session":""}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > .agent-state/last-delivery.json
 out=$(AGENT_GUARD_ALLOW_NO_SHIFT=0 scripts/agent-gate begin CHG-950 2>&1); rc=$?
-report "T49 E89 state2: in-session delivery without handoff dies" 2 "$rc"
-report "T49 E89 state2 die names the code (not silent)" 1 "$(printf '%s' "$out" | grep -c 'GATE-E89')"
+soft_warn "T49 E89 state2: in-session delivery without handoff downgrades" GATE-E89 "$out" "$rc"
+report "T49 E89 state2 WARN names the site-keyed code (not silent)" 1 "$(printf '%s' "$out" | grep -cE "$T3WARN E89:")"
 rm -rf .git/agent-governance
 # 态③：handoff 落在【变更自有目录】（R07-2 回归：尾斜杠路径）→ 放行
 mkdir -p docs/changes/CHG-950

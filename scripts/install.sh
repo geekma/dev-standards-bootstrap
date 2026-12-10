@@ -352,6 +352,12 @@ if [[ -n "$as_skill" ]]; then
       fi
       mkdir -p "$dest" || return 2
       cp -R "$skill_dir/SKILL.md" "$skill_dir/resources" "$skill_dir/scripts" "$dest/" || return 2
+      # CHG-179: SKILL.md links four root docs (README x2 / LITE_START /
+      # QUICK-REFERENCE); the Windows copy path skipped them, so a copied skill
+      # shipped dangling links. The Unix symlink path is untouched.
+      for _sk_doc in README.md README.zh-CN.md LITE_START.md QUICK-REFERENCE.md; do
+        if [[ -f "$skill_dir/$_sk_doc" ]]; then cp "$skill_dir/$_sk_doc" "$dest/" || return 2; fi
+      done
       [[ -d "$skill_dir/tests" ]] && { cp -R "$skill_dir/tests" "$dest/" || return 2; }
       [[ -d "$skill_dir/packs" ]] && { cp -R "$skill_dir/packs" "$dest/" || return 2; }
       [[ -d "$skill_dir/extras" ]] && { cp -R "$skill_dir/extras" "$dest/" || return 2; }

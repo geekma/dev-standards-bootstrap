@@ -66,5 +66,11 @@ scripts/run-and-stamp.sh
 graphify-out
 .screenshots/
 
+# v5.1.0（CHG-179）：Google Drive 同步暂存目录。94M / 5713 个 untracked 文件持续改写，
+# 使 tests 的 suite_tree_fingerprint 三次取值不稳定（0238cfab… → 4409b730…），
+# 导致 T87 三条缓存断言与 T73 TC-1458（mutation-check live_state 全量哈希）恒红。
+# 排除后指纹恒定（dcb5144a…），T73 转绿。属环境卫生，不删除任何既有文件。
+.tmp.driveupload/
+
 __pycache__/
 *.pyc

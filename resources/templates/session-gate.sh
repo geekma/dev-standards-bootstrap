@@ -590,10 +590,10 @@ sg_repo_relative() { # <path> -> repo-relative when inside the worktree, unchang
 
 # v3.89.0（CHG-117，独立评审批 F1）：活跃变更目录解析必须与 agent-gate `change_dir`
 # 同源——BATCH-YYYYMMDD/ 承载多个变更（`## <id>` 锚点区分），04 在批次目录里，
-# 不能假设 `$CHANGE_ROOT/<id>/` 存在。改一侧须同步另一侧与 T81 批次用例。
+# 不能假设 `$CHANGE_ROOT/<id>/` 存在。改一侧须同步另一侧与批次用例。
 sg_change_dir() { # <change-id> -> directory
   # 先声明再赋值：`local id="$1" d="$CHANGE_ROOT/$id"` 在同一 local 语句里
-  # 展开 `$id` 时局部变量尚未生效，set -u 下直接 unbound（T81 回归已钉）。
+  # 展开 `$id` 时局部变量尚未生效，set -u 下直接 unbound（回归已钉）。
   local id="$1" d b
   d="$CHANGE_ROOT/$id"
   [[ -d "$d" ]] && { printf '%s' "$d"; return 0; }

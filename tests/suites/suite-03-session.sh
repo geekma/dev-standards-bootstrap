@@ -425,7 +425,7 @@ section_T64() {
   (cd "$t64" && AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1 bash "$GATE_SRC" begin t9 >/dev/null 2>&1); rc=$?
   report "T64 TC-1400b second member begin passes (gov_record per-member)" 0 "$rc"
   out=$(cd "$t64" && bash "$GATE_SRC" begin t1 --scaffold 2>&1); rc=$?
-  report "T64 TC-1401 re-scaffold same id refuses (E121)" 0 "$([[ $rc -ne 0 ]] && grep -q 'GATE-E121' <<< "$out" && echo 0 || echo 1)"
+  soft_warn "T64 TC-1401 re-scaffold same id downgrades (E121)" GATE-E121 "$out" "$rc"
   mkdir -p "$t64/docs/changes/t1c" && echo x > "$t64/docs/changes/t1c/junk.md"
   out=$(cd "$t64" && bash "$GATE_SRC" begin t1c --risk L2 --scaffold 2>&1); rc=$?
   report "T64 TC-1401 non-empty dedicated dir refuses (E120)" 0 "$([[ $rc -ne 0 ]] && grep -q 'GATE-E120' <<< "$out" && echo 0 || echo 1)"
@@ -542,11 +542,11 @@ scripts/agent-gate begin CHG-950 >/dev/null 2>&1
 report "T28 P3 severity waives 02/05/06 at begin" 0 $?
 sed -i '' '/^severity: P3$/d' docs/bugs/BUG-950/01-diagnosis.md 2>/dev/null \
   || sed -i '/^severity: P3$/d' docs/bugs/BUG-950/01-diagnosis.md
-scripts/agent-gate begin CHG-950 >/dev/null 2>&1
-report "T28 undeclared severity keeps full six-piece (fail-closed)" 2 $?
+out=$(scripts/agent-gate begin CHG-950 2>&1); rc=$?
+soft_warn "T28 undeclared severity downgrades the six-piece check" GATE-E42 "$out" "$rc"
 printf 'severity: P2\n' >> docs/bugs/BUG-950/01-diagnosis.md
-scripts/agent-gate begin CHG-950 >/dev/null 2>&1
-report "T28 non-P3 value keeps full six-piece" 2 $?
+out=$(scripts/agent-gate begin CHG-950 2>&1); rc=$?
+soft_warn "T28 non-P3 value downgrades the six-piece check" GATE-E42 "$out" "$rc"
 # flat batch: severity must live inside the member's own section (same repo —
 # standalone BUG-950 and the flat day batch coexist; same-day enforcement for
 # the change track only fires when a CHANGE batch exists, none does here)
@@ -563,8 +563,8 @@ report "T28 flat P3 severity read from member section" 0 $?
 seed_artifacts CHG-952 L1 claude/s-28c
 sed -i '' 's/}$/,"bug_ref":"BUG-952"}/' docs/changes/CHG-952/00-governance.json 2>/dev/null \
   || sed -i 's/}$/,"bug_ref":"BUG-952"}/' docs/changes/CHG-952/00-governance.json
-scripts/agent-gate begin CHG-952 >/dev/null 2>&1
-report "T28 flat member without severity keeps six-piece" 2 $?
+out=$(scripts/agent-gate begin CHG-952 2>&1); rc=$?
+soft_warn "T28 flat member without severity downgrades the six-piece check" GATE-E42 "$out" "$rc"
 
 }
 
@@ -582,7 +582,7 @@ mkdir -p docs/changes/CHG-959
 printf '# changelog\n#### 执行记录（ReAct）\n| Observation |\n|---|\n| t |\n' > docs/changes/CHG-959/09-changelog.md
 touch -t 202001010000 docs/changes/CHG-959/09-changelog.md
 out=$(scripts/agent-gate begin CHG-960 2>&1); rc=$?
-report "T29 fresh RED report blocks begin" 2 "$rc"
+soft_warn "T29 fresh RED report downgrades at begin" GATE-E75 "$out" "$rc"
 check_output "T29 refusal names the unresolved red" "session audit RED unresolved" "$out"
 check_output "T29 refusal names escape env" "AGENT_GUARD_ALLOW_OVER_RED=1" "$out"
 touch -t 201901010000 .agent-state/session-gate-last.md
@@ -862,7 +862,7 @@ if [[ -s "$GATE_SRC" ]]; then
   # ⑤ v3.48.0（CHG-058）：02 缺延伸发现节 → E80（自愈还原；v3.48.1 CHG-060 自 E15 重编）
   sed -i '' '/延伸发现/d' docs/changes/CHG-991/02-code-impact-analysis.md 2>/dev/null || sed -i '/延伸发现/d' docs/changes/CHG-991/02-code-impact-analysis.md
   out=$(scripts/agent-gate --stage stop 2>&1 || true)
-  check_output "stop refuses 02 missing 延伸发现 (E80)" "GATE-E80.*延伸发现" "$out"
+  check_output "stop downgrades 02 missing 延伸发现 (E80)" "$T3WARN E80:.*延伸发现" "$out"
   append_diag_lines docs/changes/CHG-991/02-code-impact-analysis.md
   scripts/agent-gate --stage stop >/dev/null 2>&1
   report "T37 stop green again after 延伸发现 restored" 0 $?

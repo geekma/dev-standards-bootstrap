@@ -67,6 +67,16 @@ check() {
   local top; top=$(grep -m1 -oE '^\| v[0-9.]+' resources/STANDARDS_CHANGELOG.md | grep -oE '[0-9.]+' || true)
   eq "CHANGELOG top row" "$top" "$v"
   eq "METHODOLOGY footer" "$(footer_version resources/METHODOLOGY.md)" "$v"
+  # CHG-179: QUICK-REFERENCE.md is a shipped payload doc that carries version
+  # literals, but neither check() nor bump() covered it — a bump left it stale
+  # with nobody able to see the drift. Contract: the card states the CURRENT
+  # version only (no historical provenance rows), so every version literal in
+  # it must equal the DS footer, and at least one must exist.
+  local _qr_n _qr_stale _qr_state
+  _qr_n=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' QUICK-REFERENCE.md 2>/dev/null | wc -l | tr -d '[:space:]')
+  _qr_stale=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' QUICK-REFERENCE.md 2>/dev/null | grep -cvxF "v$v" || true)
+  _qr_state="ok"; [[ "${_qr_n:-0}" -ge 1 && "${_qr_stale:-0}" -eq 0 ]] || _qr_state="literals=$_qr_n stale=$_qr_stale"
+  eq "QUICK-REFERENCE version literals match DS footer" "$_qr_state" "ok"
   local m bad_m=0; for m in resources/methodologies/*.md; do
     [[ -e "$m" ]] || continue
     [[ "$(footer_version "$m")" == "$v" ]] || { bad_m=$((bad_m+1)); bad "methodology footer $m"; }
@@ -135,6 +145,11 @@ bump() {
     -e "s|完整规范文档 v$old|完整规范文档 v$new|" \
     -e "s/\*\*规范版本：\*\* v$old/**规范版本：** v$new/"
   sed_i resources/AGENTS.md -e "s/当前对应规范版本：v$old/当前对应规范版本：v$new/"
+  # CHG-179: QUICK-REFERENCE.md states the current version only (no history
+  # rows), so every literal of the old version is a carrier site — the same
+  # contract check() enforces ("no stale literal"). Left out of bump, a release
+  # would ship a card claiming the previous version.
+  sed_i QUICK-REFERENCE.md -e "s/v$old/v$new/g"
   sed_i resources/DEVELOPMENT_STANDARDS.md -e "s/规范版本：v$old/规范版本：v$new/"
   for f in resources/METHODOLOGY.md resources/methodologies/*.md; do
     sed_i "$f" -e "s/当前对应规范版本：v$old/当前对应规范版本：v$new/"
@@ -177,8 +192,21 @@ checksum_files() {
         resources/METHODOLOGY.md resources/STAGE_PLAYBOOK.md resources/STANDARDS_CHANGELOG.md \
         resources/templates/pre-commit resources/templates/pre-push resources/templates/commit-msg \
         resources/templates/agent-governance.yml resources/templates/gate-policy.tsv
-      for _cf in resources/templates/*.sh resources/templates/*.py resources/templates/github-*.yml extras/*.sh extras/*.yml packs/*/*.md tests/suites/suite-*.sh; do
-        [[ -f "$_cf" ]] && printf '%s\n' "$_cf"
+      # Payload completeness (CHG-179): the explicit list above only named the
+      # carriers, so `install.sh --verify-sha256` silently skipped every entry
+      # template and every methodology (0 coverage). Globs below enumerate the
+      # whole shipped payload — resources/** (all 85 files), the root docs
+      # SKILL.md links, and the plugin manifests. Source-layer-only files
+      # (scripts/dev/, MAINTAINER.md, docs/) stay out on purpose.
+      for _cf in resources/*.md resources/methodologies/*.md \
+                 resources/templates/*.sh resources/templates/*.py resources/templates/*.md \
+                 resources/templates/*.json resources/templates/*.yml resources/templates/*.tsv \
+                 resources/templates/entry/* resources/templates/project/*.md \
+                 resources/templates/project/reviews/*.md \
+                 extras/*.sh extras/*.yml packs/*/*.md tests/suites/suite-*.sh \
+                 README.md README.zh-CN.md LITE_START.md QUICK-REFERENCE.md \
+                 .claude-plugin/plugin.json .claude-plugin/marketplace.json; do
+        [[ -f "$_cf" && "$_cf" != *.DS_Store ]] && printf '%s\n' "$_cf"
       done
     } | LC_ALL=C sort -u
   )

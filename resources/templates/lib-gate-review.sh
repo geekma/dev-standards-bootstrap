@@ -50,7 +50,7 @@ track_review_round() { # <dir> <change-id> <report-file>
     # placeholder line, so a literal grep would be short-circuited by any
     # template-derived report (found in independent review of CHG-098, F3).
     grep -qE '^[[:space:]]*-[[:space:]]*\*\*超限处置\*\*(：|:)[[:space:]]*[^[:space:]<]' "$f" \
-      || die "GATE-E116: $d/07-review-report.md exceeded the review-round cap ($rounds > $limit) without a filled 「超限处置」 line — review must converge by re-considering the approach, not by another pass (standards §2.2 review convergence, v3.74.0 CHG-098)"
+      || gate_soft GATE-E116 "$f exceeded the review-round cap ($rounds > $limit) without a filled 「超限处置」 line — review must converge by re-considering the approach, not by another pass (standards §2.2 review convergence, v3.74.0 CHG-098)"
   fi
   return 0
 }
@@ -125,7 +125,7 @@ assert_finding_disposition() { # <dir> <report-file>
       if (sev ~ /^严重/ && dis ~ /^不处理/) print
       if ($3 ~ /安全|security/ && dis ~ /^不处理/) print
     }' "$f" 2>/dev/null || true)
-  [[ -z "$bad" ]] || die "GATE-E114: $d/07-review-report.md has an undisposed finding — an empty / 待处置 disposition, or a 严重 or security-nature finding marked 「不处理」; fix it or dismiss it with a reason (standards §2.5 stage 8, v3.74.0 CHG-098)"
+  [[ -z "$bad" ]] || die "GATE-E114: $f has an undisposed finding — an empty / 待处置 disposition, or a 严重 or security-nature finding marked 「不处理」; fix it or dismiss it with a reason (standards §2.5 stage 8, v3.74.0 CHG-098)"
   return 0
 }
 finding_source_counts() { # <report-file> — prints "<introduced> <pre_existing> <none>" (none=1 when no 来源 column)
@@ -164,7 +164,7 @@ assert_finding_source() { # <dir> <report-file> — v3.75.0 (CHG-099, REQ-1111, 
   if [[ "${counts##* }" = 1 ]]; then
     # Backward-compatible upgrade path (user-adjudicated): pre-v3.75.0 report
     # shapes carry a five-column table — a soft notice, never a hard stop.
-    printf 'agent-gate: notice: %s/07-review-report.md 发现处置表缺「来源」列（v3.75.0 CHG-099 新增；存量形状放行，新变更请补列）\n' "$d" >&2
+    printf 'agent-gate: notice: %s 发现处置表缺「来源」列（v3.75.0 CHG-099 新增；存量形状放行，新变更请补列）\n' "$f" >&2
     return 0
   fi
   bad=$(awk -F'|' '
@@ -180,7 +180,7 @@ assert_finding_source() { # <dir> <report-file> — v3.75.0 (CHG-099, REQ-1111, 
       if (id == "" || id == "编号" || id ~ /^-+$/ || id ~ /^<.*>$/) next
       if (src != "本次引入" && src != "既有存量") print
     }' "$f" 2>/dev/null || true)
-  [[ -z "$bad" ]] || die "GATE-E117: $d/07-review-report.md 发现处置表「来源」列取值非法（须为 本次引入 | 既有存量）— 存量问题与本次引入必须可分，否则归责信号失真 (standards §2.5 stage 8, v3.75.0 CHG-099)"
+  [[ -z "$bad" ]] || gate_soft GATE-E117 "$f 发现处置表「来源」列取值非法（须为 本次引入 | 既有存量）— 存量问题与本次引入必须可分，否则归责信号失真 (standards §2.5 stage 8, v3.75.0 CHG-099)"
   return 0
 }
 # v3.90.4 (review intelligence): runtime-aware review plan + cost consent.
@@ -223,16 +223,20 @@ review_plan_json() { # <id> -> one-line plan JSON; no writes, never exits 2
   [[ -n "$rt" ]] || rt="unknown"
   [[ -n "$fam" ]] || fam="unknown"
   cfg=$(review_models_file)
-  local _rp_files _rp_loc
+  local _rp_files _rp_loc _rp_wloc
   _rp_files=$(git diff --cached --name-only 2>/dev/null || true)
   _rp_loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')   # added+deleted lines (churn)
+  # v5.1.0（CHG-179，REQ-1804）：stop/ci 的规模熔断按 staged+unstaged（git diff HEAD）计量，
+  # 逃生口必须能对上该口径，否则 review-plan 永远无法放行 stop/ci。故同时记录两种口径。
+  _rp_wloc=$(git diff HEAD --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')
   if has_real_python3; then
     python3 - "$cfg" "$(printf '%s' "$roles" | tr ' ' ',')" "$id" "$rt" "$fam" "$clients" "$layers" "${_rp_loc:-0}" "$(printf '%s' "$_rp_files" | tr '
-' ',')" <<'PY'
+' ',')" "${_rp_wloc:-0}" <<'PY'
 import json, os, sys, datetime
-cfg, roles_s, cid, rt, fam, clients, layers, loc_s, files_s = sys.argv[1:10]
+cfg, roles_s, cid, rt, fam, clients, layers, loc_s, files_s, wloc_s = sys.argv[1:11]
 staged_files = [f for f in files_s.split(',') if f]
 staged_loc = int(loc_s) if loc_s.isdigit() else 0
+worktree_loc = int(wloc_s) if wloc_s.isdigit() else 0
 sharded_review = (len(staged_files) > 8) or (staged_loc > 800)
 shards = []
 if sharded_review:
@@ -301,7 +305,7 @@ out = {
     'effective_layers': layers, 'scheme': scheme, 'roles': roles, 'models': models,
     'selected': selected, 'tier': tier, 'approval_required': approval_required,
     'approved': False, 'approved_by': '', 'approved_at': '',
-    'staged_files': len(staged_files), 'staged_loc': staged_loc, 'sharded_review': sharded_review, 'shards': shards,
+    'staged_files': len(staged_files), 'staged_loc': staged_loc, 'worktree_loc': worktree_loc, 'sharded_review': sharded_review, 'shards': shards,
     'role_evidence': {r: {'code': 'git diff + 05 test evidence', 'handoff': 'handoffs/stage-*.brief.md ack', 'architecture': '02 affected_files + 03 pre-mortem', 'business': '01-spec + P12 context', 'ui': 'evidence/ui-probe.json', 'bug': 'record-red/record-green receipts'}.get(r, '') for r in roles},
 }
 print(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
@@ -355,9 +359,9 @@ reviews_pair_check() { # <id> — E128: a dedicated 阶段复核 CLAIM needs its
   d=$(change_dir "$id")
   # Only a dedicated heading counts as a claim; prose mentions ("复核成对") must
   # not self-trigger (review CHG-125 #2).
-  grep -qE '^####[[:space:]]*阶段复核' "$d/09-changelog.md" 2>/dev/null || return 0
+  grep -qE '^####[[:space:]]*阶段复核' "$(dp "$d" 09-changelog.md)" 2>/dev/null || return 0
   n=0
   [[ -d "$d/reviews" ]] && n=$(find "$d/reviews" -maxdepth 1 -type f -name 'P*.review.md' -size +0 2>/dev/null | wc -l | tr -d ' ')
-  [[ "$n" -ge 1 ]] || die "GATE-E128: $id claims 阶段复核 but $d/reviews/ has no non-empty P*.review.md — expected: one review artifact per claimed stage batch; allowed: reviews/P01.review.md …; fix: write the review file (or remove the claim), then re-run; ref: CHG-125 P2-2"
+  [[ "$n" -ge 1 ]] || gate_soft GATE-E128 "$id claims 阶段复核 but $d/reviews/ has no non-empty P*.review.md — expected: one review artifact per claimed stage batch; allowed: reviews/P01.review.md …; fix: write the review file (or remove the claim), then re-run; ref: CHG-125 P2-2"
 }
 

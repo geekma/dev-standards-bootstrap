@@ -216,7 +216,15 @@ if [[ -f "$BOOT_SRC" ]]; then
     _sh_src=$(mktemp -d); _sh_tgt=$(mktemp -d); _sh_tgt2=$(mktemp -d)
     ( cd "$_sh_tgt" && git init -q && git config user.email t@t && git config user.name t )
     ( cd "$_sh_tgt2" && git init -q && git config user.email t@t && git config user.name t )
-    cp -R "$ROOT/resources" "$ROOT/scripts" "$ROOT/tests" "$ROOT/extras" "$ROOT/packs" "$ROOT/SKILL.md" "$ROOT/SHA256SUMS" "$_sh_src/"
+    # 按 SHA256SUMS 清单逐条拷贝（而非硬编码目录列表）：checksum_files() 扩面后
+    # （CHG-179 F-P05：resources/** 全量 + SKILL 链接的根文档 + plugin manifests），
+    # 硬编码清单会漏拷导致 --verify-sha256 报 missing file。
+    cp "$ROOT/SHA256SUMS" "$_sh_src/SHA256SUMS"
+    while IFS= read -r _sh_f; do
+      [[ -n "$_sh_f" && -f "$ROOT/$_sh_f" ]] || continue
+      mkdir -p "$_sh_src/$(dirname "$_sh_f")"
+      cp "$ROOT/$_sh_f" "$_sh_src/$_sh_f"
+    done < <(awk 'NF>=2{print $2}' "$ROOT/SHA256SUMS")
     out=$(bash "$_sh_src/scripts/install.sh" --from "$_sh_src" --verify-sha256 --layer core "$_sh_tgt" 2>&1); rc=$?
     report "T14 TC-10073 install.sh --verify-sha256 passes on clean checkout" 0 "$rc"
     echo "# tampered" >> "$_sh_src/scripts/bootstrap.sh"
@@ -1299,7 +1307,10 @@ echo y > src/z.js   # staged/stop 只在存在代码路径改动时执法（对�
 git add -A          # staged 以暂存区为准，空暂存即空转放行
 # v3.62.2 (CHG-082)：E58 正反向主题用例——撤夹具豁免保持执法可见
 scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T18c defect groups join the same-day batch (standalone today is rejected)" 2 "$(env -u AGENT_GUARD_ALLOW_INDEPENDENT scripts/agent-gate --stage staged >/dev/null 2>&1; echo $?)"
+t18c_out=$(env -u AGENT_GUARD_ALLOW_INDEPENDENT scripts/agent-gate --stage staged 2>&1); t18c_rc=$?
+# E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使下列断言
+# 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。
+soft_warn "T18c defect groups join the same-day batch (standalone today downgrades)" GATE-E58 "$t18c_out" "$t18c_rc"
 out=$(env -u AGENT_GUARD_ALLOW_INDEPENDENT scripts/agent-gate --stage staged 2>&1 || true)
 check_output "T18c refusal names the batch and the escape hatch" "move it into the day batch.*AGENT_GUARD_ALLOW_INDEPENDENT" "$out"
 AGENT_GUARD_ALLOW_INDEPENDENT=1 scripts/agent-gate --stage staged >/dev/null 2>&1
@@ -1336,9 +1347,8 @@ scripts/agent-gate begin CHG-931 >/dev/null 2>&1
 report "T18d flat bug batch begin resolves a bug_ref via the batch anchor" 0 $?
 echo y > src/z.js   # staged/stop 只在存在代码路径改动时执法（对齐 T4/T5 夹具）
 git add -A          # staged 以暂存区为准，空暂存即空转放行
-out=$(scripts/agent-gate --stage staged 2>&1 || true)
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T18d flat batch anchor missing in five pieces is rejected at staged" 2 $?
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T18d flat batch anchor missing in five pieces downgrades at staged" GATE-E56 "$out" "$rc"
 check_output "T18d refusal names the flat anchor set" "six-piece anchor set" "$out"
 for d6 in 02-impact 03-test-plan 04-matrix 05-config 06-tasks; do
   printf '\n## BUG-904 member\n' >> "docs/bugs/BATCH-$today/$d6.md"
@@ -1349,7 +1359,7 @@ report "T18d flat batch passes once every anchored id spans the six pieces" 0 $?
 # docs (missing from 01-diagnosis) escaped E57's per-gid loop entirely.
 printf '\n## BUG-906 member\n' >> "docs/bugs/BATCH-$today/02-impact.md"
 out=$(scripts/agent-gate --stage staged 2>&1 || true)
-check_output "T18d E87 rejects an id anchored outside 01-diagnosis (roster diff)" "GATE-E87" "$out"
+check_output "T18d E87 downgrades an id anchored outside 01-diagnosis (roster diff)" "$T3WARN E87:" "$out"
 sed -i '' '/^## BUG-906 member$/d' "docs/bugs/BATCH-$today/02-impact.md" 2>/dev/null || sed -i '/^## BUG-906 member$/d' "docs/bugs/BATCH-$today/02-impact.md"
 scripts/agent-gate --stage staged >/dev/null 2>&1
 report "T18d E87 clears once the stray anchor is removed" 0 $?
@@ -1389,7 +1399,7 @@ scripts/stamp-provenance.sh --bug BUG-907 >/dev/null 2>&1
 echo y > src/z.js
 git add -A
 out=$(scripts/agent-gate --stage staged 2>&1 || true)
-check_output "T18d E58 reverse: first-of-day standalone defect group with no batch is rejected" "GATE-E58.*first L0/L1 defect of the day creates the day batch" "$out"
+check_output "T18d E58 reverse: first-of-day standalone defect group with no batch downgrades" "$T3WARN E58:.*first L0/L1 defect of the day creates the day batch" "$out"
 AGENT_GUARD_ALLOW_INDEPENDENT=1 scripts/agent-gate --stage staged >/dev/null 2>&1
 report "T18d E58 reverse admits with explicit escape" 0 $?
 sed -i '' 's/generated_at: [0-9-]*/generated_at: 2020-01-01/' docs/bugs/BUG-907/01-diagnosis.md 2>/dev/null || sed -i 's/generated_at: [0-9-]*/generated_at: 2020-01-01/' docs/bugs/BUG-907/01-diagnosis.md
@@ -1451,7 +1461,7 @@ report "T23 an explicit 未命中 row with a reason passes" 0 $?
   cp "$ROOT/resources/templates/stamp-provenance.sh" scripts/stamp-provenance.sh && chmod +x scripts/stamp-provenance.sh
   mkdir -p docs/templates/entry && cp "$ROOT/resources/templates/entry/"* docs/templates/entry/
   rm -rf docs/project && mkdir -p docs/project && for p3 in P02-architecture-master P10-change-ledger P11-decision-log; do printf '# %s\n' "$p3" > "docs/project/$p3.md"; done
-  scripts/new-change CHG-911 --risk L1 --spec-delta >/dev/null 2>&1; report "T23 P1-2 new-change --spec-delta L1 exits 0" 0 $?
+  scripts/new-change CHG-911 --risk L1 --spec-delta --legacy-layout >/dev/null 2>&1; report "T23 P1-2 new-change --spec-delta L1 exits 0" 0 $?
   scripts/new-change CHG-912 --risk L2 --spec-delta >/dev/null 2>&1; report "T23 P1-2 --spec-delta rejects L2 (rc2)" 2 $?
   printf '{"change_id":"CHG-911","risk_level":"L1","spec_author":"gemini/a-1","implementation_owner":"claude/i-1","review_owner":"codex/r-1"}\n' > docs/changes/CHG-911/00-governance.json
   printf '# L1 Spec Delta: CHG-911\n## 目标\n- fix bug\n## 验证\n- ok\n' > docs/changes/CHG-911/spec-delta.md
@@ -1473,12 +1483,12 @@ out=$(scripts/agent-gate begin CHG-920 2>&1); rc=$?
 check_output "T24 begin names the water level and both escapes" "session water level 80 turns reaches the 50-turn limit" "$out"
 check_output "T24 refusal names handoff path" "handoff to a fresh session" "$out"
 check_output "T24 refusal names escape env" "AGENT_GUARD_ALLOW_OVER_WATER=1" "$out"
-report "T24 begin exit 2 over water" 2 "$rc"
+soft_warn "T24 begin downgrades over water" GATE-E74 "$out" "$rc"
 AGENT_GUARD_ALLOW_OVER_WATER=1 scripts/agent-gate begin CHG-920 >/dev/null 2>&1
 report "T24 explicit escape passes over water" 0 $?
 printf '{"turns":10,"session":"s-2","updated_at":"2026-01-01T00:00:00Z"}\n' > .agent-state/session-water.json
-AGENT_GUARD_SESSION_TURN_LIMIT=5 scripts/agent-gate begin CHG-920 >/dev/null 2>&1
-report "T24 tuned limit below turns refuses (exit 2)" 2 $?
+out=$(AGENT_GUARD_SESSION_TURN_LIMIT=5 scripts/agent-gate begin CHG-920 2>&1); rc=$?
+soft_warn "T24 tuned limit below turns downgrades" GATE-E74 "$out" "$rc"
 rm -f .agent-state/session-water.json
 AGENT_GUARD_SESSION_TURN_LIMIT=5 scripts/agent-gate begin CHG-920 >/dev/null 2>&1
 report "T24 no water file degrades fail-open" 0 $?
@@ -1503,14 +1513,14 @@ if [[ -f "$NEWCHANGE_SRC" ]]; then
   # 夹具内联最小入口模板（内容契约由 audit-standards-src pin 覆盖；此处测脚手架逻辑）
   seed_entry_templates 意图 '__RISK__' 'open' '沟通稿（§2.17.2d 骨架）' '<!-- 机校标记：确认达成后追加 确认状态 行 -->' ' (__RISK__)' '（§2.2 输入契约）'
 
-  scripts/new-change CHG-930 --risk L1 >/dev/null 2>&1
+  scripts/new-change CHG-930 --legacy-layout --risk L1 >/dev/null 2>&1
   report "T25 dedicated scaffold exits 0" 0 $?
   report "T25 wave1 creates three entry files" 3 "$(ls docs/changes/CHG-930/*.md docs/changes/CHG-930/*.json 2>/dev/null | wc -l | tr -d ' ')"
   check_output "T25 id substituted in governance" '"change_id": "CHG-930"' "$(cat docs/changes/CHG-930/00-governance.json)"
-  out=$(scripts/new-change CHG-930 --risk L1 2>&1 || true)
+  out=$(scripts/new-change CHG-930 --risk L1 --legacy-layout 2>&1 || true)
   check_output "T25 wave2 withheld before confirmation (NC-E09)" "NC-E09" "$out"
   printf -- '- 确认状态：已整体确认\n' >> docs/changes/CHG-930/00.5-communication.md
-  scripts/new-change CHG-930 --risk L1 >/dev/null 2>&1
+  scripts/new-change CHG-930 --legacy-layout --risk L1 >/dev/null 2>&1
   report "T25 wave2 scaffolded after confirmation" 0 $?
   report "T25 full eight entry files" 8 "$(ls docs/changes/CHG-930/*.md docs/changes/CHG-930/*.json 2>/dev/null | wc -l | tr -d ' ')"
   check_output "T25 risk substituted in spec" "L1" "$(cat docs/changes/CHG-930/01-spec.md)"
@@ -1526,25 +1536,25 @@ if [[ -f "$NEWCHANGE_SRC" ]]; then
   mkdir -p "docs/changes/BATCH-$(date -u +%Y%m%d)"
   printf '# intent\n## CHG-931\n## 预期结果\n## 开放问题\n' > "docs/changes/BATCH-$(date -u +%Y%m%d)/00-intent.md"
   printf '{"change_id": "CHG-931", "risk_level": "L0", "spec_author": "op/s-x", "implementation_owner": "op/s-x", "test_owner": "t/x", "review_owner": "r/x"}\n' > "docs/changes/BATCH-$(date -u +%Y%m%d)/00-governance.json"
-  scripts/new-change CHG-932 --risk L0 >/dev/null 2>&1
+  scripts/new-change CHG-932 --legacy-layout --risk L0 >/dev/null 2>&1
   report "T25 batch-join exits 0" 0 $?
   report "T25 no dedicated dir for batch member" 0 "$(test ! -e docs/changes/CHG-932; echo $?)"
   grep -q '^## CHG-932' "docs/changes/BATCH-$(date -u +%Y%m%d)/00.5-communication.md"
   report "T25 batch wave1 carries ## CHG-932 anchor in 00.5" 0 $?
-  out=$(scripts/new-change CHG-932 --risk L0 2>&1 || true)
+  out=$(scripts/new-change CHG-932 --legacy-layout --risk L0 2>&1 || true)
   check_output "T25 wave2 withheld in batch before confirmation" "NC-E09" "$out"
   printf '\n- 确认状态：已整体确认\n' >> "docs/changes/BATCH-$(date -u +%Y%m%d)/00.5-communication.md"
-  scripts/new-change CHG-932 --risk L0 >/dev/null 2>&1
+  scripts/new-change CHG-932 --legacy-layout --risk L0 >/dev/null 2>&1
   report "T25 batch wave2 after confirmation" 0 $?
   grep -q '^## CHG-932' "docs/changes/BATCH-$(date -u +%Y%m%d)/01-spec.md"
   report "T25 batch shared file carries ## CHG-932 anchor" 0 $?
   report "T25 governance.json gains one line per member" 2 "$(wc -l < "docs/changes/BATCH-$(date -u +%Y%m%d)/00-governance.json" | tr -d ' ')"
-  out=$(scripts/new-change CHG-932 --risk L0 2>&1 || true)
+  out=$(scripts/new-change CHG-932 --legacy-layout --risk L0 2>&1 || true)
   check_output "T25 duplicate id in batch refused" "fully scaffolded" "$out"
-  out=$(scripts/new-change CHG-933 --risk L2 2>&1 || true)
+  out=$(scripts/new-change CHG-933 --risk L2 --legacy-layout 2>&1 || true)
   report "T25 L2 on a batch day goes dedicated (exit 0)" 0 $?
   report "T25 L2 dir is dedicated" 0 "$(test -d docs/changes/CHG-933; echo $?)"
-  AGENT_GUARD_ALLOW_INDEPENDENT=1 scripts/new-change CHG-934 --risk L0 >/dev/null 2>&1
+  AGENT_GUARD_ALLOW_INDEPENDENT=1 scripts/new-change CHG-934 --risk L0 --legacy-layout >/dev/null 2>&1
   report "T25 ALLOW_INDEPENDENT escapes to dedicated dir" 0 "$(test -d docs/changes/CHG-934; echo $?)"
   out=$(scripts/new-change CHG-935 2>&1 || true)
   check_output "T25 missing --risk refused" "--risk L0|L1|L2|L3 required" "$out"
@@ -1555,30 +1565,30 @@ if [[ -f "$NEWCHANGE_SRC" ]]; then
   # 批/独立两分支共用 confirm_gate_run/die_check_confirm_failed（文案单源，逐字一致）。
   # 独立分支取 L2（批次日 L2 恒走 dedicated，T25 早前已断言）；批分支取 L0 入同日批。
   mv scripts/agent-gate scripts/agent-gate.away
-  scripts/new-change CHG-937 --risk L2 >/dev/null 2>&1   # wave1 落盘，wave2 在确认门处停
-  out=$(scripts/new-change CHG-937 --risk L2 2>&1 || true)
+  scripts/new-change CHG-937 --legacy-layout --risk L2 >/dev/null 2>&1   # wave1 落盘，wave2 在确认门处停
+  out=$(scripts/new-change CHG-937 --legacy-layout --risk L2 2>&1 || true)
   check_output "T25 dedicated branch: missing gate dies NC-E10" "NC-E10: scripts/agent-gate not found" "$out"
   printf '#!/usr/bin/env bash\necho "stub check-confirm failure"\nexit 2\n' > scripts/agent-gate
   chmod +x scripts/agent-gate
-  out=$(scripts/new-change CHG-937 --risk L2 2>&1 || true)
+  out=$(scripts/new-change CHG-937 --legacy-layout --risk L2 2>&1 || true)
   check_output "T25 dedicated branch: check-confirm rc=2 dies NC-E11" "NC-E11: check-confirm failed .rc=2." "$out"
   mv scripts/agent-gate.away scripts/agent-gate
   mv scripts/agent-gate scripts/agent-gate.away
-  scripts/new-change CHG-938 --risk L0 >/dev/null 2>&1   # 批分支 wave1 锚段落盘
-  out=$(scripts/new-change CHG-938 --risk L0 2>&1 || true)
+  scripts/new-change CHG-938 --risk L0 --legacy-layout >/dev/null 2>&1   # 批分支 wave1 锚段落盘
+  out=$(scripts/new-change CHG-938 --legacy-layout --risk L0 2>&1 || true)
   check_output "T25 batch branch: missing gate dies NC-E10" "NC-E10: scripts/agent-gate not found" "$out"
   printf '#!/usr/bin/env bash\nexit 2\n' > scripts/agent-gate
   chmod +x scripts/agent-gate
-  out=$(scripts/new-change CHG-938 --risk L0 2>&1 || true)
+  out=$(scripts/new-change CHG-938 --legacy-layout --risk L0 2>&1 || true)
   check_output "T25 batch branch: check-confirm rc=2 dies NC-E11" "NC-E11: check-confirm failed .rc=2." "$out"
   mv scripts/agent-gate.away scripts/agent-gate
   printf -- '- 确认状态：已整体确认\n' >> docs/changes/CHG-937/00.5-communication.md
-  scripts/new-change CHG-937 --risk L2 >/dev/null 2>&1
+  scripts/new-change CHG-937 --legacy-layout --risk L2 >/dev/null 2>&1
   report "T25 dedicated wave2 completes once the gate is restored" 0 $?
   # v3.64.0⑦（CHG-086/REQ-1043~1045，TC-1112~1114）：docs 根解析链对齐五兄弟——
   # yml pin 命中 / env 优先 / fail-closed 三态；夹具自清理，不污染本节后续断言。
   printf 'paths:\n  docs: doc\n' > .agent-governance.yml
-  out=$(scripts/new-change CHG-945 --risk L1 2>&1 || true)
+  out=$(scripts/new-change CHG-945 --legacy-layout --risk L1 2>&1 || true)
   check_output "T25 TC-1114 yml pin to missing templates dies NC-E06" "NC-E06" "$out"
   check_output "T25 TC-1114 NC-E06 self-help names AGENT_GUARD_DOCS_DIR" "AGENT_GUARD_DOCS_DIR" "$out"
   check_output "T25 TC-1114 NC-E06 self-help names .agent-governance.yml" "agent-governance.yml" "$out"
@@ -1586,11 +1596,11 @@ if [[ -f "$NEWCHANGE_SRC" ]]; then
   printf '# <__CHANGE_ID__> 意图\n## 预期结果\n## 开放问题\n## 目录落位\n- **目录落位**：独立目录（t）\n' > doc/templates/entry/00-intent.md
   printf '{"change_id": "__CHANGE_ID__", "risk_level": "__RISK__", "spec_author": "PENDING", "implementation_owner": "PENDING", "test_owner": "PENDING", "review_owner": "PENDING"}\n' > doc/templates/entry/00-governance.json
   printf '# <__CHANGE_ID__> 沟通稿\n## 影响范围\ns\n## 风险\nr\n## 候选方案与取舍\no\n## 测试思路\nt\n## 用户整体确认记录\n' > doc/templates/entry/00.5-communication.md
-  scripts/new-change CHG-946 --risk L1 >/dev/null 2>&1
+  scripts/new-change CHG-946 --legacy-layout --risk L1 >/dev/null 2>&1
   report "T25 TC-1112 bare run honors yml pin paths.docs=doc" 0 $?
   report "T25 TC-1112 wave1 lands under doc/changes" 3 "$(ls doc/changes/CHG-946/*.md doc/changes/CHG-946/*.json 2>/dev/null | wc -l | tr -d ' ')"
   mkdir -p docs2/templates/entry && cp doc/templates/entry/* docs2/templates/entry/
-  AGENT_GUARD_DOCS_DIR=docs2 scripts/new-change CHG-947 --risk L1 >/dev/null 2>&1
+  AGENT_GUARD_DOCS_DIR=docs2 scripts/new-change CHG-947 --legacy-layout --risk L1 >/dev/null 2>&1
   report "T25 TC-1113 env AGENT_GUARD_DOCS_DIR overrides yml pin" 3 "$(ls docs2/changes/CHG-947/*.md docs2/changes/CHG-947/*.json 2>/dev/null | wc -l | tr -d ' ')"
   rm -rf doc docs2 .agent-governance.yml
 else
@@ -1599,3 +1609,6 @@ fi
 
 }
 
+
+# E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言
+# 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。

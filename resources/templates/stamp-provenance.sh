@@ -563,9 +563,9 @@ for f in "${targets[@]}"; do
   # 兜底构造的输出）与现文件剥掉 generated_at 行后逐字节相等 → 跳过落盘：文件字节
   # 不动（含时间戳行），输出 unchanged（pre-commit 回填过滤器只认 stamped/
   # trace-derive，零 index 搅动）。评审 R1 硬项①：判据必须在 rc 分支之后对最终 out
-  # 执行——放 rc==0 分支会漏掉无 H1 兜底族（每次重盖刷新墙钟，追尾不根治，TC-2357）。
+  # 执行——放 rc==0 分支会漏掉无 H1 兜底族（每次重盖刷新墙钟，追尾不根治，回归已钉）。
   # 判据在**变换输出**上而非块内容比对：脏形文件（块尾空行堆积等）变换后仍有差异
-  # → 照常落盘收敛，v3.62.1 脏形收敛契约不被跳过打破（TC-1081 回归实证）；
+  # → 照常落盘收敛，v3.62.1 脏形收敛契约不被跳过打破（回归实证）；
   # commit 字段参与比较（不剥）——失配仍重写，v3.62.0 last-touch 自愈完整保留。
   if diff -q <(sed 's/^generated_at: .*/generated_at: X/' "$out") <(sed 's/^generated_at: .*/generated_at: X/' "$f") >/dev/null 2>&1; then
     rm -f "$out" "$out_f" "$blk_f"

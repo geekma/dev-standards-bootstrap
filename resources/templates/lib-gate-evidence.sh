@@ -2,6 +2,9 @@
 # lib-gate-evidence.sh — pure structural sub-lib sourced by lib-gate-staged.sh (P3-3b, CHG-173)
 [[ "${_LIB_GATE_EVIDENCE_LOADED:-0}" == "1" ]] && return 0
 _LIB_GATE_EVIDENCE_LOADED=1
+# fail-closed: dp() (lib-gate-docs.sh) resolves v5-first / legacy-fallback; sourced
+# alone it would be undefined and every layout check would silently no-op.
+declare -F dp >/dev/null 2>&1 || { echo "agent-gate: FATAL — dp() dual-name resolver missing (source lib-gate-docs.sh first)" >&2; exit 2; }
 check_prewrite_heartbeat() { # <chg>
   local id="${1:-}" lg="$repo_root/.agent-state/pre-write-ledger.tsv" has_code=0 cf _p
   [[ -n "$id" ]] || return 0
@@ -28,17 +31,17 @@ validate_causal_dag() { # <staged|ci> [base] — ITEM-19 GATE-E163 (one die site
     if [[ "${AGENT_GUARD_ALLOW_CAUSAL_SKIP:-0}" == "1" ]]; then
       echo "agent-gate: WARN — E163 causal DAG skipped by AGENT_GUARD_ALLOW_CAUSAL_SKIP=1" >&2; return 0
     fi
-    if git -C "$repo_root" check-ignore -q "$d/00-intent.md" 2>/dev/null; then
-      echo "agent-gate: NOTE — E163 causal DAG skipped ($d/00-intent.md is gitignored)" >&2; return 0
+    if git -C "$repo_root" check-ignore -q "$(dp "$d" 00-intent.md)" 2>/dev/null; then
+      echo "agent-gate: NOTE — E163 causal DAG skipped ($(dp "$d" 00-intent.md) is gitignored)" >&2; return 0
     fi
     sf=$(git -C "$repo_root" -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
     while IFS= read -r f; do
       [[ -n "$f" ]] || continue
       is_code_path "$f" && { has_code=1; break; }
     done <<< "$sf"
-    if [[ "$has_code" -eq 1 ]] && ! git -C "$repo_root" cat-file -e "HEAD:$d/00-intent.md" 2>/dev/null; then
-      if grep -qFx "$d/00-intent.md" <<< "$sf" || [[ "${AGENT_GUARD_CAUSAL_DAG:-0}" == "1" ]]; then
-        e163_msg="$id ($risk) stages code without prior committed $d/00-intent.md in HEAD (staged causal violation)"
+    if [[ "$has_code" -eq 1 ]] && ! git -C "$repo_root" cat-file -e "HEAD:$(dp "$d" 00-intent.md)" 2>/dev/null; then
+      if grep -qFx "$(dp "$d" 00-intent.md)" <<< "$sf" || [[ "${AGENT_GUARD_CAUSAL_DAG:-0}" == "1" ]]; then
+        e163_msg="$id ($risk) stages code without prior committed $(dp "$d" 00-intent.md) in HEAD (staged causal violation)"
       fi
     fi
   elif [[ "$mode" == "ci" ]]; then
@@ -72,21 +75,21 @@ validate_causal_dag() { # <staged|ci> [base] — ITEM-19 GATE-E163 (one die site
       [[ -n "$cid" ]] || continue
       is_change_card "$cid" && continue
       cdir=$(change_dir "$cid" 2>/dev/null || true)
-      [[ -d "$cdir" && -f "$cdir/00-intent.md" ]] || continue
+      [[ -d "$cdir" && -f "$(dp "$cdir" 00-intent.md)" ]] || continue
       crisk=$(json_field "$(gov_record "$cdir/00-governance.json" "$cid" 2>/dev/null || true)" risk_level)
       case "$crisk" in L2|L3) ;; *) continue ;; esac
       if [[ "${AGENT_GUARD_ALLOW_CAUSAL_SKIP:-0}" == "1" ]]; then
         echo "agent-gate: WARN — E163 causal DAG skipped by AGENT_GUARD_ALLOW_CAUSAL_SKIP=1" >&2; continue
       fi
-      if git -C "$repo_root" check-ignore -q "$cdir/00-intent.md" 2>/dev/null; then
-        echo "agent-gate: NOTE — E163 causal DAG skipped ($cdir/00-intent.md is gitignored)" >&2; continue
+      if git -C "$repo_root" check-ignore -q "$(dp "$cdir" 00-intent.md)" 2>/dev/null; then
+        echo "agent-gate: NOTE — E163 causal DAG skipped ($(dp "$cdir" 00-intent.md) is gitignored)" >&2; continue
       fi
-      c_intent=$(git -C "$repo_root" log --format=%H -- "$cdir/00-intent.md" 2>/dev/null | tail -n 1 || true)
+      c_intent=$(git -C "$repo_root" log --format=%H -- "$(dp "$cdir" 00-intent.md)" 2>/dev/null | tail -n 1 || true)
       if [[ -z "$c_intent" ]]; then
-        e163_msg="$cid ($crisk) has committed code in $range without committed $cdir/00-intent.md"
+        e163_msg="$cid ($crisk) has committed code in $range without committed $(dp "$cdir" 00-intent.md)"
         break
       elif [[ "$c_intent" != "$first_code" ]] && git -C "$repo_root" merge-base --is-ancestor "$first_code" "$c_intent" 2>/dev/null; then
-        e163_msg="$cid ($crisk) first code commit ($first_code) precedes $cdir/00-intent.md commit ($c_intent) in Git DAG"
+        e163_msg="$cid ($crisk) first code commit ($first_code) precedes $(dp "$cdir" 00-intent.md) commit ($c_intent) in Git DAG"
         break
       fi
     done <<< "$cids"
@@ -343,7 +346,7 @@ append_verify_evidence() { # <line>（单行；调用端负责折叠换行）
   [[ -n "$id" ]] || return 0
   dir=$(change_dir "$id" 2>/dev/null || true)
   [[ -n "$dir" && -d "$dir" ]] || return 0
-  f="$dir/05-test-results.md"
+  f=$(dp "$dir" 05-test-results.md)
   [[ -s "$f" ]] || return 0
   ref="$f.time-ref"; tmp="$f.tmp.$$"
   cp -p "$f" "$ref" 2>/dev/null || ref=""
@@ -366,7 +369,7 @@ record_cost_line() { # <change-id> [verdict]
   local stage tin tout chars wall calls src wmin dev
   d=$(change_dir "$id")
   [[ -d "$d" ]] || { echo "agent-gate: cost line skipped — no change dir for $id" >&2; return 0; }
-  f="$d/09-changelog.md"
+  f=$(dp "$d" 09-changelog.md)
   [[ -s "$f" ]] || { echo "agent-gate: cost line skipped — $f missing (write 09 first)" >&2; return 0; }
   stats="$repo_root/.agent-state/session-tool-stats.json"
   prof="$repo_root/.agent-state/model-profile.json"
@@ -464,7 +467,7 @@ tc_emit() { # <rows-file> <tc> <source> <section|-> <file|->
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$tc" "$src" "$sec" "$sok" "$fil" "$fok" >> "$rows"
 }
 tc_index_scan() { # <change-dir> -> sets TC_INDEX_OUT / TC_INDEX_OK / TC_INDEX_TOTAL / TC_INDEX_DANGLING
-  local d="$1" f04="$1/04-test-scripts.md" f15="$1/01.5-rtvm-matrix.md"
+  local d="$1" f04 f15; f04=$(dp "$1" 04-test-scripts.md); f15=$(dp "$1" 01.5-rtvm-matrix.md)
   local raw agg line spec secs fil method tc s f files fp
   raw=$(mktemp 2>/dev/null) || { TC_INDEX_TOTAL=0; TC_INDEX_OK=0; TC_INDEX_DANGLING=""; return 0; }
   agg=$(mktemp 2>/dev/null) || { rm -f "$raw"; TC_INDEX_TOTAL=0; TC_INDEX_OK=0; TC_INDEX_DANGLING=""; return 0; }
@@ -621,7 +624,7 @@ plan_run_cost() { # whole-run p50 from FULL runs only (kind=run-full); empty whe
 }
 # v3.91.2 (CHG-127 self-audit): every section cost used to cost one `awk` spawn
 # (12 sections ≈ 0.39 s of the <=1 s budget). One pass now yields "sec=cost;…".
-plan_section_costs() { # -> "T41=75;T50=4;…" (empty when the ledger is absent)
+plan_section_costs() { # -> "<节>=<成本>;…" (empty when the ledger is absent)
   local lg="$repo_root/.agent-state/cost-ledger.tsv"
   [[ -s "$lg" ]] || return 0
   awk -F'\t' '
@@ -694,7 +697,7 @@ plan_judges_json() { # <change-dir> [changed-csv] -> JSON fragment (no outer bra
   local d="$1" changed="${2:-}" risk pcode=0 psize="" diffn=0 cp
   local art rev stg mas jsrc="engine" jrev="" jbasis="" aib air
   local ctype path skipped depth cond must masters_fill masters_na rroles="code,test"
-  local floor_tok filt sk tok hr gov="" yml=""
+  local floor_tok filt sk tok hr gov="" yml="" _v5map _v5beg uni _ud
   aib="${AGENT_GUARD_PLAN_AI_BASIS:-}"; air="${AGENT_GUARD_PLAN_AI_REVIEWER:-}"
   # v3.91.2 (CHG-127 self-audit): one read each instead of three sed|head pipes
   # (each pipe ≈13 ms; the <=1 s plan budget cannot afford six of them).
@@ -773,6 +776,15 @@ plan_judges_json() { # <change-dir> [changed-csv] -> JSON fragment (no outer bra
     L0|L1) depth='{"00-intent":"standard","00-governance.json":"standard","00.5-communication":"one-line","01-spec":"standard","01.5-rtvm-matrix":"chain","02-code-impact-analysis":"standard","03-modification-plan":"standard","03.5-tasks":"pointer-only","04-test-scripts":"standard","04.5-coding-record":"standard","05-test-results":"standard","06-delivery-summary":"section-declared","06.5-deployment-config":"section-declared","07-review-report":"standard","09-changelog":"standard"}' ;;
     *)    depth='{"00-intent":"standard","00-governance.json":"standard","00.5-communication":"standard","01-spec":"standard","01.5-rtvm-matrix":"chain","02-code-impact-analysis":"standard","03-modification-plan":"standard","03.5-tasks":"standard","04-test-scripts":"standard","04.5-coding-record":"standard","05-test-results":"standard","06-delivery-summary":"standard","06.5-deployment-config":"section-declared","07-review-report":"standard","09-changelog":"standard"}' ;;
   esac
+  # v5.1.0 (CHG-179, REQ-1793): the universe and depth tables stay legacy-canonical
+  # and are TRANSLATED once for a v5 dir through one rename map (v5 name first,
+  # legacy fallback) — no second table, no second check body.
+  if is_v5_core_layout "$d"; then
+    _v5map='00-intent.md|00.5-communication.md|01-spec.md|01.5-rtvm-matrix.md=01-brief.md;02-code-impact-analysis.md|03-modification-plan.md|03.5-tasks.md=02-design.md;04-test-scripts.md|04.5-coding-record.md|05-test-results.md=03-verify.md;07-review-report.md=04-review.md;06-bugs.md|06.5-bug-tasks.md|06-delivery-summary.md|06.5-deployment-config.md|09-changelog.md=05-delivery.md'
+    _v5beg='BEGIN{n=split(m,g,";");for(i=1;i<=n;i++){split(g[i],p,"=");k=split(p[1],q,"|");t=p[2];ts=t;sub(/\.md$/,"",ts);for(j=1;j<=k;j++){r[q[j]]=t;st=q[j];sub(/\.md$/,"",st);r[st]=ts}}}'
+    art=$(printf '%s' "$art" | tr ',' '\n' | awk -v m="$_v5map" "$_v5beg"'{t=($0 in r)?r[$0]:$0; if(!seen[t]++){o=(o==""?t:o","t)}} END{printf "%s",o}')
+    depth=$(printf '%s' "$depth" | tr -d '{}' | tr ',' '\n' | awk -v m="$_v5map" "$_v5beg"'{split($0,kv,":");k=kv[1];gsub(/"/,"",k);t=(k in r)?r[k]:k; if(!seen[t]++){v=$0;sub(/^"[^"]*":/,"",v);o=(o==""?"":o",")"\""t"\":"v}} END{printf "{%s}",o}')
+  fi
   cond='{"03.6-ui-spec":"not-applicable (ui_change=false)","handoff.md":"required (delivery shift)"}'
   # v3.91.0 (CHG-127, G12): hard rules = declared hard_rules[] + H7 when the
   # governance core itself changes. Business H1-H6/H8-H13 stay declared, never
@@ -811,8 +823,14 @@ plan_judges_json() { # <change-dir> [changed-csv] -> JSON fragment (no outer bra
   jrev=$(printf '%s' "$jrev" | tr -d '\n\r"')
   jbasis=$(printf '%s' "$jbasis" | tr -d '\n\r"')
   case "$risk" in L2|L3) rroles="code,test,architecture,business" ;; esac
-  printf '"artifact_list":"%s","artifacts":{"universe":15,"depth":%s,"conditional":%s},"reviews":"%s","review_roles":%s,"stage_list":"%s","stages":{"path":%s,"skipped":%s},"masters":"%s","project_masters":{"rows":"P00..P12","fill":%s,"na":%s},"must":%s,"judges_source":"%s","judges_reviewer":"%s","judges_basis":"%s","tc_index":"tests/tc-index.tsv"' \
-    "$art" "$depth" "$cond" "$rev" "$(json_arr "$rroles")" "$stg" \
+  # v5.1.0 (CHG-179, REQ-1793): the universe is the RESOLVED artifact set, never a
+  # constant — the larger of the resolved required list and the resolved depth
+  # table (legacy still resolves to 15; a v5 dir dedups to 6/8).
+  uni=$(printf '%s' "$art" | tr ',' '\n' | sed -E 's/\.md$//' | grep -c . || true)
+  _ud=$(printf '%s' "$depth" | tr ',' '\n' | sed -E 's/^[[:space:]]*\{?"([^"]*)":.*/\1/; s/\.md$//' | grep -c . || true)
+  [[ "${_ud:-0}" -gt "${uni:-0}" ]] && uni="$_ud"
+  printf '"artifact_list":"%s","artifacts":{"universe":%s,"depth":%s,"conditional":%s},"reviews":"%s","review_roles":%s,"stage_list":"%s","stages":{"path":%s,"skipped":%s},"masters":"%s","project_masters":{"rows":"P00..P12","fill":%s,"na":%s},"must":%s,"judges_source":"%s","judges_reviewer":"%s","judges_basis":"%s","tc_index":"tests/tc-index.tsv"' \
+    "$art" "$uni" "$depth" "$cond" "$rev" "$(json_arr "$rroles")" "$stg" \
     "$(json_arr "$path")" "$(json_arr "$skipped")" "$mas" \
     "$(json_arr "$masters_fill")" "$(json_arr "$masters_na")" "$(json_arr "$must")" \
     "$jsrc" "$jrev" "$jbasis"
@@ -890,8 +908,8 @@ plan_json() { # <id> -> one-line decision JSON (no writes)
   fi
   if [[ -n "$secs" ]]; then
     local dang=""
-    if [[ -s "$d/04-test-scripts.md" ]]; then
-      dang=$(grep -oE 'tests/[A-Za-z0-9._/-]+\.sh' "$d/04-test-scripts.md" 2>/dev/null | sort -u | while IFS= read -r _p; do
+    if [[ -s "$(dp "$d" 04-test-scripts.md)" ]]; then
+      dang=$(grep -oE 'tests/[A-Za-z0-9._/-]+\.sh' "$(dp "$d" 04-test-scripts.md)" 2>/dev/null | sort -u | while IFS= read -r _p; do
         [[ -f "$repo_root/$_p" ]] || printf '%s ' "$_p"
       done)
     fi
@@ -953,7 +971,7 @@ plan_json() { # <id> -> one-line decision JSON (no writes)
   # the gate never decides for the user; it only makes overrun visible so the
   # user-confirmation contract can be enforced at consumption time (E152).
   local sc_batches sc_core sc_over sc_verdict sb st
-  sc_batches=$(grep -cE '^#{3,4}[[:space:]]*第([0-9]|一|二|三|四|五|六|七|八|九|十|百)+批' "$d/09-changelog.md" 2>/dev/null || true); sc_batches=${sc_batches:-0}
+  sc_batches=$(grep -cE '^#{3,4}[[:space:]]*第([0-9]|一|二|三|四|五|六|七|八|九|十|百)+批' "$(dp "$d" 09-changelog.md)" 2>/dev/null || true); sc_batches=${sc_batches:-0}
   sc_core=$(core_changed_files | wc -l | tr -d ' '); sc_core=${sc_core:-0}
   sb=${AGENT_GUARD_SCOPE_MAX_BATCHES:-5}; st=${AGENT_GUARD_SCOPE_MAX_CORE_FILES:-10}
   sc_verdict="ok"
@@ -1016,7 +1034,7 @@ plan_write_json() { # <file> <decision-json> — append-only key, validated befo
   mv -f "$tmp" "$f"
 }
 plan_append_intent() { # <change-dir> <decision-json>
-  local f="$1/00-intent.md" dec="$2" chosen pred src rate budget
+  local f="$(dp "$1" 00-intent.md)" dec="$2" chosen pred src rate budget
   [[ -s "$f" ]] || return 0
   grep -q '^## 自适应判定' "$f" 2>/dev/null && return 0   # append once; JSON is the refreshed copy
   chosen=$(printf '%s' "$dec" | sed -n 's/.*"chosen":"\([^"]*\)".*/\1/p')
@@ -1112,7 +1130,7 @@ record_suite_suggestion() { # <change-id> — R2 advice line + 05 record; never 
   pred=$(printf '%s' "$dec" | sed -n 's/.*"predicted_s":\([0-9]*\).*/\1/p')
   budget=$(printf '%s' "$dec" | sed -n 's/.*"budget_s":\([0-9]*\).*/\1/p')
   echo "agent-gate: plan 建议 节=${chosen:-（无映射）} predicted_s=${pred:-0} 预算=${budget:-120}s 模式=$mode（采纳/升档/降档：AGENT_GUARD_SUITE_MODE；降档须 AGENT_GUARD_SUITE_DOWN_REASON）"
-  f="$d/05-test-results.md"
+  f=$(dp "$d" 05-test-results.md)
   s_started=""
   [[ -s "$repo_root/.agent-state/session-started.json" ]] \
     && s_started=$(sed -n 's/.*"started_at":"\([^"]*\)".*/\1/p' "$repo_root/.agent-state/session-started.json" | head -1 || true)
@@ -1152,7 +1170,7 @@ record_suite_suggestion() { # <change-id> — R2 advice line + 05 record; never 
 e131_dogfood_check() { # <change-dir> — R3: HARD reject (R2's WARN is over)
   local d="$1" f reason
   [[ "${AGENT_GUARD_ADAPT:-1}" != "0" ]] || return 0
-  f="$d/09-changelog.md"
+  f=$(dp "$d" 09-changelog.md)
   [[ -s "$f" ]] || return 0
   reason=""
   grep -q '\[dogfood\]' "$f" 2>/dev/null || reason="no [dogfood] line (what last round's capability was verified, with 05 evidence)"
@@ -1205,7 +1223,7 @@ core_gate_check() { # <change-id> — E149 receipt / E150 red→green / E151 ind
   [[ -n "$core" ]] || return 0
   local core_list
   core_list=$(printf '%s' "$core" | tr '\n' ' ')
-  # E153: fresh-clone receipt (environment equivalence). ONE die site per code (T41).
+  # E153: fresh-clone receipt (environment equivalence). ONE die site per code.
   if [[ "${AGENT_GUARD_FRESH_CLONE:-1}" == "1" ]]; then
     local r rc_head rc_audit rc_suite rc_tree want_head want_tree e153=""
     r="$repo_root/.agent-state/fresh-clone-receipt.json"
@@ -1246,12 +1264,12 @@ core_gate_check() { # <change-id> — E149 receipt / E150 red→green / E151 ind
         e153="stale/red receipt (tree=$rc_tree want=$want_tree receipt_head=$rc_head head_now=$want_head audit_rc=${rc_audit:-?} suite_rc=${rc_suite:-?})"
       fi
     fi
-    [[ -z "$e153" ]] || die "GATE-E153: $id $e153 — expected: .agent-state/fresh-clone-receipt.json whose tree_sha matches the current tracked tree, with audit_rc=0, suite_rc=0; allowed: AGENT_GUARD_FRESH_CLONE=0 with the reason recorded in 09「重要上下文」; fix: bash tests/fresh-clone-check.sh --sections <affected list> once, after the content freezes; ref: CHG-128 REQ-1278"
+    [[ -z "$e153" ]] || gate_soft GATE-E153 "$id $e153 — expected: .agent-state/fresh-clone-receipt.json whose tree_sha matches the current tracked tree, with audit_rc=0, suite_rc=0; allowed: AGENT_GUARD_FRESH_CLONE=0 with the reason recorded in 09「重要上下文」; fix: bash tests/fresh-clone-check.sh --sections <affected list> once, after the content freezes; ref: CHG-128 REQ-1278"
   else
     echo "agent-gate: WARN — fresh-clone gate skipped by AGENT_GUARD_FRESH_CLONE=0 ($id, core: $core_list; record the reason in 09「重要上下文」)" >&2
   fi
   # E150: red→green evidence in 05 (shape only; truth is vouched for by the independent reviewer).
-  f="$d/05-test-results.md"
+  f=$(dp "$d" 05-test-results.md)
   local e150="" have_red=0 have_green=0 _rrf=""
   _rrf=$(git -C "$repo_root" rev-parse --git-path "agent-governance/red-receipts/${id}.json" 2>/dev/null || true)
   [[ -n "$_rrf" && "$_rrf" != /* ]] && _rrf="$repo_root/$_rrf"
@@ -1280,10 +1298,12 @@ unverified_req_check() { # <id> — E154: unverified RTVM REQs must be declared 
   local id="$1" d spec rtvm rj log req row status unverified="" missing="" section e154=""
   d=$(change_dir "$id" 2>/dev/null) || return 0
   [[ -d "$d" ]] || return 0
-  spec="$d/01-spec.md"; rtvm="$d/01.5-rtvm-matrix.md"; rj="$d/rtvm.json"; log="$d/09-changelog.md"
+  spec=$(dp "$d" 01-spec.md); rtvm=$(dp "$d" 01.5-rtvm-matrix.md); rj="$d/rtvm.json"; log=$(dp "$d" 09-changelog.md)
   e154=""
   if [[ -f "$spec" && ! -f "$rtvm" && ! -f "$rj" ]]; then
-    e154="cannot judge: 01.5-rtvm-matrix.md is missing while 01-spec exists"
+    e154="cannot judge: 01.5-rtvm-matrix.md is missing while ${spec##*/} exists"
+  elif is_v5_core_layout "$d" && [[ ! -s "$rj" ]]; then
+    e154="cannot judge: v5 layout has no rtvm.json — the merged ${rtvm##*/} RTVM table carries no 验证状态 column; write $d/rtvm.json (scripts/agent-gate rtvm check $id) or set AGENT_GUARD_RTVM_UNVERIFIED=0 with the reason in ${log##*/}「重要上下文」"
   elif [[ -s "$rj" ]] && command -v rtvm_json_validate >/dev/null 2>&1; then
     if ! rtvm_json_validate "$rj"; then
       e154="rtvm.json has unparsed/malformed rows"
@@ -1301,7 +1321,7 @@ unverified_req_check() { # <id> — E154: unverified RTVM REQs must be declared 
   if [[ -z "$e154" && -f "$spec" && -f "$log" && -n "$unverified" ]]; then
     section=$(awk '/^#{3,4}[[:space:]]*未验证 REQ 清单/{f=1;next} f&&/^#{1,4}[[:space:]]/{exit} f{print}' "$log" 2>/dev/null)
     if [[ -z "$section" ]]; then
-      e154="09-changelog.md has no 『未验证 REQ 清单』 section (must list: $unverified)"
+      e154="${log##*/} has no 『未验证 REQ 清单』 section (must list: $unverified)"
     else
       for req in $unverified; do
         grep -qF "$req" <<< "$section" || missing="${missing}${missing:+ }$req"
@@ -1358,13 +1378,13 @@ coverage_gap_check() { # <change-id> <change-dir> <chosen>
   # every full run and the adoption metric could never be computed.
   if [[ "$chosen" == "FULL" ]]; then plan_mark_accepted "$cid" yes; return 0; fi
   [[ -z "$chosen" ]] && return 0
-  f05="$cdir/05-test-results.md"
+  f05=$(dp "$cdir" 05-test-results.md)
   [[ -s "$f05" ]] || return 0
   for sec in $(printf '%s' "$chosen" | tr ',' ' '); do
     grep -qE "(^|[^A-Za-z0-9_])${sec}([^A-Za-z0-9_]|$)" "$f05" 2>/dev/null || diffs="$diffs $sec"
   done
   [[ -n "$diffs" ]] || { plan_mark_accepted "$cid" yes; return 0; }
-  if plan_gap_declared "$cdir/09-changelog.md" "coverage"; then
+  if plan_gap_declared "$(dp "$cdir" 09-changelog.md)" "coverage"; then
     echo "agent-gate: plan coverage gap declared in 09:$diffs (P2-3)" >&2
     plan_mark_accepted "$cid" gap
     return 0
@@ -1423,7 +1443,7 @@ plan_consume_check() { # <id>
   chosen_now=$(plan_decision_value "$d" chosen)
   judgment_now=$(plan_decision_value "$d" judgment)
   scope_now=$(plan_decision_value "$d" scope_confirmed)
-  # v3.91.4/v3.91.5: TWO contract violations share ONE die site (T41):
+  # v3.91.4/v3.91.5: TWO contract violations share ONE die site:
   #   (a) judgment=ai without the user's recorded confirmation;
   #   (b) must rules not covered while judgment is not AI.
   if [[ "$judgment_now" == "ai" && -z "$scope_now" ]]; then
@@ -1461,7 +1481,7 @@ plan_consume_check() { # <id>
         stop) f="09-changelog.md" ;;
         *) f="" ;;
       esac
-      [[ -z "$f" || -f "$d/$f" ]] || missing="$missing stage:$s($f)"
+      [[ -z "$f" ]] || { f=$(dp "$d" "$f"); [[ -f "$f" ]] || missing="$missing stage:$s(${f##*/})"; }
     done
   fi
   [[ -z "$missing" ]] || reason="hard items absent:$missing"
@@ -1481,14 +1501,14 @@ plan_consume_check() { # <id>
     [[ "$n" -ge "$min" ]] || soft="$soft reviews:$n<$min"
   fi
   if [[ -n "$soft" ]]; then
-    if plan_gap_declared "$d/09-changelog.md" "soft"; then
+    if plan_gap_declared "$(dp "$d" 09-changelog.md)" "soft"; then
       echo "agent-gate: plan soft gaps declared in 09:$soft (P2-2)" >&2
     else
       echo "agent-gate: WARN — plan soft gaps:$soft — add '- decision-gap: soft <item> — <reason>' to 09 (P2-2)" >&2
       [[ "$_ps" == "1" ]] && reason="${reason:+$reason; }soft items unmet:$soft (no '- decision-gap: soft …' line)"
     fi
   fi
-  # ONE die site for E143 (T41): hard and strict-soft findings are assembled
+  # ONE die site for E143: hard and strict-soft findings are assembled
   # into $reason instead of duplicating the branch.
   [[ -z "$reason" ]] || die "GATE-E143: $id decision items unmet: $reason — expected: every artifacts/stages item present and soft gaps declared in 09; allowed: fill the item or add '- decision-gap: soft|coverage …'; fix: close the gap, then re-run; ref: CHG-126 P2-2"
   coverage_gap_check "$id" "$d" "$(plan_decision_value "$d" chosen)"
@@ -1503,8 +1523,8 @@ plan_consume_check() { # <id>
 # never be skipped by an unrelated dimensional lane (review L2).
 validate_mechanism_stop() { # <change-dir>
   local d="$1" comm05 spec scope05 jsec reason157="" reason158="" reason159="" core_diff
-  comm05="$d/00.5-communication.md"
-  spec="$d/01-spec.md"
+  comm05=$(dp "$d" 00.5-communication.md)
+  spec=$(dp "$d" 01-spec.md)
   [[ -s "$comm05" ]] || return 0 # begin lane (E03/E83) owns file presence
   # E113 范式（v3.71.0 存量形态先例）：**整节缺失=legacy shape → WARN 放行**；
   # 新节在位但缺格 = 拦。这样新模板生成的新变更全受机校，存量在跑夹具不回溯。
@@ -1530,7 +1550,7 @@ validate_mechanism_stop() { # <change-dir>
     fi
   fi
   # M6: core face = installed/source gate + suite only (governance prose/yml 不计入，
-  # 防 T16 反篡改夹具被无关在途 yml 误触发；源层「被测核心」不外溢到 payload)。
+  # 防反篡改夹具被无关在途 yml 误触发；源层「被测核心」不外溢到 payload)。
   core_diff=$(git diff --name-only HEAD 2>/dev/null \
     | grep -E '(^|/)(resources/templates/agent-gate\.sh|scripts/agent-gate|scripts/agent-gate\.sh|tests/run-tests\.sh)$' || true)
   _kv_card=$(kv_field "$(cat "$comm05" 2>/dev/null || true)" "suite_scope_decision")
@@ -1540,7 +1560,7 @@ validate_mechanism_stop() { # <change-dir>
       || reason157="${reason157:+$reason157; }diff touches 被测核心 (gate/test 治理件: $core_diff) but 00.5 records no 套件范围判定卡 (三选一裁定) — 套件范围裁定执法 (v3.98.0 修复批验证条款, v3.99.1)"
   fi
   [[ -z "$reason157" ]] \
-    || die "GATE-E157: $reason157"
+    || gate_soft GATE-E157 "$reason157"
   # GATE-E158/E159 — ui_change 条件面，落本函数（不被 dimensional 早退跳过）；
   # 同样 E113 范式：整节缺失 legacy 放行，节在位即逐格执法。
   if [[ -s "$spec" ]] && ui_change_true "$spec"; then
@@ -1574,8 +1594,8 @@ validate_mechanism_stop() { # <change-dir>
       fi
     fi
   fi
-  [[ -z "$reason158" ]] || die "GATE-E158: $reason158"
-  [[ -z "$reason159" ]] || die "GATE-E159: $reason159"
+  [[ -z "$reason158" ]] || gate_soft GATE-E158 "$reason158"
+  [[ -z "$reason159" ]] || gate_soft GATE-E159 "$reason159"
 }
 validate_stop() {
   local id
@@ -1667,7 +1687,7 @@ validate_stop() {
     esac
     if [[ "$vstate" == "unparsable" ]]; then
       write_verify_channel "$vstate" "" "" "null" "$vreason"
-      die "GATE-E118: cannot finish: ${vreason}；修复示例：ci: / verification_command: \"bash tests/run-tests.sh\"（或设 AGENT_GUARD_VERIFY_COMMAND）"
+      gate_soft GATE-E118 "cannot finish: ${vreason}；修复示例：ci: / verification_command: \"bash tests/run-tests.sh\"（或设 AGENT_GUARD_VERIFY_COMMAND）"
     fi
   fi
   # v3.83.0 (CHG-110, REQ-1161, DES-1923): successful-verify receipt cache —
@@ -1816,15 +1836,67 @@ validate_stop() {
   fi
 }
 
-validate_anti_fake_tests() { # <change-dir> — Anti-Fake-Test Layering Gate (v4.25, L0 != L1/L2)
-  local d="$1" tf=""
+# v5.1.0 (CHG-179, REQ-1798 / DES-1796)：反伪测试由关键词级升级为**逐 TC 机校**。关键词
+# （L1|L2|运行态|E2E）不再构成证据：每条 TC 须携带 `cmd:` + 期望断言、命令非静态（grep /
+# 存在性 / 字符串匹配 判 L0）、且在实跑面（05 或本文件实跑记录）有对应记录，否则判 L0；行为类
+# REQ（显式 `behavior: true` ∪ 语义关键词，双通道）关联的每一条 TC 判 L0 → 复用既有 E150 站点。
+_tc_req_map() { # stdin: rtvm.json / 01.5-rtvm-matrix.md 行 -> "TC-x<TAB>REQ-y"（同行 REQ×TC 全配对；两趟独立扫描，REQ 不因扫描顺序丢失）
+  awk '{ rest=$0; nr=0; while (match(rest, /REQ-[0-9]+/)) { rq[++nr]=substr(rest, RSTART, RLENGTH); rest=substr(rest, RSTART+RLENGTH) }
+    rest=$0; nt=0; while (match(rest, /TC-[0-9]+/)) { tc[++nt]=substr(rest, RSTART, RLENGTH); rest=substr(rest, RSTART+RLENGTH) }
+    for (i=1; i<=nt; i++) for (j=1; j<=nr; j++) print tc[i] "\t" rq[j] }' 2>/dev/null
+}
+_tc_blocks() { # <tc-file> -> "TC-x<TAB>扁平块"（TC 行起至下一条 TC/标题行；同一 TC 的多处引用合并为一块）
+  awk '{ if (match($0, /TC-[0-9]+/)) { id=substr($0, RSTART, RLENGTH)
+          if (!(id in buf)) order[++n]=id
+          buf[id]=buf[id] " " $0; cur=id; next }
+        if ($0 ~ /^#+ /) { cur=""; next }
+        if (cur != "") buf[cur]=buf[cur] " " $0 }
+    END { for (i=1; i<=n; i++) print order[i] "\t" buf[order[i]] }' "$1" 2>/dev/null
+}
+_is_behavior_req() { # <meta> <req-id> — 双通道：显式 behavior: true ∪ 语义关键词
+  local meta="$1" req="$2" line
+  grep -qE "$req.*behavior\"?[[:space:]]*:[[:space:]]*true" <<< "$meta" && return 0
+  line=$(printf '%s\n' "$meta" | grep -m1 -E "^#+.*$req([^0-9]|$)" || true)
+  [[ -n "$line" ]] || line=$(printf '%s\n' "$meta" | grep -m1 -E "$req" || true)
+  [[ -n "$line" ]] && grep -qE '行为|状态变更|权限|缓存失效|计算口径|接口返回|持久化' <<< "$line"
+}
+validate_anti_fake_tests() { # <change-dir> — 逐 TC 机校（REQ-1798）：行为类 REQ 的每条 TC 须有 L1/L2 执行证据
+  local d="$1" tf="" meta="" map="" tc blk layer cmd assoc hits n bad="" breqs="" req
+  local runf="$(dp "$d" 05-test-results.md)"
   if [[ -s "$d/03-verify.md" ]]; then tf="$d/03-verify.md"
   elif [[ -s "$d/04-test-scripts.md" ]]; then tf="$d/04-test-scripts.md"
   else return 0; fi
-  grep -qE '(L0豁免|静态检查豁免|纯文档|未命中，不适用)' "$tf" 2>/dev/null && return 0
   grep -qE 'TC-[0-9]+' "$tf" 2>/dev/null || return 0
-  grep -qiE '(grep |rg |test -f|存在性检查|字符串匹配|L0 静态)' "$tf" 2>/dev/null || return 0
-  if ! grep -qiE '(L1|L2|E2E|http|curl|pytest|jest|vitest|go test|mvn|cargo test|npm test|bash |python|node |assert|expect|返回|状态变更|失效|退出码|rc=0|四象限|往返|双身份|空集)' "$tf" 2>/dev/null; then
-    die_e150 "anti-fake-test gate — $tf declares TC items backed ONLY by L0 static grep/existence checks with zero L1/L2 runtime behavior assertions (add runtime assertions or register explicit L0豁免; standards §2.5 stage 7)"
-  fi
+  meta=$(cat "$(dp "$d" 01-spec.md)" "$d/rtvm.json" "$tf" 2>/dev/null || true)
+  map=$(cat "$d/rtvm.json" "$(dp "$d" 01.5-rtvm-matrix.md)" 2>/dev/null | _tc_req_map || true)
+  for req in $( { printf '%s\n' "$map" | grep -oE 'REQ-[0-9]+'; grep -oE 'REQ-[0-9]+' "$tf" 2>/dev/null; } | sort -u || true); do
+    _is_behavior_req "$meta" "$req" && breqs="$breqs $req"
+  done
+  [[ -n "${breqs// /}" ]] || return 0
+  while IFS=$'\t' read -r tc blk; do
+    [[ -n "$tc" ]] || continue
+    assoc=$( { printf '%s' "$blk" | grep -oE 'REQ-[0-9]+'; printf '%s\n' "$map" | awk -F'\t' -v t="$tc" '$1==t{print $2}'; } | sort -u || true)
+    hits=""
+    for req in $breqs; do grep -qx -- "$req" <<< "$assoc" && hits="$hits $req"; done
+    [[ -n "${hits// /}" ]] || continue
+    # 显式环境豁免须同时写明原因与 owner（REQ-1798 判据 4）
+    if grep -qE 'L0豁免|静态检查豁免' <<< "$blk" && grep -qE '原因|理由|reason' <<< "$blk" \
+       && grep -qE 'owner|负责人|责任人' <<< "$blk"; then continue; fi
+    cmd=$(printf '%s' "$blk" | grep -oE 'cmd:[^`|]*' | head -1 | sed -E 's/^cmd:[[:space:]]*//' || true)
+    layer="L0"
+    if [[ -n "$cmd" ]] && grep -qE 'expect:|rc0|rc=0|-> FAIL|退出码' <<< "$blk" \
+       && ! grep -qE '^[[:space:]]*(grep|rg|egrep|fgrep|test -[fed]|ls|wc|diff|find|true|false|:)([[:space:]]|$)|存在性|字符串匹配|bash[[:space:]]+-c.*(grep|rg|egrep|fgrep|test -[fed]|ls|wc|diff|find)' <<< "$cmd"; then
+      n=$(grep -cF -- "$cmd" "$tf" 2>/dev/null || true); n=${n:-0}
+      # CHG-179（评审 B F-B02）：v5 下 dp 把 05-test-results.md 解析为 03-verify.md，与 tf 同一文件，
+      # 「TC id 出现在 runf」因此恒真。runf == tf 时该分支必须失效，改由块内实跑关键词或 cmd 复现承担。
+      if { [[ -s "$runf" ]] && [[ "$runf" != "$tf" ]] && grep -qF -- "$tc" "$runf" 2>/dev/null; } \
+         || grep -qE '实跑|原始输出|输出片段|实际输出' <<< "$blk" \
+         || [[ "$n" -ge 2 ]]; then
+        layer="L1"; grep -qE 'L2|跨边界' <<< "$blk" && layer="L2"
+      fi
+    fi
+    [[ "$layer" == "L0" ]] && bad="$bad $tc(L0;$hits)"
+  done < <(_tc_blocks "$tf")
+  [[ -z "${bad// /}" ]] && return 0
+  die_e150 "anti-fake-test gate — $tf: behavior-class REQ TC items judged L0 (no cmd:+expect: executable assertion, a static grep/existence command, or no run record):$bad — add a runtime assertion (cmd: + expect: + run record) or register an explicit L0豁免 with reason and owner; standards §2.5 stage 7"
 }

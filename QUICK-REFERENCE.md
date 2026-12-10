@@ -1,6 +1,6 @@
 # Quick Reference — 常用门禁速查卡
 
-> v5.0.1 增量：v5 五核布局**仅 L0/L1**；`reopen`/`policy --tier`/`static_checks`/metrics 4 指标见文末「v5 布局与遥测速查」。
+> v5.1.0 增量：v5 五核布局为**默认**（L0/L1 三件 / L2/L3 六件）；Tier 三分级经 `gate_soft` 接管运行时；`reopen`/`policy --hard-codes`/`static_checks`/metrics 4 指标见文末「v5 布局与遥测速查」与「Tier 三分级运行时速查」。
 
 > 适用于任意 Agent 客户端与 macOS / Linux / Windows Git Bash 环境；核心原则：**先立项建档 → 再改源码 → 用真命令拿实测输出**。
 
@@ -41,13 +41,20 @@
 | `AGENT_GUARD_ALLOW_CAUSAL_SKIP` | L2/L3 DAG 因果序应急豁免 | `1` / `0` |
 | `AGENT_GUARD_FORCE_OS` | 覆盖平台检测（跨平台测试/兼容用） | `Darwin` / `Linux` / `MINGW64_NT` |
 
-## v5 布局与遥测速查（v5.0.1）
+## v5 布局与遥测速查（v5.1.0）
 
-- `scripts/new-change <CHG> --risk L0|L1 --v5`：5 核精简布局（`01-brief`/`02-design`/`03-verify`/`04-review`/`05-delivery`）；**L2/L3 被拒绝**（门禁对等锚定 14 件），改用 `--legacy-layout`。
+- `scripts/new-change <CHG> --risk L0|L1|L2|L3`：v5 五核为**默认布局**——L0/L1 生成 `00-governance.json`/`01-brief`/`03-verify` + `rtvm.json`，L2/L3 再加 `02-design`/`04-review`/`05-delivery`；`--legacy-layout` 退回 14 件旧路径（与 `--v5`/`--core-layout` 互斥，`NC-E03`；`.agent-governance.yml` 显式 `layout: legacy` 同效）。
 - `scripts/agent-gate reopen <CHG> [--reason <text>]`：显式重开已闭环变更（须重跑验证与独立评审）。
-- `scripts/agent-gate policy --tier Tier2-HardBlock` / `--code <GATE-E>`：三分级为**迁移目录（目标态）**，当前不改变阻断行为。
+- `scripts/agent-gate policy --tier <Tier>` / `--code <GATE-E>` / `--hard-codes`：三分级**已接管运行时**（判据见下节）；`--hard-codes` 输出三口径硬门计数。
 - `.agent-governance.yml` `static_checks`：秒级静态检查；失败回显命令输出；`on_staged: false` 不支持（fail-closed 拒绝）。
-- E142 规模熔断的 `staged_loc` = **added + deleted 行数（churn）**，默认阈值 `AGENT_GUARD_MAX_STAGED_LOC=1500`、文件数 `AGENT_GUARD_MAX_STAGED_FILES=15`；超限须分批提交或 `scripts/agent-gate review-plan <CHG> --write` 生成绑定当前 CHG 与当前暂存 diff 的切片深审计划（无 python3 时不可用）。
-- `scripts/agent-gate metrics --summary [--json] [--report md|html]`：`doc_overhead_ratio`（活跃变更文档行数 ÷ 非 change_root 变更行数，无上界）/`engineering_finding_ratio`/`behavior_tc_ratio`/`escaped_defect_to_rule_rate` 为**按活跃变更的 proxy**（无数据时 `null`）。
-- v5 布局的 `risk_level` 为**作者自述**；敏感面由 `check_staged_diff_guard`（E28）自动升档；声明 L2/L3 的 v5 目录在收尾会被 **E49 拒收**（v5 仅 L0/L1）。
+- E142 规模熔断的 `staged_loc` = **added + deleted 行数（churn）**，默认阈值 `AGENT_GUARD_MAX_STAGED_LOC=1500`、文件数 `AGENT_GUARD_MAX_STAGED_FILES=15`；超限须分批提交或 `scripts/agent-gate review-plan <CHG> --write` 生成绑定当前 CHG 与当前暂存 diff 的切片深审计划（无 python3 时不可用）；规模复核同时覆盖 `stop`/`ci`。
+- `scripts/agent-gate metrics --summary [--json] [--report md|html]`：`doc_overhead_ratio`（活跃变更文档字节 ÷ 文档+非文档面变更字节）为**字节精确**；`engineering_finding_ratio`/`behavior_tc_ratio`/`escaped_defect_to_rule_rate` 仍为按活跃变更的 proxy（无数据时 `null`）。
+- v5 布局的 `risk_level` 为**作者自述**；敏感面由 `check_staged_diff_guard`（E28）自动升档并与自述交叉校验；v5 与 legacy 在 E49/E85/E50/E51/E44/E46/E59/E82/E19 **同码同判**（`dp` 双名解析）。
 - 版本锚：派生链 `docs/DEVELOPMENT_STANDARDS.md` 页脚 → 源仓 `resources/DEVELOPMENT_STANDARDS.md` → `SKILL.md` → `AGENT_GUARD_STANDARDS_VERSION=<x.y.z>`；全不可得时写 `0.0.0`（= 未知锚）：冷 holistic 校验按**武装**处理（fail-closed），其余版本锚定规则按存量豁免。
+
+## Tier 三分级运行时速查（v5.1.0）
+
+- 四档账本：`Tier0-Usage`（14 码，纯 CLI 参数校验，运行时仍硬阻断但排除出硬门三口径）/ `Tier1-AutoFix`（50 码，账本标可修，运行时仍硬阻断）/ `Tier2-HardBlock`（39 码）/ `Tier3-Retire`（59 码，站点降级为 WARN）。
+- `gate_soft <code> <msg> [<site>]` 判据顺序：① denylist（`<code>` 或 `<code>@<site>`）→ 硬阻断；② `gate-policy.tsv` 第 11 列 tier；③ `Tier3-Retire` → WARN + `.agent-state/gate-friction.tsv`（kind=WARN）；④ 其它/未知 tier → 硬阻断（fail-closed）。
+- 站点键 = 调用栈**首个非包装帧**（`die_eNN`/`e17_refuse`/`stage_gate_fail` 等包装不把多个调用点塌缩成同一键）；denylist 支持 `code@site` 细粒度加固。
+- `scripts/agent-gate policy --hard-codes [--json]`：三口径硬门计数 `tier2_plus_denylist` / `unique_codes_with_die_site` / `physical_throw_sites`（均排除 `Tier0-Usage`）。

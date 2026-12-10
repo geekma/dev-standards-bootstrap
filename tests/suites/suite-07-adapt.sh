@@ -193,7 +193,7 @@ t65_07 <<'EOF'
 通过
 EOF
 t65_out=$(scripts/agent-gate preflight CHG-1092 2>&1)
-report "T65 TC-1411 E117 collected on unlawful provenance value" 1 "$(printf '%s\n' "$t65_out" | grep -c 'GATE-E117')"
+report "T65 TC-1411 E117 downgrade collected on unlawful provenance value" 1 "$(printf '%s\n' "$t65_out" | grep -c 'WARN \[Tier3-Retire @ [^]]*\] E117:')"
 report "T65 TC-1411 E114 collected on undisposed severe row" 1 "$(printf '%s\n' "$t65_out" | grep -c 'GATE-E114')"
 # 正面：干净 07 与缺 07 均全绿（缺 07 = no-op，begin 期探针不受扰）
 t65_07 <<'EOF'
@@ -346,11 +346,9 @@ printf '# plan\n- DES-001: d\n' > docs/changes/CHG-1110/03-modification-plan.md
 # CHG-117: E122 is a full-lane anchor (legacy begin + delivery); the design
 # stage gate reports it as G-设计门/E126. Pin the E122 code via the documented
 # compatibility switch.
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1110 >/dev/null 2>&1
-rc=$?
-out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1110 2>&1 || true)
-report "T67 TC-1424 E122 rejects 03 without 既有范式关系" 2 "$rc"
-check_output "T67 TC-1424 refusal names GATE-E122" "GATE-E122" "$out"
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1110 2>&1); rc=$?
+soft_warn "T67 TC-1424 E122 downgrades 03 without 既有范式关系" GATE-E122 "$out" "$rc"
+check_output "T67 TC-1424 WARN names E122" "$T3WARN E122:" "$out"
 seed_begin CHG-1110 L1 claude/s-1
 AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1110 >/dev/null 2>&1
 report "T67 TC-1424 begin passes with 既有范式关系 declaration" 0 $?
@@ -363,7 +361,7 @@ printf '# tasks\n| 任务 | 类型 | 依赖 | 里程碑 | 说明 |\n|---|---|---
 printf '# tests\n- TC-001 用户旅程 E2E（真人入口）\n覆盖维度: 正常流\n- SC-001 用户旅程 E2E（覆盖: TC-001）\n' > docs/changes/CHG-1111/04-test-scripts.md
 git add -A
 out=$(scripts/agent-gate --stage staged 2>&1 || true)
-report "T67 TC-1425 E123 red: declared source but 03.6 lacks 来源物映射" 1 "$(printf '%s\n' "$out" | grep -c 'GATE-E123')"
+report "T67 TC-1425 E123 downgrade: declared source but 03.6 lacks 来源物映射" 1 "$(printf '%s\n' "$out" | grep -c 'WARN \[Tier3-Retire @ [^]]*\] E123:')"
 printf '# ui\n## 显示名↔主键映射\n- 记录显示名 → record_id\n## 来源物映射\n| 来源物条目（文件+锚点） | 实现文件:行 | 实测证据（05 运行痕迹引用） | 一致性结论 |\n|---|---|---|---|\n| proto.md#list | src/a.go:10 | 05 UJ-001 快照 @2026-10-21T00:00:00Z | 一致 |\n' > docs/changes/CHG-1111/03.6-ui-spec.md
 out=$(scripts/agent-gate --stage staged 2>&1 || true)
 report "T67 TC-1425 E123 green once mapping section exists" 0 "$(printf '%s\n' "$out" | grep -c 'GATE-E123')"
@@ -1428,3 +1426,6 @@ AGENT_GUARD_SKIP_VERIFY_CONTEXT=idle scripts/agent-gate --stage staged >/dev/nul
 report "T78b TC-1488c the internal marker alone grants nothing (anti-spoof)" 2 "$t78_rc"
 }
 
+
+# E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言
+# 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。

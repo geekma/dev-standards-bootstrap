@@ -24,18 +24,20 @@ seed_artifacts CHG-110 L1 claude/s-1
 # the documented compatibility switch. The partial-set cases below stay on
 # the default begin to prove the narrowing.
 echo "no numbering here" > docs/changes/CHG-110/01-spec.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects spec without REQ- numbering" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+# E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使下列断言
+# 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。
+soft_warn "begin downgrades spec without REQ- numbering to WARN" GATE-E06 "$out" "$rc"
 
 seed_artifacts CHG-110 L1 claude/s-1
 echo "no numbering" > docs/changes/CHG-110/03-modification-plan.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects plan without DES- numbering" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades plan without DES- numbering to WARN" GATE-E07 "$out" "$rc"
 
 seed_artifacts CHG-110 L1 claude/s-1
 echo "no numbering" > docs/changes/CHG-110/04-test-scripts.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects tests without TC- numbering" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades tests without TC- numbering to WARN" GATE-E08 "$out" "$rc"
 
 seed_artifacts CHG-110 L1 claude/s-1
 printf '## 问题\nx\n## 开放问题\nz\n' > docs/changes/CHG-110/00-intent.md
@@ -45,34 +47,34 @@ report "begin rejects intent missing expected-outcome section" 2 $?
 # v2.20.0 专业角色标记负例：选型对比 / 覆盖维度 / 02 三维 / 03.5 依赖里程碑
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# plan\n- DES-001: sample design\n' > docs/changes/CHG-110/03-modification-plan.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects plan without option-comparison markers" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades plan without option-comparison markers to WARN" GATE-E10 "$out" "$rc"
 
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tests\n- TC-001: sample case\n' > docs/changes/CHG-110/04-test-scripts.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects tests without coverage-dimension column" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades tests without coverage-dimension column to WARN" GATE-E11 "$out" "$rc"
 
 # v3.3.0：04 必含业务场景清单（SC- 编号），缺 SC 拒绝
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tests\n- TC-001: sample case\n## 用例矩阵\n覆盖维度: 正常流\n' > docs/changes/CHG-110/04-test-scripts.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects tests without SC- scenario numbering" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades tests without SC- scenario numbering to WARN" GATE-E09 "$out" "$rc"
 
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# impact\n## 技术影响\ncall chain only\n' > docs/changes/CHG-110/02-code-impact-analysis.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects impact doc without business-impact section" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades impact doc without business-impact section to WARN" GATE-E12 "$out" "$rc"
 
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# impact\n## 业务影响\nx\n## 风险\ny\n延伸发现：未发现\n历史相似检索：未命中（x）\n' > docs/changes/CHG-110/02-code-impact-analysis.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects impact doc without rollback strategy" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades impact doc without rollback strategy to WARN" GATE-E14 "$out" "$rc"
 
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tasks\n- T-001: do something\n' > docs/changes/CHG-110/03.5-tasks.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects tasks doc without dependency/milestone markers" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades tasks doc without dependency markers to WARN" GATE-E15 "$out" "$rc"
 
 # v2.22.0：豁免路径 / 缺 02 / 缺 03.5
 seed_artifacts CHG-110 L1 claude/s-1
@@ -100,8 +102,8 @@ report "begin accepts compliant A-layer content markers" 0 $?
 # CHG-007 / FU-008：编号必须带数字——散文提及 "REQ-"（无编号）不再放行
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# spec\n需求编号参见 REQ- 约定（无具体编号）。\n' > docs/changes/CHG-110/01-spec.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
-report "begin rejects spec whose REQ- mention carries no number (FU-008)" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
+soft_warn "begin downgrades spec whose REQ- mention carries no number (FU-008)" GATE-E06 "$out" "$rc"
 
 # CHG-007 / FU-015（BUG-003）：重开已闭合变更必须拒绝——以 09-changelog.md 为闭合标志
 new_repo
@@ -715,8 +717,8 @@ scripts/agent-gate begin CHG-800 >/dev/null 2>&1
 report "begin accepts bug_ref with complete defect doc set" 0 $?
 
 rm docs/bugs/BUG-042/02-impact.md
-scripts/agent-gate begin CHG-800 >/dev/null 2>&1
-report "begin rejects bug_ref missing a defect doc" 2 $?
+out=$(scripts/agent-gate begin CHG-800 2>&1); rc=$?
+soft_warn "begin downgrades bug_ref missing a defect doc" GATE-E42 "$out" "$rc"
 
 rm docs/bugs/BUG-042/01-diagnosis.md
 out=$(scripts/agent-gate begin CHG-800 2>&1 || true)
@@ -1189,3 +1191,6 @@ fi
 
 }
 
+
+# E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言
+# 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。

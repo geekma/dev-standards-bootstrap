@@ -1357,7 +1357,7 @@ run_audit_rules <<'EOF'
 @AUDIT	F_NZ	1	A25 audit sweeps pointer-less deprecated clauses	废止标记缺版本指向
 @SUITES	F_NZ	1	A25 golden pins the auto-stamp suite	T27 pre-commit exits 0
 @SUITES	F_NZ	1	A25 golden pins the P3 channel	T28 P3 severity waives
-@SUITES	F_NZ	1	A25 golden pins the red gate	T29 fresh RED report blocks begin
+@SUITES	F_NZ	1	A25 golden pins the red gate	T29 fresh RED report downgrades at begin
 @SUITES	F_NZ	1	A25 golden pins the G10 sweep	T31 G10 flags pointer-less
 @BS	F_NZ	1	A25 uninstaller ships with bootstrap guard	uninstall-standards
 @ROOT/resources/templates/uninstall-standards.sh	F_NZ	1	A25 uninstaller self-removes on real run	self — removed last below
@@ -1419,10 +1419,10 @@ run_audit_rules <<'EOF'
 @GATE_HW	E_EQ	0	A49 no stale gate_version literal (CHG-141/142/143)	gate_version":"[0-9][0-9.]*"
 @STAGED	F_GE	1	A49 E104 head comment declares the v3.99.1 evidence classes (CHG-141)	v3.99.1 扩两类
 @STAGED	F_GE	1	A49 E107 self-produced marker die text (CHG-141)	评审会话自产 (session-produced)
-@STAGED	F_EQ	1	A49 E157 die site is unique (CHG-141)	GATE-E157:
+@STAGED	F_EQ	1	A49 E157 downgrade site is unique (CHG-141)	gate_soft GATE-E157
 @STAGED	F_GE	1	A49 E157 判定卡 trigger die site exists (CHG-141)	diff touches 被测核心
-@STAGED	F_EQ	1	A49 E158 die site is unique (CHG-141)	GATE-E158:
-@STAGED	F_EQ	1	A49 E159 die site is unique (CHG-141)	GATE-E159:
+@STAGED	F_EQ	1	A49 E158 downgrade site is unique (CHG-141)	gate_soft GATE-E158
+@STAGED	F_EQ	1	A49 E159 downgrade site is unique (CHG-141)	gate_soft GATE-E159
 @ROOT/resources/templates/gate-policy.tsv	E_EQ	1	A49 REGISTRY indexes GATE-E157 (CHG-141)	^GATE-E157[[:space:]]
 @ROOT/resources/templates/gate-policy.tsv	E_EQ	1	A49 REGISTRY indexes GATE-E158 (CHG-141)	^GATE-E158[[:space:]]
 @ROOT/resources/templates/gate-policy.tsv	E_EQ	1	A49 REGISTRY indexes GATE-E159 (CHG-141)	^GATE-E159[[:space:]]
@@ -1459,7 +1459,10 @@ report "A41 provenance block-tail blank-run canary (REQ-1027)" 0 "$canary_viol"
 # 领域示例词。命中即红（tripwire 扫描，覆盖 review 盲区）。STANDARDS_CHANGELOG 豁免：
 # append-only 历史不改写（§2.15），新条目纪律由评审承载（v2.17.0 即通用化改版记录）。
 a42_hits=""
-for a42_f in $(git ls-files 'resources/*' 'SKILL.md' 'README.md' 'README.zh-CN.md' 'scripts/bootstrap.sh' '.claude-plugin/*' 2>/dev/null); do
+# CHG-179: the scan面 covered resources/ + SKILL/README x2 + bootstrap + plugin
+# manifests only, so packs/, extras/, QUICK-REFERENCE.md and MAINTAINER.md could
+# carry single-project markers unseen (keyword-locked tripwire blind spots).
+for a42_f in $(git ls-files 'resources/*' 'SKILL.md' 'README.md' 'README.zh-CN.md' 'scripts/bootstrap.sh' '.claude-plugin/*' 'packs/*' 'extras/*' 'QUICK-REFERENCE.md' 'MAINTAINER.md' 2>/dev/null); do
   [[ "$a42_f" == "resources/STANDARDS_CHANGELOG.md" || "$a42_f" == "archive/STANDARDS_CHANGELOG_ARCHIVE.md" ]] && continue
   a42_hit=$(grep -nE '儿童内分泌|newCDSScode|CDSS|候诊|预问诊|ptSwitch|btnDemo|FU-942|FU-935|diagnosis-round|observation\(id|ingest 管线|dev\.sh' "$a42_f" 2>/dev/null | head -1)
   [[ -n "$a42_hit" ]] && a42_hits="$a42_hits${a42_f}: ${a42_hit}"$'\n'
@@ -1564,7 +1567,7 @@ done < <(grep -E 'at_least|grep_count|grep -c' "$ROOT/tests/audit-standards-src.
 report "A47 no BRE alternation with an empty branch (CHG-100)" 0 "$a47_bre"
 at_least_unique "A47 bootstrap snapshots the yml before the layers (CHG-100)" "$ROOT/scripts/bootstrap.sh" '^YML_PRE_STATE="absent"$'
 at_least "A47 bootstrap warns when the channel is paused (CHG-100)" 1 "$ROOT/scripts/bootstrap.sh" 'verification channel paused'
-at_least_unique "A47 E118 die site is unique in the gate (CHG-100)" "$STAGED_EVIDENCE_TPL" '^      die "GATE-E118: cannot finish:'
+at_least_unique "A47 E118 downgrade site is unique in the gate (CHG-100)" "$STAGED_EVIDENCE_TPL" '^      gate_soft GATE-E118 "cannot finish:'
 at_least_unique "A47 channel state writer is defined once (CHG-100)" "$STAGED_EVIDENCE_TPL" '^write_verify_channel() { # <state> <source> <command> <exit_code-json> <reason>$'
 at_least_unique "A47 session-gate channel line is defined once (CHG-100)" "$ROOT/resources/templates/session-gate.sh" '^channel_line() {$'
 at_least_unique "A47 yml template declares the dialect block once (CHG-100)" "$YML_TPL" '^  # 方言（v3.76.0）'
@@ -2455,7 +2458,7 @@ report "A77 audit-standards-src defines single-pass awk run_audit_rules engine (
 _a78_root_set=$(git -C "$ROOT" ls-files scripts | awk -F/ '{print $2}' | LC_ALL=C sort -u | tr '\n' ' ')
 _a78_dev_set=$(git -C "$ROOT" ls-files scripts/dev | awk -F/ '{print $3}' | LC_ALL=C sort -u | tr '\n' ' ')
 report "A78 scripts/ root holds exactly the 11 expected entries (10 files plus dev/) (CHG-160/P1-8)" "bootstrap.sh dev eval-cases eval-rescore evidence-round.sh friction-report.sh install.sh lib-suite-lock.sh lib-suite-tree-fingerprint.sh release.sh shard-sum.sh " "$_a78_root_set"
-report "A78 scripts/dev holds exactly the 15 source-only scripts (CHG-160/CHG-170)" "batch-metrics.sh ci-summary.sh complexity-budget.sh facts.sh lib-source-facts.sh mutation-check.sh pre-review-check.sh pre-round-check.sh replay-plan.sh selfcheck.sh setup-branch-protection.sh shard-plan.sh sync-local-wrappers.sh update-assertion-count.sh verify-all.sh " "$_a78_dev_set"
+report "A78 scripts/dev holds exactly the 18 source-only scripts (CHG-160/CHG-170/CHG-179)" "batch-metrics.sh ci-summary.sh complexity-budget.sh defect-replay.sh facts.sh lib-source-facts.sh mutation-check.sh pre-review-check.sh pre-round-check.sh recall-eval.sh replay-plan.sh rework-metric.sh selfcheck.sh setup-branch-protection.sh shard-plan.sh sync-local-wrappers.sh update-assertion-count.sh verify-all.sh " "$_a78_dev_set"
 _a78_src_ok=0
 # Any quoting of the source operand counts, and a source under scripts/dev/ (or any subdir) is never "in the root".
 for _a78_s in $(grep -E '^[[:space:]]*install_file[[:space:]]' "$ROOT/scripts/bootstrap.sh" | grep -oE '"?scripts/[A-Za-z0-9._/-]+' | tr -d '"'); do
@@ -2467,14 +2470,26 @@ _a78_single=$(grep -lE '^ROOT=.*dirname "[^"]+"[)]/[.][.]" && pwd[)]"?$' "$ROOT/
 _a78_double=$(grep -lE '^ROOT=.*dirname "[^"]+"[)]/[.][.]/[.][.]" && pwd[)]"?$' "$ROOT/scripts/dev/"*.sh 2>/dev/null | wc -l | tr -d '[:space:]')
 # Dynamic proof: evaluate each script own ROOT= line with $0 set to that script; it must land on the repo root.
 _a78_rt=0
+_a78_tot=0
 for _a78_f in "$ROOT/scripts/dev/"*.sh; do
   _a78_l=$(grep -m1 '^ROOT=' "$_a78_f" | sed 's/\${BASH_SOURCE\[0\]}/$0/')
   [[ "$_a78_l" == *'dirname "$0"'* ]] || continue
+  _a78_tot=$(( _a78_tot + 1 ))
   _a78_r=$(bash -c "$_a78_l; printf '%s' \"\$ROOT\"" "$_a78_f" 2>/dev/null)
   [[ "$_a78_r" == "$ROOT" ]] && _a78_rt=$(( _a78_rt + 1 ))
 done
-report "A78 scripts/dev scripts compute ROOT two levels up, none one level (CHG-160)" "0/11/11" "${_a78_single}/${_a78_double}/${_a78_rt}"
-_a78_old=$(grep -rIhE 'scripts/(batch-metrics|ci-summary|facts|lib-source-facts|mutation-check|pre-review-check|pre-round-check|replay-plan|selfcheck|setup-branch-protection|shard-plan|sync-local-wrappers|update-assertion-count|verify-all)([.]sh)?([^A-Za-z0-9_-]|$)' --exclude-dir=.git --exclude-dir=docs --exclude-dir=archive --exclude-dir=graphify-out --exclude-dir=.agent-state --exclude-dir=screenshots --exclude-dir=cover-image --exclude-dir=.opencode --exclude-dir=.workbuddy --exclude-dir=.workbuddy-ai --exclude=STANDARDS_CHANGELOG.md --exclude=audit-standards-src.sh "$ROOT" 2>/dev/null | grep -vF 'a78-legacy-ok' | wc -l | tr -d '[:space:]')
+# 期望值按「携带 ROOT=dirname $0 的 scripts/dev 脚本数」动态得出：断言意图是
+# 「零个一级上溯、全部两级上溯、全部解析到仓根」，文件数随源层脚本增删而变，
+# 写死数字会让新增/未跟踪的 dev 脚本把审计打红（tracked-only 树与工作树文件数不同）。
+# CHG-179: with zero carriers the expectation was derived as 0/0/0 and the
+# actual was 0/0/0 — the assertion proved itself (vacuous pass). "scripts/dev
+# holds no script carrying ROOT=dirname $0" is not a qualified state: fail it.
+# The guard folds into the SAME assertion (no new report line) so the
+# executed-count / assertion-name baselines stay untouched.
+_a78_dyn="${_a78_single}/${_a78_double}/${_a78_rt}"
+[[ "${_a78_tot:-0}" -ge 1 ]] || _a78_dyn="no-carrier(${_a78_dyn})"
+report "A78 scripts/dev scripts compute ROOT two levels up, none one level (CHG-160)" "0/${_a78_tot}/${_a78_tot}" "$_a78_dyn"
+_a78_old=$(grep -rIhE 'scripts/(batch-metrics|ci-summary|facts|lib-source-facts|mutation-check|pre-review-check|pre-round-check|replay-plan|selfcheck|setup-branch-protection|shard-plan|sync-local-wrappers|update-assertion-count|verify-all)([.]sh)?([^A-Za-z0-9_-]|$)' --exclude-dir=.git --exclude-dir=docs --exclude-dir=archive --exclude-dir=graphify-out --exclude-dir=.agent-state --exclude-dir=screenshots --exclude-dir=cover-image --exclude-dir=.opencode --exclude-dir=.workbuddy --exclude-dir=.workbuddy-ai --exclude-dir=.tmp.driveupload --exclude=STANDARDS_CHANGELOG.md --exclude=audit-standards-src.sh "$ROOT" 2>/dev/null | grep -vF 'a78-legacy-ok' | wc -l | tr -d '[:space:]')
 report "A78 no non-history file still names a migrated script at its old scripts/ path (CHG-160)" 0 "$_a78_old"
 report "A78 changelog archive lives under archive/, not resources/ (CHG-160)" "1/0" "$([[ -f "$ROOT/archive/STANDARDS_CHANGELOG_ARCHIVE.md" ]] && echo 1 || echo 0)/$([[ -e "$ROOT/resources/STANDARDS_CHANGELOG_ARCHIVE.md" ]] && echo 1 || echo 0)"
 # The archive path is taken from the arch= assignment in bootstrap.sh itself and must resolve to a real file (not a bare literal match).

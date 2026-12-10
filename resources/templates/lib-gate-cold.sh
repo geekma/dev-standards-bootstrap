@@ -2,15 +2,42 @@
 # lib-gate-cold.sh — cold-path subcommand handlers lazy-loaded by agent-gate (ITEM-45)
 if [[ "${_LIB_GATE_COLD_LOADED:-0}" != "1" ]]; then
 _LIB_GATE_COLD_LOADED=1
+# CHG-179: a v5 five-core dir must never receive legacy-named pieces. cold resolves by
+# LAYOUT and keeps its own map: dp() (lib-gate-docs.sh) hands back the legacy name
+# exactly when the v5 piece is missing — the create path of every fix rule — and cold
+# may load without the docs lib at all.
+_cdp() { # <change-dir> <legacy-name> -> resolved artifact path
+  local d="$1" v=""
+  case "$2" in
+    00-intent.md|00.5-communication.md|01-spec.md|01.5-rtvm-matrix.md) v=01-brief.md ;;
+    02-code-impact-analysis.md|03-modification-plan.md|03.5-tasks.md) v=02-design.md ;;
+    04-test-scripts.md|04.5-coding-record.md|05-test-results.md) v=03-verify.md ;;
+    07-review-report.md) v=04-review.md ;;
+    06-delivery-summary.md|06.5-deployment-config.md|09-changelog.md) v=05-delivery.md ;;
+  esac
+  if [[ -n "$v" && -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]]; then printf '%s' "$d/$v"; else printf '%s' "$d/$2"; fi
+}
+_cdp_list() { # <change-dir> <legacy-name...> -> resolved paths, one per line, first occurrence only
+  local d="$1" n p; shift; local -a seen=()
+  for n in "$@"; do
+    p=$(_cdp "$d" "$n")
+    [[ " ${seen[*]} " == *" $p "* ]] && continue
+    seen+=("$p"); printf '%s\n' "$p"
+  done
+}
+_cdl() { # <change-dir> <legacy-name> <legacy-label> -> legacy label verbatim, or the v5 piece name once resolved
+  local p; p=$(_cdp "$1" "$2")
+  if [[ "${p##*/}" == "$2" ]]; then printf '%s' "$3"; else printf '%s' "${p##*/}"; fi
+}
 process_honesty_summary() { # <chg> -> P3 honesty summary line (ITEM-23)
   local id="$1" d lg rf redf ac_ok="no" docs_ok="no" pw_ok="no" red_ok="no" retries=0
   d=$(change_dir "$id" 2>/dev/null || true)
   rf=$(stage_receipt_file "$id")
   [[ -s "$rf" ]] && grep -qE $'\tbegin\t' "$rf" 2>/dev/null && ac_ok="yes"
-  if [[ -n "$d" && -f "$d/00-intent.md" ]]; then
-    if git -C "$repo_root" check-ignore -q "$d/00-intent.md" 2>/dev/null; then
+  if [[ -n "$d" && -f "$(_cdp "$d" 00-intent.md)" ]]; then
+    if git -C "$repo_root" check-ignore -q "$(_cdp "$d" 00-intent.md)" 2>/dev/null; then
       docs_ok="gitignored"
-    elif git -C "$repo_root" cat-file -e "HEAD:$d/00-intent.md" 2>/dev/null; then
+    elif git -C "$repo_root" cat-file -e "HEAD:$(_cdp "$d" 00-intent.md)" 2>/dev/null; then
       docs_ok="yes"
     fi
   fi
@@ -171,7 +198,7 @@ record_red_cmd() { # <chg> [--layer L] [--target-tests T] [--accept-unclassified
     "$(json_escape "$cls")" "$(json_escape "$layer")" "$(json_escape "$target_tests")" \
     "$(json_escape "$out_sha")" "$(json_escape "$out_tail")" "$(json_escape "$accept_reason")" \
     "$ts" "${sha:-unknown}" > "$rf"
-  f05="$d/05-test-results.md"
+  f05=$(_cdp "$d" 05-test-results.md)
   if [[ -d "$d" && -f "$f05" ]] && ! grep -qE '^[[:space:]]*red_repro:' "$f05" 2>/dev/null; then
     printf '\nred_repro: %s -> FAIL rc=%s (%s/%s) @ %s\n' "$cmd" "$rc" "$cls" "$layer" "$ts" >> "$f05"
   fi
@@ -235,7 +262,7 @@ record_green_cmd() { # <chg> -- <cmd...> — E-2 green receipt verification
   printf '{"change_id":"%s","cmd":"%s","norm_cmd":"%s","exit_code":0,"recorded_at":"%s","tree_sha":"%s","red_tree_sha":"%s","output_sha":"%s"}\n' \
     "$(json_escape "$id")" "$(json_escape "$cmd")" "$(json_escape "$ncmd")" "$ts" \
     "${sha:-unknown}" "${red_tree:-unknown}" "$(json_escape "$out_sha")" > "$gf"
-  f05="$d/05-test-results.md"
+  f05=$(_cdp "$d" 05-test-results.md)
   if [[ -d "$d" && -f "$f05" ]] && ! grep -qE '^[[:space:]]*green_after:' "$f05" 2>/dev/null; then
     printf '\ngreen_after: %s -> PASS rc=0 @ %s\n' "$cmd" "$ts" >> "$f05"
   fi
@@ -426,7 +453,7 @@ next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
       elif ! grep -qE $'\ttestplan\t' "$rf" 2>/dev/null; then
         cur_stage="testplan"
         next_cmd_str="scripts/agent-gate --stage testplan"
-      elif [[ ! -s "$d/05-test-results.md" || ! -s "$d/09-changelog.md" ]]; then
+      elif [[ ! -s "$(_cdp "$d" 05-test-results.md)" || ! -s "$(_cdp "$d" 09-changelog.md)" ]]; then
         cur_stage="implementation"
         next_cmd_str="scripts/agent-gate --stage staged"
       else
@@ -479,7 +506,7 @@ next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
 }
 fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-healer v2
   local id="" dry_run=0 jmode=0 only="all" d fixed=0 req sp="" p lbl
-  local planned_json="" planned_text="" rl=""
+  local planned_json="" planned_text="" rl="" f_rtvm f_masters f_deploy f_tasks f_intent f_spec _v5 _rtvm_body _fx_light _fx_risk
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dry-run) dry_run=1 ;;
@@ -508,13 +535,44 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
     planned_json="${planned_json:+${planned_json},}${item}"
     planned_text="${planned_text}  plan [$r] $f: $act"$'\n'
   }
+  # CHG-179: v5 targets come from _cdp; the skeleton title follows the resolved piece.
+  _v5=0; [[ -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]] && _v5=1
+  # CHG-179（REQ-1794）：v5 L0/L1 轻通道骨架只有 3 件（00-governance.json / 01-brief / 03-verify
+  # + rtvm.json）。masters / deploy_miss / dispatch_labels 的目标件（05-delivery / 02-design）属
+  # L2/L3 五核，在轻通道凭空创建会违反骨架契约。legacy 布局与 v5 L2/L3 不受影响。
+  _fx_light=0
+  if (( _v5 )); then
+    _fx_risk=$(sed -n 's/.*"risk_level"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$d/00-governance.json" 2>/dev/null | head -1)
+    [[ "$_fx_risk" == "L0" || "$_fx_risk" == "L1" ]] && _fx_light=1
+  fi
+  _fx_ttl() { local b="${1##*/}"; if (( _v5 )); then printf '%s：%s' "${b%.md}" "$id"; else printf '%s' "$2"; fi; }
+  f_rtvm=$(_cdp "$d" 01.5-rtvm-matrix.md); f_masters=$(_cdp "$d" 09-changelog.md); f_deploy=$(_cdp "$d" 06.5-deployment-config.md)
+  f_tasks=$(_cdp "$d" 03.5-tasks.md); f_intent=$(_cdp "$d" 00-intent.md); f_spec=$(_cdp "$d" 01-spec.md)
+  _fix_skel() { # <rule> <file> <title> <body> — create a missing required artifact as a machine-field skeleton (idempotent: no-op once the file exists; never rewrites authored content)
+    local r="$1" f="$2" ttl="$3" body="$4"
+    [[ -f "$f" ]] && return 0
+    _fix_plan "$r" "$f" "create_skeleton"
+    if [[ "$dry_run" -eq 0 ]]; then
+      printf '# %s\n\n%s\n' "$ttl" "$body" > "$f"
+      fixed=$((fixed + 1))
+    fi
+  }
+  [[ "$only" == "all" || "$only" == "rtvm" ]] && _fix_skel "rtvm" "$f_rtvm" "$(_fx_ttl "$f_rtvm" "RTVM 矩阵")" '| REQ | DES | 任务 | TC | 状态 |
+|---|---|---|---|---|'
+  [[ "$only" == "all" || "$only" == "masters" ]] && (( ! _fx_light )) && _fix_skel "masters" "$f_masters" "$(_fx_ttl "$f_masters" "变更日志")" '<!-- 机器骨架：由 agent-gate fix 补齐台账行，正文由作者填写 -->'
+  [[ "$only" == "all" || "$only" == "deploy_miss" ]] && (( ! _fx_light )) && _fix_skel "deploy_miss" "$f_deploy" "$(_fx_ttl "$f_deploy" "部署配置")" '未命中，不适用（由 agent-gate fix 补齐，请核对适用性）'
+  [[ "$only" == "all" || "$only" == "dispatch_labels" ]] && (( ! _fx_light )) && _fix_skel "dispatch_labels" "$f_tasks" "$(_fx_ttl "$f_tasks" "任务拆解")" '<!-- 机器骨架：由 agent-gate fix 补齐派发标签行，正文由作者填写 -->'
+  [[ "$only" == "all" || "$only" == "intent_anchors" ]] && [[ "$f_intent" == */00-intent.md ]] && _fix_skel "intent_anchors" "$f_intent" "变更意图" '## 目录落位
+
+- **目录落位**：独立目录（待补充理由）'
   if [[ "$only" == "all" || "$only" == "rtvm" ]]; then
-    if [[ -s "$d/01-spec.md" && -f "$d/01.5-rtvm-matrix.md" ]]; then
-      for req in $(grep -oE 'REQ-[0-9]+' "$d/01-spec.md" 2>/dev/null | sort -u); do
-        if ! grep -qE "^\|[[:space:]]*\`?${req}\`?([[:space:]]|\|)" "$d/01.5-rtvm-matrix.md" 2>/dev/null; then
-          _fix_plan "rtvm" "$d/01.5-rtvm-matrix.md" "append_req_${req}"
+    if [[ -s "$f_spec" && -f "$f_rtvm" ]]; then
+      _rtvm_body=$(awk '/^#+[[:space:]]*需求追溯/{f=1;next} f&&/^#+[[:space:]]/{exit} f' "$f_rtvm" 2>/dev/null); [[ -n "$_rtvm_body" ]] || _rtvm_body=$(cat "$f_rtvm" 2>/dev/null)
+      for req in $(grep -oE 'REQ-[0-9]+' "$f_spec" 2>/dev/null | sort -u); do
+        if ! grep -qE "^\|[[:space:]]*\`?${req}\`?([[:space:]]|\|)" <<< "$_rtvm_body" 2>/dev/null; then
+          _fix_plan "rtvm" "$f_rtvm" "append_req_${req}"
           if [[ "$dry_run" -eq 0 ]]; then
-            printf '| %s | 待补充 | TBD | TBD | TBD | %s | TBD | TBD | 待验证 |\n' "$req" "$id" >> "$d/01.5-rtvm-matrix.md"
+            if [[ "$f_rtvm" == */01-brief.md ]]; then printf '| %s | 待补充 | TBD | TBD |\n' "$req" >> "$f_rtvm"; else printf '| %s | 待补充 | TBD | TBD | TBD | %s | TBD | TBD | 待验证 |\n' "$req" "$id" >> "$f_rtvm"; fi
             fixed=$((fixed + 1))
           fi
         fi
@@ -522,19 +580,19 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
     fi
   fi
   if [[ "$only" == "all" || "$only" == "masters" ]]; then
-    if [[ -f "$d/09-changelog.md" ]]; then
-      if ! grep -q '项目总册回填清单' "$d/09-changelog.md" 2>/dev/null; then
-        _fix_plan "masters" "$d/09-changelog.md" "append_masters_header"
+    if [[ -f "$f_masters" ]]; then
+      if ! grep -q '项目总册回填清单' "$f_masters" 2>/dev/null; then
+        _fix_plan "masters" "$f_masters" "append_masters_header"
         if [[ "$dry_run" -eq 0 ]]; then
-          printf '\n#### 项目总册回填清单\n\n' >> "$d/09-changelog.md"
+          printf '\n#### 项目总册回填清单\n\n' >> "$f_masters"
           fixed=$((fixed + 1))
         fi
       fi
       for p in P00 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12; do
-        if ! grep -qE "^[[:space:]]*-[[:space:]]*\[[xX ]\][[:space:]]*${p}" "$d/09-changelog.md" 2>/dev/null; then
-          _fix_plan "masters" "$d/09-changelog.md" "append_${p}"
+        if ! grep -qE "^[[:space:]]*-[[:space:]]*\[[xX ]\][[:space:]]*${p}" "$f_masters" 2>/dev/null; then
+          _fix_plan "masters" "$f_masters" "append_${p}"
           if [[ "$dry_run" -eq 0 ]]; then
-            printf -- '- [ ] %s — 未命中（由 agent-gate fix 补齐骨架）\n' "$p" >> "$d/09-changelog.md"
+            printf -- '- [ ] %s — 未命中（由 agent-gate fix 补齐骨架）\n' "$p" >> "$f_masters"
             fixed=$((fixed + 1))
           fi
         fi
@@ -542,8 +600,8 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
     fi
   fi
   if [[ "$only" == "all" || "$only" == "deploy_miss" ]]; then
-    if [[ -f "$d/06.5-deployment-config.md" ]]; then
-      if ! grep -q '未命中' "$d/06.5-deployment-config.md" 2>/dev/null; then
+    if [[ -f "$f_deploy" ]]; then
+      if ! grep -q '未命中' "$f_deploy" 2>/dev/null; then
         local _has_real=0
         _has_real=$(awk '
           /<!--/ { if ($0 !~ /-->/) in_c=1; next }
@@ -552,11 +610,11 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
           /^[[:space:]]*(#|>|---)/ { next }
           { c=1; exit }
           END { print c+0 }
-        ' "$d/06.5-deployment-config.md" 2>/dev/null || echo 0)
+        ' "$f_deploy" 2>/dev/null || echo 0)
         if [[ "$_has_real" -eq 0 ]]; then
-          _fix_plan "deploy_miss" "$d/06.5-deployment-config.md" "append_deploy_miss"
+          _fix_plan "deploy_miss" "$f_deploy" "append_deploy_miss"
           if [[ "$dry_run" -eq 0 ]]; then
-            printf '\n未命中，不适用（由 agent-gate fix 补齐，请核对适用性）\n' >> "$d/06.5-deployment-config.md"
+            printf '\n未命中，不适用（由 agent-gate fix 补齐，请核对适用性）\n' >> "$f_deploy"
             fixed=$((fixed + 1))
           fi
         fi
@@ -564,19 +622,19 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
     fi
   fi
   if [[ "$only" == "all" || "$only" == "dispatch_labels" ]]; then
-    if [[ -f "$d/03.5-tasks.md" ]]; then
+    if [[ -f "$f_tasks" ]]; then
       for lbl in 项目背景 变更上下文 证据包 专业与历史 独立与成本; do
-        if ! grep -qE "^[[:space:]]*-[[:space:]]*(\*\*)?${lbl}(\*\*)?(：|:)" "$d/03.5-tasks.md" 2>/dev/null; then
-          _fix_plan "dispatch_labels" "$d/03.5-tasks.md" "append_label_${lbl}"
+        if ! grep -qE "^[[:space:]]*-[[:space:]]*(\*\*)?${lbl}(\*\*)?(：|:)" "$f_tasks" 2>/dev/null; then
+          _fix_plan "dispatch_labels" "$f_tasks" "append_label_${lbl}"
           if [[ "$dry_run" -eq 0 ]]; then
-            printf -- '- %s：<待 agent-gate dispatch 填充>\n' "$lbl" >> "$d/03.5-tasks.md"
+            printf -- '- %s：<待 agent-gate dispatch 填充>\n' "$lbl" >> "$f_tasks"
             fixed=$((fixed + 1))
           fi
         fi
       done
     fi
   fi
-  if [[ "$only" == "all" || "$only" == "intent_anchors" ]]; then
+  if [[ "$only" == "all" || "$only" == "intent_anchors" ]] && [[ "$f_intent" == */00-intent.md ]]; then
     if [[ -f "$d/00-intent.md" ]]; then
       if ! grep -q '目录落位' "$d/00-intent.md" 2>/dev/null; then
         _fix_plan "intent_anchors" "$d/00-intent.md" "append_directory_placement"
@@ -618,6 +676,9 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
         fi
       done
     fi
+  fi
+  if [[ "$dry_run" -eq 0 && "$fixed" -gt 0 && -d "${repo_root:-.}/.agent-state" ]] && command -v friction_append >/dev/null 2>&1; then
+    friction_append "fix:${only}" AUTOFIX "applied=${fixed} change=${id}" || true
   fi
   if [[ "$jmode" -eq 1 ]]; then
     local dry_bool="false"
@@ -869,30 +930,33 @@ dispatch_lines() { # one line per argument
 }
 dispatch_run() { # <stage> <change-id> <text|--json> — print-only, never writes
   local stage="$1" id="$2" mode="${3:-text}"
-  local d rec risk ui goal reqs des tcs needs f m mt cnt cap roles
+  local d rec risk ui goal reqs des tcs needs f m mt cnt cap roles n f_spec f_intent f_rtvm
   local -a p0 p1 p2 p3 p4 p5 p6 p7 p8 gaps
   local so io to vo
   d=$(change_dir "$id")
   rec=$(gov_record "$d/00-governance.json" "$id" || true)
   risk=$(json_field "$rec" risk_level); [[ -n "$risk" ]] || risk="未声明"
-  if [[ -s "$d/01-spec.md" ]]; then
+  f_spec=$(_cdp "$d" 01-spec.md); f_intent=$(_cdp "$d" 00-intent.md); f_rtvm=$(_cdp "$d" 01.5-rtvm-matrix.md)
+  if [[ -s "$f_spec" ]]; then
     if review_ui_change "$d"; then ui=true; else ui=false; fi
   else
-    ui="未声明（缺 01-spec.md）"
+    ui="未声明（缺 ${f_spec##*/}）"
   fi
   goal=$(awk '/^#{1,6}[[:space:]]*预期结果/{f=1;next} f&&/^[-*][[:space:]]+[^[:space:]]/{sub(/^[-*][[:space:]]+/,"");print;exit}' \
-    "$d/00-intent.md" 2>/dev/null || true)
+    "$f_intent" 2>/dev/null || true)
   goal=$(printf '%s' "$goal" | cut -c1-90 | sed -E 's/[[:space:]]+$//')
-  reqs=$(grep -E '^#{2,4}[[:space:]]+REQ-[0-9]+|\|[[:space:]]*REQ-[0-9]+[[:space:]]*\|' "$d/01-spec.md" 2>/dev/null | grep -oE 'REQ-[0-9]+' | sort -u | tr '\n' ' ' || true)
+  reqs=$(grep -E '^#{2,4}[[:space:]]+REQ-[0-9]+|\|[[:space:]]*REQ-[0-9]+[[:space:]]*\|' "$f_spec" 2>/dev/null | grep -oE 'REQ-[0-9]+' | sort -u | tr '\n' ' ' || true)
   if [[ -z "$reqs" ]]; then
-    reqs=$(grep -oE 'REQ-[0-9]+' "$d/01-spec.md" 2>/dev/null | sort -u | tr '\n' ' ' || true)
+    reqs=$(grep -oE 'REQ-[0-9]+' "$f_spec" 2>/dev/null | sort -u | tr '\n' ' ' || true)
   fi
   reqs=${reqs% }
-  des=$(grep -oE 'DES-[0-9]+' "$d/01.5-rtvm-matrix.md" 2>/dev/null | sort -u | tr '\n' ' ' || true); des=${des% }
-  tcs=$(grep -oE 'TC-[0-9]+' "$d/01.5-rtvm-matrix.md" 2>/dev/null | sort -u | tr '\n' ' ' || true); tcs=${tcs% }
+  des=$(grep -oE 'DES-[0-9]+' "$f_rtvm" 2>/dev/null | sort -u | tr '\n' ' ' || true); des=${des% }
+  tcs=$(grep -oE 'TC-[0-9]+' "$f_rtvm" 2>/dev/null | sort -u | tr '\n' ' ' || true); tcs=${tcs% }
   p0+=("角色：$(dispatch_role "$stage")")
   p0+=("阶段：${stage} · 变更：${id}（风险 ${risk} · ui_change ${ui}）")
   p0+=("读写边界与完成判据：$(dispatch_boundary "$stage")")
+  # v5 五核布局下 P0 的 legacy 件名对应关系（legacy 布局不追加任何行）。
+  [[ "${f_intent##*/}" == "00-intent.md" ]] || p0+=("v5 五核布局下上列件名对应：01-brief.md=00/00.5/01/01.5；02-design.md=02/03/03.5；03-verify.md=04/04.5/05；04-review.md=07；05-delivery.md=06/06.5/09")
   p0+=("写法：按本骨架装配 prompt；收到缺项 prompt 时按 P8 声明缺口，只做最小必要读盘")
   for m in P12-product-context.md P01-requirements-master.md P02-architecture-master.md P03-interface-registry.md P04-data-dictionary.md; do
     if [[ -s "$docs_dir/project/$m" ]]; then
@@ -905,18 +969,19 @@ dispatch_run() { # <stage> <change-id> <text|--json> — print-only, never write
   done
   p1+=("仓库入口与约定：$repo_root/AGENTS.md + $docs_dir/DEVELOPMENT_STANDARDS.md")
   p2+=("风险等级：${risk}；ui_change：${ui}")
-  p2+=("功能目的：${goal:-（00-intent 未给出预期结果，先补 00-intent）}")
-  if [[ -n "$reqs" ]]; then p2+=("受影响 REQ：${reqs}"); else gaps+=("P2 缺 REQ 清单：$d/01-spec.md 无 REQ-xxx"); fi
-  p2+=("业务规则 / UJ：见 01-spec「用户任务」；非目标：见 00-intent「非目标」")
+  p2+=("功能目的：${goal:-（$(_cdl "$d" 00-intent.md 00-intent) 未给出预期结果，先补 $(_cdl "$d" 00-intent.md 00-intent)）}")
+  if [[ -n "$reqs" ]]; then p2+=("受影响 REQ：${reqs}"); else gaps+=("P2 缺 REQ 清单：$f_spec 无 REQ-xxx"); fi
+  p2+=("业务规则 / UJ：见 $(_cdl "$d" 01-spec.md 01-spec)「用户任务」；非目标：见 $(_cdl "$d" 00-intent.md 00-intent)「非目标」")
   needs=$(dispatch_needs "$stage")
-  for f in $needs; do
-    if [[ -s "$d/$f" ]]; then
-      p3+=("${f}（$(wc -l < "$d/$f" 2>/dev/null | tr -d ' ') 行）— $d/$f")
+  while IFS= read -r f; do
+    n="${f##*/}"
+    if [[ -s "$f" ]]; then
+      p3+=("${n}（$(wc -l < "$f" 2>/dev/null | tr -d ' ') 行）— $f")
     else
-      p3+=("${f}（未产出）")
-      gaps+=("P3 缺 ${f}：${stage} 阶段必带输入（$d/${f}）")
+      p3+=("${n}（未产出）")
+      gaps+=("P3 缺 ${n}：${stage} 阶段必带输入（$f）")
     fi
-  done
+  done < <(_cdp_list "$d" $needs)
   [[ -n "$des" || -n "$tcs" ]] && p3+=("DES：${des:-未登记}；TC：${tcs:-未登记}")
   if [[ "$stage" == "review" ]]; then
     p3+=("$(process_honesty_summary "$id")")
@@ -933,7 +998,7 @@ dispatch_run() { # <stage> <change-id> <text|--json> — print-only, never write
     cnt=$(grep -oE 'FU-[0-9]+(-[0-9]+)?' "$d/06-delivery-summary.md" 2>/dev/null | sort -u | wc -l | tr -d ' ' || true)
     p4+=("本变更 FU 台账：${cnt:-0} 条 — $d/06-delivery-summary.md")
   fi
-  p4+=("既有约定：$docs_dir/project/P11-decision-log.md；既有评审结论：$d/07-review-report.md")
+  p4+=("既有约定：$docs_dir/project/P11-decision-log.md；既有评审结论：$(_cdp "$d" 07-review-report.md)")
   cap=$(dispatch_expertise "$stage")
   if [[ "$stage" == "review" ]]; then
     roles=$(review_roles_for "$d" "$id" || true)
@@ -958,6 +1023,8 @@ dispatch_run() { # <stage> <change-id> <text|--json> — print-only, never write
     p6+=("成本：沿用会话预算；超预算按 §2.16.6 第 5 条显式声明")
   fi
   p7+=("$(dispatch_outputs "$stage")")
+  # v5 五核布局下 P7 的 legacy 件名对应关系（legacy 布局不追加任何行）。
+  [[ "${f_intent##*/}" == "00-intent.md" ]] || p7+=("v5 五核布局下上列件名对应：01-brief.md=00/00.5/01/01.5；02-design.md=02/03/03.5；03-verify.md=04/04.5/05；04-review.md=07；05-delivery.md=06/06.5/09")
   p8+=("不自签：不得同时生产本环节产物并签署本环节结论")
   p8+=("未跑≠通过：没有真实命令输出与 rc 的证据，不得宣称通过")
   p8+=("超清单读盘须在结论中声明原因；缺依据写「未验证 / 不适用（理由）」，不猜")
@@ -1029,7 +1096,7 @@ baseline_snapshot() {
     "${stop_p50:-null}" "${full_runs:-0}" "${audit_p50:-null}" "${assertions:-null}" "${wall:-null}"
 }
 baseline_write() {
-  local d="$1" js="$2" f="$1/baseline.json" log="$1/09-changelog.md"
+  local d="$1" js="$2" f="$1/baseline.json" log; log=$(_cdp "$1" 09-changelog.md)
   printf '%s\n' "$js" > "$f" 2>/dev/null || {
     echo "agent-gate: WARN — could not write $f (P0-0)" >&2; return 1; }
   if [[ -s "$log" ]] && ! grep -q '^- \[baseline\]' "$log" 2>/dev/null; then
@@ -1104,15 +1171,50 @@ _cold_defect_metrics() { # -> "<bugs> <escaped> <erate> <fps> <reopened> <rrate>
   [[ "$fp_tot" -gt 0 ]] && rrate=$(awk -v r="$fp_re" -v t="$fp_tot" 'BEGIN{printf "%.2f", r/t}')
   printf '%s %s %s %s %s %s' "$b_tot" "$b_esc" "$erate" "$fp_tot" "$fp_re" "$rrate"
 }
-_cold_budget_metrics() { # -> "<doc_overhead> <eng_finding> <behavior_tc> <escaped_to_rule>"; v5.0.1 PROXY: doc_overhead = active-change doc lines / non-change_root staged+worktree changed lines (unbounded, null when cl=0); eng = non-process finding rows / all finding rows; behavior = L1/L2-marked TC lines / all TC lines
-  local desc="${1:-0}" cr="${change_root:-docs/changes}" ac dl cl ft fe tt tb sr
-  ac=$(git rev-parse --git-path agent-governance/active-change 2>/dev/null || true); [[ -n "$ac" && -s "$ac" ]] && cr="${cr%/}/$(tr -d '[:space:]' < "$ac" 2>/dev/null)"
-  dl=$(find "$cr" -name '*.md' -type f -exec cat {} + 2>/dev/null | wc -l | tr -d '[:space:]')
-  cl=$(git diff --numstat HEAD 2>/dev/null | awk -F'\t' -v cr="${change_root:-docs/changes}" '$3 !~ "^"cr {a+=$1; d+=$2} END{print a+d+0}')
-  read -r ft fe < <(find "$cr" -maxdepth 2 \( -name '07-review-report.md' -o -name '04-review.md' \) -type f -exec cat {} + 2>/dev/null | awk '/^[-*|][[:space:]]/{ft++; if ($0 ~ /(编号|盖章|模板|措辞|对齐|跳号|占位|格式)/) p++; else fe++} END{print ft+0, fe+0}')
-  read -r tt tb < <(find "$cr" -maxdepth 2 \( -name '04-test-scripts.md' -o -name '03-verify.md' \) -type f -exec cat {} + 2>/dev/null | grep -oE 'TC-[0-9]+.*' | awk '{tt++; if ($0 ~ /L1|L2|运行态|E2E|往返|双身份/) tb++} END{print tt+0, tb+0}')
+_cold_budget_metrics() { # -> "<doc_overhead> <eng_finding> <behavior_tc> <escaped_to_rule> <doc_overhead_base>"; doc_overhead_ratio is BYTE-EXACT: doc_bytes / total_bytes (4dp). doc_bytes = bytes of every file in the active change dir minus the machine-managed 00-governance.json / rtvm.json. total_bytes = doc_bytes + patch bytes of that change's non-document surface (code + tests + config) = `git diff <base> -- . ':(exclude)<change dir>'`. base = 00-governance.json base_sha when it resolves, else HEAD; no base (not a git repo) -> ratio null and base "null". total_bytes 0 -> null (never 0 / NaN). eng = non-process finding rows / all finding rows; behavior = L1/L2-marked TC lines / all TC lines
+  local desc="${1:-0}" cr="${change_root:-docs/changes}" ac d="" db=0 pb=0 base="null" ft fe tt tb sr
+  ac=$(git rev-parse --git-path agent-governance/active-change 2>/dev/null || true); [[ -n "$ac" && -s "$ac" ]] && d="${cr%/}/$(tr -d '[:space:]' < "$ac" 2>/dev/null)"
+  d="${d:-$cr}"
+  db=$(find "$d" -type f ! -name '00-governance.json' ! -name 'rtvm.json' -exec cat {} + 2>/dev/null | wc -c | tr -d '[:space:]'); db=${db:-0}
+  base=$(sed -n 's/.*"base_sha"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$d/00-governance.json" 2>/dev/null | head -1)
+  [[ -n "$base" ]] || base="HEAD"
+  base=$(git rev-parse --verify --quiet "${base}^{commit}" 2>/dev/null || true)
+  if [[ -n "$base" ]]; then pb=$(git diff "$base" -- . ":(exclude)$d" 2>/dev/null | wc -c | tr -d '[:space:]'); pb=${pb:-0}; else base="null"; fi
+  read -r ft fe < <(find "$d" -maxdepth 2 \( -name '07-review-report.md' -o -name '04-review.md' \) -type f -exec cat {} + 2>/dev/null | awk '/^[-*|][[:space:]]/{ft++; if ($0 ~ /(编号|盖章|模板|措辞|对齐|跳号|占位|格式)/) p++; else fe++} END{print ft+0, fe+0}')
+  read -r tt tb < <(find "$d" -maxdepth 2 \( -name '04-test-scripts.md' -o -name '03-verify.md' \) -type f -exec cat {} + 2>/dev/null | grep -oE 'TC-[0-9]+.*' | awk '{tt++; if ($0 ~ /L1|L2|运行态|E2E|往返|双身份/) tb++} END{print tt+0, tb+0}')
   sr=$(grep -cE '^[[:space:]]*-?[[:space:]]*cmd:' .agent-governance.yml 2>/dev/null | head -1 || true); sr=${sr:-0}
-  awk -v dl="${dl:-0}" -v cl="${cl:-0}" -v ft="${ft:-0}" -v fe="${fe:-0}" -v tt="${tt:-0}" -v tb="${tb:-0}" -v sr="$sr" -v de="${desc:-0}" 'BEGIN{printf "%s %s %s %s", (cl>0? sprintf("%.2f",dl/cl):"null"), (ft>0? sprintf("%.2f",fe/ft):"null"), (tt>0? sprintf("%.2f",tb/tt):"null"), (de>0? sprintf("%.2f",(sr/de>1?1:sr/de)):"null")}'
+  awk -v db="${db:-0}" -v pb="${pb:-0}" -v base="$base" -v ft="${ft:-0}" -v fe="${fe:-0}" -v tt="${tt:-0}" -v tb="${tb:-0}" -v sr="$sr" -v de="${desc:-0}" 'BEGIN{tot=db+pb; printf "%s %s %s %s %s", (base=="null"||tot<=0? "null": sprintf("%.4f",db/tot)), (ft>0? sprintf("%.2f",fe/ft):"null"), (tt>0? sprintf("%.2f",tb/tt):"null"), (de>0? sprintf("%.2f",(sr/de>1?1:sr/de)):"null"), base}'
+}
+_cold_gate_libs() { # -> gate enforcement libs (agent-gate[.sh] + lib-gate-*.sh), one path per line; a dir without lib-gate-*.sh is not the gate dir
+  local d e libs
+  for d in "${_AG_SELF_DIR:-}" "${repo_root:-.}/${scripts_dir:-scripts}" "${repo_root:-.}/resources/templates"; do
+    [[ -n "$d" ]] || continue
+    libs=$(find "$d" -maxdepth 1 -name 'lib-gate-*.sh' -type f 2>/dev/null || true)
+    [[ -n "$libs" ]] || continue
+    for e in agent-gate.sh agent-gate; do
+      [[ -f "$d/$e" ]] || continue
+      printf '%s\n%s\n' "$d/$e" "$libs"
+      return 0
+    done
+  done
+  return 1
+}
+_cold_hard_gate_count() { # [list] -> "<tier2_plus_denylist> <tier2_rows> <denylist_only> <unique_codes_with_die_site> <physical_throw_sites> <tier1_rows> <t2_die_site> <t3_die_site> <no_site> <tier0_usage_rows>", or with "list" the sorted main hard set. Main caliber = Tier2-HardBlock codes UNION GATE_SOFT_DENY codes (deduped); Tier1-AutoFix carries a fix_cmd and is NEVER a hard gate. "list" and field 1 share the main caliber. Tier0-Usage = caller-argument/usage codes (nothing repairable on disk); they stay hard at runtime but are excluded from all three hard-gate calibers and reported separately in field 10.
+  local pf="" sites="" phys="" f libs="" out="" deny="${GATE_SOFT_DENY:-}" _libs=()
+  pf=$(_gate_policy_file 2>/dev/null) || return 1
+  libs=$(_cold_gate_libs 2>/dev/null) || return 1
+  [[ -n "$libs" ]] || return 1
+  while IFS= read -r f; do [[ -n "$f" ]] && _libs+=("$f"); done <<< "$libs"
+  sites=$(grep -hoE 'die "GATE-E[0-9]+' "${_libs[@]}" 2>/dev/null | sed 's/die "//' | LC_ALL=C sort -u || true)
+  phys=$( { grep -hE '(die "|gate_soft )GATE-E[0-9]+' "${_libs[@]}"; grep -hE '(stage_gate_fail|e17_refuse|die_e[0-9]+) "' "${_libs[@]}"; } 2>/dev/null | grep -vE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\(\)[[:space:]]*\{|_libs\[@\]' | sed -E 's/.*e17_refuse ".*/GATE-E17/; s/.*stage_gate_fail ".*/GATE-E126/; s/.*die_e([0-9]+) ".*/GATE-E\1/' | grep -oE 'GATE-E[0-9]+' || true)
+  out=$(SITES="$sites" DENY="$deny" PHYS="$phys" awk -F'\t' 'BEGIN{n=split(ENVIRON["SITES"],a,"\n"); for(i=1;i<=n;i++) if(a[i]!="") s[a[i]]=1
+    m=split(ENVIRON["DENY"],b," "); for(i=1;i<=m;i++){ sub(/@.*/,"",b[i]); if(b[i]!="") d[b[i]]=1 }
+    p=split(ENVIRON["PHYS"],c,"\n"); for(i=1;i<=p;i++) if(c[i]!="") ps[c[i]]++}
+    NR>1{gsub(/\r/,""); t[$11]++; if($1 in s){ if($11!="Tier0-Usage"){ds++; ts[$11]++} } else ns++
+      if($11=="Tier2-HardBlock"||$1 in d){ if(!($1 in h)){h[$1]=1; mn++; if($11!="Tier2-HardBlock") dx++; print $1}; if($1 in ps) hs+=ps[$1] }}
+    END{printf "%d %d %d %d %d %d %d %d %d %d %d\n", mn+0, t["Tier2-HardBlock"]+0, dx+0, ds+0, hs+0, t["Tier1-AutoFix"]+0, ts["Tier2-HardBlock"]+0, ts["Tier3-Retire"]+0, ns+0, t["Tier0-Usage"]+0, t["Tier3-Retire"]+0}' "$pf") || return 1
+  [[ -n "$out" ]] || return 1
+  if [[ "${1:-}" == "list" ]]; then sed '$d' <<< "$out" | LC_ALL=C sort; else tail -n 1 <<< "$out"; fi
 }
 
 emit_metrics() {
@@ -1148,12 +1250,19 @@ emit_metrics() {
       _retire=$(awk -F'\t' 'NF>=4{c=$1;k=$4;seen[c]=1;if(k=="DIE")d[c]++;else a[c]++} END{s="";for(c in seen)if(d[c]+0==0&&a[c]+0>=3)s=s (s?",":"") "\"" c "\"";printf "[%s]",s}' "${repo_root:-.}/.agent-state/gate-friction.tsv" 2>/dev/null || echo "[]")
     fi
     read -r _dm_bugs _dm_esc _dm_erate _dm_fps _dm_reop _dm_rrate <<< "$(_cold_defect_metrics)"
-    local _bm_doc _bm_eng _bm_beh _bm_esc; read -r _bm_doc _bm_eng _bm_beh _bm_esc <<< "$(_cold_budget_metrics "$_dm_esc")"
+    local _bm_doc _bm_eng _bm_beh _bm_esc _bm_base _bm_hard=null _bm_raw=""
+    read -r _bm_doc _bm_eng _bm_beh _bm_esc _bm_base <<< "$(_cold_budget_metrics "$_dm_esc")"
+    # a hard-gate caliber that cannot be computed is a real failure, never a silent null
+    if _bm_raw=$(_cold_hard_gate_count); then
+      _bm_hard=$(awk '{print $1}' <<< "$_bm_raw"); [[ -n "$_bm_hard" ]] || _bm_hard=null
+    else
+      echo "agent-gate: metrics: hard_gate_codes unavailable — gate-policy.tsv or the gate libs are not locatable" >&2; exit 2
+    fi
     local _fp=""
     if _fp=$(_ag_fastpath_py 2>/dev/null); then
-      python3 "$_fp" metrics-summary "$jmode" "$rpt" "$_cutoff" "$_retire" "$_rv_recall" "$_dm_bugs" "$_dm_esc" "$_dm_erate" "$_dm_fps" "$_dm_reop" "$_dm_rrate" "$_bm_doc" "$_bm_eng" "$_bm_beh" "$_bm_esc" <<< "$_raw" && return 0
+      python3 "$_fp" metrics-summary "$jmode" "$rpt" "$_cutoff" "$_retire" "$_rv_recall" "$_dm_bugs" "$_dm_esc" "$_dm_erate" "$_dm_fps" "$_dm_reop" "$_dm_rrate" "$_bm_doc" "$_bm_eng" "$_bm_beh" "$_bm_esc" "$_bm_base" "$_bm_hard" <<< "$_raw" && return 0
     fi
-    awk -v jmode="$jmode" -v rpt="$rpt" -v cutoff="$_cutoff" -v retire="$_retire" -v rrecall="$_rv_recall" -v dbugs="$_dm_bugs" -v desc="$_dm_esc" -v derate="$_dm_erate" -v dfps="$_dm_fps" -v dreop="$_dm_reop" -v drrate="$_dm_rrate" -v bdoc="$_bm_doc" -v beng="$_bm_eng" -v bbeh="$_bm_beh" -v besc="$_bm_esc" '
+    awk -v jmode="$jmode" -v rpt="$rpt" -v cutoff="$_cutoff" -v retire="$_retire" -v rrecall="$_rv_recall" -v dbugs="$_dm_bugs" -v desc="$_dm_esc" -v derate="$_dm_erate" -v dfps="$_dm_fps" -v dreop="$_dm_reop" -v drrate="$_dm_rrate" -v bdoc="$_bm_doc" -v beng="$_bm_eng" -v bbeh="$_bm_beh" -v besc="$_bm_esc" -v bbase="$_bm_base" -v bhard="$_bm_hard" '
       function jesc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\t\r\n]/, " ", s); return s }
       function hesc(s) { gsub(/&/, "\\&amp;", s); gsub(/</, "\\&lt;", s); gsub(/>/, "\\&gt;", s); gsub(/"/, "\\&quot;", s); return s }
       BEGIN { c=0; l0=0; l1=0; l2=0; l3=0; ready=0; rr=0; ftot=0; fint=0; fpre=0; fr_tot=0; nl=0; dfreq=0 }
@@ -1199,18 +1308,18 @@ emit_metrics() {
           printf "| Changes (Ready) | %d (%d) |\n| Delivery Freq (30d) | %d |\n", c, ready, dfreq
           printf "| Lead Time Median / P90 (h) | %s / %s |\n| Local Change Failure Rate | %s |\n", lt_med, lt_p90, cfr
           printf "| First Pass Rate / Recall | %s / %s |\n| Top Friction | %s (%d, total=%d) |\n", fprate, rrecall, top_code, top_n, fr_tot
-          printf "| Rule Retirement Candidates | %s |\n| doc_overhead_ratio | %s |\n| engineering_finding_ratio | %s |\n| behavior_tc_ratio | %s |\n| escaped_defect_to_rule_rate | %s |\n", retire, bdoc, beng, bbeh, besc
+          printf "| Rule Retirement Candidates | %s |\n| doc_overhead_ratio | %s |\n| doc_overhead_base | %s |\n| engineering_finding_ratio | %s |\n| behavior_tc_ratio | %s |\n| escaped_defect_to_rule_rate | %s |\n| hard_gate_codes | %s |\n", retire, bdoc, bbase, beng, bbeh, besc, bhard
         } else if (rpt == "html") {
           printf "<!doctype html><html><head><meta charset=\"utf-8\"><title>Governance Metrics</title>"
           printf "<style>body{font-family:system-ui,sans-serif;max-width:780px;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse;width:100%%}th,td{border:1px solid #ccc;padding:6px 10px;text-align:left}</style></head><body>"
           printf "<h1>Governance Metrics Report</h1><table><tr><th>Metric</th><th>Value</th></tr>"
           printf "<tr><td>Changes (Ready)</td><td>%d (%d)</td></tr><tr><td>Delivery Freq (30d)</td><td>%d</td></tr>", c, ready, dfreq
           printf "<tr><td>Lead Time Median / P90 (h)</td><td>%s / %s</td></tr><tr><td>Local Change Failure Rate</td><td>%s</td></tr>", lt_med, lt_p90, cfr
-          printf "<tr><td>Top Friction</td><td>%s (%d)</td></tr><tr><td>Rule Retirement Candidates</td><td>%s</td></tr><tr><td>doc_overhead_ratio</td><td>%s</td></tr><tr><td>engineering_finding_ratio</td><td>%s</td></tr><tr><td>behavior_tc_ratio</td><td>%s</td></tr><tr><td>escaped_defect_to_rule_rate</td><td>%s</td></tr></table></body></html>\n", hesc(top_code), top_n, hesc(retire), bdoc, beng, bbeh, besc
+          printf "<tr><td>Top Friction</td><td>%s (%d)</td></tr><tr><td>Rule Retirement Candidates</td><td>%s</td></tr><tr><td>doc_overhead_ratio</td><td>%s</td></tr><tr><td>doc_overhead_base</td><td>%s</td></tr><tr><td>engineering_finding_ratio</td><td>%s</td></tr><tr><td>behavior_tc_ratio</td><td>%s</td></tr><tr><td>escaped_defect_to_rule_rate</td><td>%s</td></tr><tr><td>hard_gate_codes</td><td>%s</td></tr></table></body></html>\n", hesc(top_code), top_n, hesc(retire), bdoc, hesc(bbase), beng, bbeh, besc, bhard
         } else if (jmode == 1) {
-          printf "{\"changes\":%d,\"by_risk\":{\"L0\":%d,\"L1\":%d,\"L2\":%d,\"L3\":%d},\"delivery_ready\":%d,\"review_rounds\":%d,\"findings_total\":%d,\"findings_introduced\":%d,\"findings_pre_existing\":%d,\"friction_events\":%d,\"top_friction\":\"%s\",\"bugs_total\":%d,\"escaped_bugs\":%d,\"escape_rate\":%s,\"fingerprints_total\":%d,\"reopened_fingerprints\":%d,\"same_fp_reopen_rate\":%s,\"rework_rounds_avg\":%s,\"first_pass_rate\":%s,\"review_recall\":%s,\"lead_time_median_h\":%s,\"lead_time_p90_h\":%s,\"delivery_freq_30d\":%d,\"local_change_failure_rate\":%s,\"rule_retirement_candidates\":%s,\"doc_overhead_ratio\":%s,\"engineering_finding_ratio\":%s,\"behavior_tc_ratio\":%s,\"escaped_defect_to_rule_rate\":%s}\n",
+          printf "{\"changes\":%d,\"by_risk\":{\"L0\":%d,\"L1\":%d,\"L2\":%d,\"L3\":%d},\"delivery_ready\":%d,\"review_rounds\":%d,\"findings_total\":%d,\"findings_introduced\":%d,\"findings_pre_existing\":%d,\"friction_events\":%d,\"top_friction\":\"%s\",\"bugs_total\":%d,\"escaped_bugs\":%d,\"escape_rate\":%s,\"fingerprints_total\":%d,\"reopened_fingerprints\":%d,\"same_fp_reopen_rate\":%s,\"rework_rounds_avg\":%s,\"first_pass_rate\":%s,\"review_recall\":%s,\"lead_time_median_h\":%s,\"lead_time_p90_h\":%s,\"delivery_freq_30d\":%d,\"local_change_failure_rate\":%s,\"rule_retirement_candidates\":%s,\"doc_overhead_ratio\":%s,\"engineering_finding_ratio\":%s,\"behavior_tc_ratio\":%s,\"escaped_defect_to_rule_rate\":%s,\"doc_overhead_base\":\"%s\",\"hard_gate_codes\":%s}\n",
             c, l0, l1, l2, l3, ready, rr, ftot, fint, fpre, fr_tot, jesc(top_code),
-            dbugs+0, desc+0, derate, dfps+0, dreop+0, drrate, ravg, fprate, rrecall, lt_med, lt_p90, dfreq, cfr, retire, bdoc, beng, bbeh, besc
+            dbugs+0, desc+0, derate, dfps+0, dreop+0, drrate, ravg, fprate, rrecall, lt_med, lt_p90, dfreq, cfr, retire, bdoc, beng, bbeh, besc, jesc(bbase), bhard
         } else {
           printf "metrics summary: changes=%d (L0=%d L1=%d L2=%d L3=%d) delivery_ready=%d\n", c, l0, l1, l2, l3, ready
           printf "metrics dora: lead_time_median_h=%s lead_time_p90_h=%s delivery_freq_30d=%d local_change_failure_rate=%s\n", lt_med, lt_p90, dfreq, cfr
@@ -1218,7 +1327,8 @@ emit_metrics() {
           printf "metrics friction: events=%d top=%s (%d) retirement=%s\n", fr_tot, top_code, top_n, retire
           printf "metrics review: rework_rounds_avg=%s first_pass_rate=%s review_recall=%s\n", ravg, fprate, rrecall
           printf "metrics defects: bugs=%d escaped=%d escape_rate=%s fingerprints=%d reopened=%d same_fp_reopen_rate=%s\n", dbugs+0, desc+0, derate, dfps+0, dreop+0, drrate
-          printf "metrics budget: doc_overhead_ratio=%s engineering_finding_ratio=%s behavior_tc_ratio=%s escaped_defect_to_rule_rate=%s\n", bdoc, beng, bbeh, besc
+          printf "metrics budget: doc_overhead_ratio=%s doc_overhead_base=%s engineering_finding_ratio=%s behavior_tc_ratio=%s escaped_defect_to_rule_rate=%s\n", bdoc, bbase, beng, bbeh, besc
+          printf "metrics gates: hard_gate_codes=%s (Tier2-HardBlock UNION GATE_SOFT_DENY; target <=25)\n", bhard
         }
       }
     ' <<< "$_raw"
@@ -1227,7 +1337,7 @@ emit_metrics() {
   _emit_metrics_jsonl
 }
 _emit_metrics_jsonl() {
-  local dir id risk t_intent t_gov t_spec t_plan t_test t_chg t_code
+  local dir id risk t_intent t_gov t_spec t_plan t_test t_chg t_code f07 _p
   local ad_total ad_yes ad_no ad_over ad_rate
   local sigs esess r_rounds r_limit r_over f_tot f_dis f_rate
   local g_sec g_wasted g_wrate g_stale g_handshake rev_indep r_owner i_owner
@@ -1254,14 +1364,15 @@ _emit_metrics_jsonl() {
       else
         risk=null
       fi
-      t_intent=$(first_commit_ts "$dir/00-intent.md")
+      f07=$(_cdp "$dir" 07-review-report.md)
+      t_intent=$(first_commit_ts "$(_cdp "$dir" 00-intent.md)")
       t_gov=$(first_commit_ts "$dir/00-governance.json")
-      t_spec=$(first_commit_ts "$dir/01-spec.md")
-      t_plan=$(first_commit_ts "$dir/03-modification-plan.md")
-      t_test=$(first_commit_ts "$dir/05-test-results.md")
-      t_chg=$(first_commit_ts "$dir/09-changelog.md")
+      t_spec=$(first_commit_ts "$(_cdp "$dir" 01-spec.md)")
+      t_plan=$(first_commit_ts "$(_cdp "$dir" 03-modification-plan.md)")
+      t_test=$(first_commit_ts "$(_cdp "$dir" 05-test-results.md)")
+      t_chg=$(first_commit_ts "$(_cdp "$dir" 09-changelog.md)")
       t_code=$(first_commit_referencing "$id")
-      sigs=$(cat "$dir/01-spec.md" "$dir/03-modification-plan.md" 2>/dev/null \
+      sigs=$(while IFS= read -r _p; do cat "$_p" 2>/dev/null; done < <(_cdp_list "$dir" 01-spec.md 03-modification-plan.md) \
         | grep -Eo '[A-Za-z0-9][A-Za-z0-9 ._()-]* / [A-Za-z0-9._-]+ / [A-Za-z0-9_-]+' \
         | awk -F'/' '{gsub(/[[:space:]]/,"",$3); print $3}' | sort -u || true)
       esess=$(printf '%s' "$sigs" | grep -c . || true)
@@ -1275,7 +1386,7 @@ _emit_metrics_jsonl() {
       if [[ "$r_rounds" -gt "$r_limit" ]]; then r_over=true; fi
       f_tot=0
       f_dis=0
-      if [[ -s "$dir/07-review-report.md" ]]; then
+      if [[ -s "$f07" ]]; then
         f_tot=$(awk -F'|' '
           /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
           sec && /^#{1,6}[[:space:]]/ { sec=0 }
@@ -1285,7 +1396,7 @@ _emit_metrics_jsonl() {
             id=$2; gsub(/<!--[^>]*-->/,"",id); gsub(/[[:space:]]/,"",id)
             if (id == "" || id == "编号" || id ~ /^-+$/ || id ~ /^<.*>$/) next
             c++
-          } END { print c+0 }' "$dir/07-review-report.md" 2>/dev/null || true)
+          } END { print c+0 }' "$f07" 2>/dev/null || true)
         f_dis=$(awk -F'|' '
           /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
           sec && /^#{1,6}[[:space:]]/ { sec=0 }
@@ -1297,7 +1408,7 @@ _emit_metrics_jsonl() {
             gsub(/[[:space:]]/,"",id); gsub(/[[:space:]]/,"",dis)
             if (id == "" || id == "编号" || id ~ /^-+$/ || id ~ /^<.*>$/) next
             if (dis == "" || dis !~ /^已修复/) c++
-          } END { print c+0 }' "$dir/07-review-report.md" 2>/dev/null || true)
+          } END { print c+0 }' "$f07" 2>/dev/null || true)
       fi
       [[ "$f_tot" =~ ^[0-9]+$ ]] || f_tot=0
       [[ "$f_dis" =~ ^[0-9]+$ ]] || f_dis=0
@@ -1307,8 +1418,8 @@ _emit_metrics_jsonl() {
       fi
       f_int=null
       f_pre=null
-      if [[ -s "$dir/07-review-report.md" ]]; then
-        f_counts=$(finding_source_counts "$dir/07-review-report.md")
+      if [[ -s "$f07" ]]; then
+        f_counts=$(finding_source_counts "$f07")
         if [[ "${f_counts##* }" = 0 ]]; then
           f_int=${f_counts%% *}
           f_pre=${f_counts#* }; f_pre=${f_pre%% *}
@@ -1885,7 +1996,7 @@ _cold_is_test_path() { # <relpath> -> 0 if test file
   return 1
 }
 f2p_replay_run() { # <id> <dir> <risk> [base-override] -> sets _F2P_STATUS, _F2P_DETAIL, _F2P_ELAPSED
-  local id="$1" d="$2" risk="$3" base_override="${4:-}" f05="$2/05-test-results.md"
+  local id="$1" d="$2" risk="$3" base_override="${4:-}" f05; f05=$(_cdp "$2" 05-test-results.md)
   local raw_cmd="" cmd="" base_sha="" br_file="" setup_cmd="" tmo="${AGENT_GUARD_F2P_TIMEOUT:-300}"
   local norm_cmd cmd_sha tree_fp test_sig cache_key receipt_f hist_f t0 t1
   local tmpd="" wt1="" wt2="" out1 out2 out_s1 out_s2 rc1=0 rc2=0 rcls="" rcls2=""
@@ -2135,9 +2246,12 @@ mutation_spot_cmd() { # --file <path> --cmd "<cmd>" [--json]
 _cold_ui_friction() { # <tag> <id> <risk> <msg>
   local tag="$1" id="$2" risk="$3" msg="$4"
   local rr="${repo_root:-.}"
+  # node/python error strings can carry tabs/newlines; inline sanitize (friction_sanitize may be absent
+  # when this lib is sourced bare) so one event stays exactly one 5-column TSV row.
+  msg=$(printf '%s' "$msg" | tr '\t\n\r' '   ')
   echo "agent-gate: WARN ui-baseline ($tag): $msg" >&2
   mkdir -p "$rr/.agent-state" 2>/dev/null || true
-  printf '%s\t%s\t%s\t%s\t%s\n' "$tag" "$id" "$risk" "$msg" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" \
+  printf '%s\t%s\t%s\t%s\t%s\n' "$tag" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$id" "WARN" "$risk: $msg" \
     >> "$rr/.agent-state/gate-friction.tsv" 2>/dev/null || true
 }
 _cold_ui_probe_json_check() { # <change-dir> <probe-json> <declared-vps-space-sep>
@@ -2225,7 +2339,7 @@ _cold_ui_baseline_verify() { # <d> <id> <risk> <active_416> <res05> <res07>
   local ratchet=0
   [[ "$risk" == "L3" ]] && ratchet=1
   [[ "$risk" == "L2" && "${AGENT_GUARD_UI_BASELINE:-}" == "ratchet" ]] && ratchet=1
-  local ui36="$d/03.6-ui-spec.md" res04="$d/04-test-scripts.md" declared_vps="360 390 768 1280 1920"
+  local ui36="$d/03.6-ui-spec.md" res04; res04=$(_cdp "$d" 04-test-scripts.md); local declared_vps="360 390 768 1280 1920"
   if [[ "$active" -eq 1 ]]; then
     # F-7: 03.6 viewport matrix
     local vp_sec="" vp_parse="" vp_err=""
@@ -2375,7 +2489,7 @@ _cold_ui_baseline_verify() { # <d> <id> <risk> <active_416> <res05> <res07>
       fi
     fi
     if [[ "$risk" == "L3" ]]; then
-      local c09="$d/09-changelog.md" _ctx09=""
+      local c09 _ctx09=""; c09=$(_cdp "$d" 09-changelog.md)
       _ctx09=$(awk '/^#+ .*重要上下文/{f=1;next} f && /^#+ /{exit} f{print}' "$c09" 2>/dev/null | sed 's/<!--[^>]*-->//g' || true)
       if [[ ! -s "$c09" ]] || [[ -z "$_ctx09" ]] || ! { grep -q '确认' <<< "$_ctx09" && grep -qE '(降级|manual|ui-probe|B层)' <<< "$_ctx09"; }; then
         die_e104 "L3 degraded=manual requires explicit user confirmation (mentioning 确认 + 降级/manual/ui-probe) inside 09-changelog.md 「重要上下文」 (standards F-5)"
@@ -2434,10 +2548,11 @@ _cold_tc_exists() { # <04-file> <TC-id>
   grep -qE "$2([^0-9A-Za-z]|\$)" "$1" 2>/dev/null
 }
 _cold_hol_g1() { # <d> <id> <risk> <act>
-  local d="$1" id="$2" risk="$3" act="$4" sec msg="" inv inv_n=0 line t refd tok p01 p12
-  sec=$(_cold_sec "$d/00-intent.md" "变更定位卡")
+  local d="$1" id="$2" risk="$3" act="$4" sec msg="" inv inv_n=0 line t refd tok p01 p12 f00 f04
+  f00=$(_cdp "$d" 00-intent.md); f04=$(_cdp "$d" 04-test-scripts.md)
+  sec=$(_cold_sec "$f00" "变更定位卡")
   if [[ -z "$(printf '%s' "$sec" | tr -d '[:space:]')" ]]; then
-    [[ "$act" -eq 1 ]] && _cold_hol_enforce G1 "$id" "$risk" "00-intent.md lacks 「变更定位卡」 (G-1: goal chain / position / up-downstream / invariants<=5 / non-goals / rollback)" stage
+    [[ "$act" -eq 1 ]] && _cold_hol_enforce G1 "$id" "$risk" "${f00##*/} lacks 「变更定位卡」 (G-1: goal chain / position / up-downstream / invariants<=5 / non-goals / rollback)" stage
     return 0
   fi
   p01="${repo_root:-.}/${docs_dir:-docs}/project/P01-requirements-master.md"; p12="${repo_root:-.}/${docs_dir:-docs}/project/P12-product-context.md"
@@ -2453,9 +2568,9 @@ _cold_hol_g1() { # <d> <id> <risk> <act>
     [[ -n "$line" ]] || continue
     refd=0
     for t in $(printf '%s\n' "$line" | grep -oE 'TC-[0-9A-Za-z]+|INV-[0-9A-Za-z]+' || true); do
-      _cold_tc_exists "$d/04-test-scripts.md" "$t" && refd=1
+      _cold_tc_exists "$f04" "$t" && refd=1
     done
-    [[ "$refd" -eq 1 ]] || msg="${msg}invariant not referenced by any TC in 04 (${line# }); "
+    [[ "$refd" -eq 1 ]] || msg="${msg}invariant not referenced by any TC in $(_cdl "$d" 04-test-scripts.md 04) (${line# }); "
   done <<< "$inv"
   if [[ "$risk" == "L2" || "$risk" == "L3" ]]; then
     local _vg_miss="" _vg_lbl _vg_line _vg_val
@@ -2467,18 +2582,18 @@ _cold_hol_g1() { # <d> <id> <risk> <act>
       [[ -z "$_vg_line" || -z "$_vg_val" || "$_vg_val" == \<* || "$_vg_val" == *待填* || "$_vg_val" == TBD || "$_vg_val" == TODO ]] && _vg_miss="${_vg_miss}${_vg_lbl}, "
     done
     if [[ -n "$_vg_miss" ]]; then
-      echo "agent-gate: ADVISORY [value-gate] $id ($risk): 00-intent missing/placeholder: ${_vg_miss%, }" >&2
+      echo "agent-gate: ADVISORY [value-gate] $id ($risk): $(_cdl "$d" 00-intent.md 00-intent) missing/placeholder: ${_vg_miss%, }" >&2
       mkdir -p "${repo_root:-.}/.agent-state" 2>/dev/null || true
-      command -v friction_append >/dev/null 2>&1 && friction_append "VALUE-GATE" ADVISORY "00-intent value-gate missing: ${_vg_miss%, }"
+      command -v friction_append >/dev/null 2>&1 && friction_append "VALUE-GATE" ADVISORY "$(_cdl "$d" 00-intent.md 00-intent) value-gate missing: ${_vg_miss%, }"
     fi
   fi
-  [[ -z "$msg" ]] || _cold_hol_enforce G1 "$id" "$risk" "00-intent 「变更定位卡」: ${msg%; }" stage
+  [[ -z "$msg" ]] || _cold_hol_enforce G1 "$id" "$risk" "$(_cdl "$d" 00-intent.md 00-intent) 「变更定位卡」: ${msg%; }" stage
 }
 _cold_hol_g2() { # <d> <id> <risk> <act>
   local d="$1" id="$2" risk="$3" act="$4" sec items n msg="" seen=" " item key
-  sec=$(_cold_sec "$d/03-modification-plan.md" "Pre-Mortem")
+  sec=$(_cold_sec "$(_cdp "$d" 03-modification-plan.md)" "Pre-Mortem")
   if [[ -z "$(printf '%s' "$sec" | tr -d '[:space:]')" ]]; then
-    [[ "$act" -eq 1 ]] && _cold_hol_enforce G2 "$id" "$risk" "03-modification-plan.md lacks 「设计 Pre-Mortem」 (G-2: 3 failure hypotheses, each mapped to a distinct TC or monitor id)" stage
+    [[ "$act" -eq 1 ]] && _cold_hol_enforce G2 "$id" "$risk" "$(_cdl "$d" 03-modification-plan.md 03-modification-plan.md) lacks 「设计 Pre-Mortem」 (G-2: 3 failure hypotheses, each mapped to a distinct TC or monitor id)" stage
     return 0
   fi
   items=$(printf '%s\n' "$sec" | grep -E '^[[:space:]]*([0-9]+[.)]|[-*])[[:space:]]+' || true)
@@ -2489,11 +2604,11 @@ _cold_hol_g2() { # <d> <id> <risk> <act>
     key=$(printf '%s\n' "$item" | grep -oE 'TC-[0-9A-Za-z]+|MON-[A-Za-z0-9-]+' | head -1 || true)
     if [[ -z "$key" ]]; then msg="${msg}item without TC/MON mapping; "; continue; fi
     case "$key" in
-      TC-*) _cold_tc_exists "$d/04-test-scripts.md" "$key" || msg="${msg}mapped $key does not exist in 04; " ;;
+      TC-*) _cold_tc_exists "$(_cdp "$d" 04-test-scripts.md)" "$key" || msg="${msg}mapped $key does not exist in $(_cdl "$d" 04-test-scripts.md 04); " ;;
       *)    { local _mf _mhit=0
               for _mf in "$d"/*.md "${repo_root:-.}/${docs_dir:-docs}/project/"*.md; do
                 [[ -f "$_mf" ]] || continue
-                case "$_mf" in */03-modification-plan.md|*/03.5-tasks.md) continue ;; esac
+                case "$_mf" in */03-modification-plan.md|*/03.5-tasks.md|"$(_cdp "$d" 03-modification-plan.md)") continue ;; esac
                 if grep -qF -- "$key" "$_mf" 2>/dev/null; then _mhit=1; break; fi
               done
               [[ "$_mhit" -eq 1 ]]
@@ -2502,10 +2617,11 @@ _cold_hol_g2() { # <d> <id> <risk> <act>
     case "$seen" in *" $key "*) msg="${msg}$key used by more than one item; " ;; esac
     seen="${seen}${key} "
   done <<< "$items"
-  [[ -z "$msg" ]] || _cold_hol_enforce G2 "$id" "$risk" "03 「设计 Pre-Mortem」: ${msg%; }" stage
+  [[ -z "$msg" ]] || _cold_hol_enforce G2 "$id" "$risk" "$(_cdl "$d" 03-modification-plan.md 03) 「设计 Pre-Mortem」: ${msg%; }" stage
 }
 _cold_hol_g3() { # <d> <id> <risk>
-  local d="$1" id="$2" risk="$3" f02="$1/02-code-impact-analysis.md" rr="${repo_root:-.}" decl tok f hit undecl="" add miss=""
+  local d="$1" id="$2" risk="$3" f02 rr="${repo_root:-.}" decl tok f hit undecl="" add miss=""
+  f02=$(_cdp "$1" 02-code-impact-analysis.md)
   [[ -f "$f02" ]] || return 0
   decl=$( { _cold_sec "$f02" "受影响文件清单"; { _cold_strip_comments "$f02" | grep -E 'affected_files:' | sed 's/.*affected_files://'; } || true; } | tr ',;`' '   ' | sed 's/^[[:space:]]*[-*][[:space:]]*//' )
   decl=$(printf '%s\n' "$decl" | tr -s '[:space:]' '\n' | grep -vE '^$|<|^-$|^affected_files:?$' | grep -E '[/.]' || true)
@@ -2521,14 +2637,14 @@ _cold_hol_g3() { # <d> <id> <risk>
     [[ "$hit" -eq 1 ]] || undecl="${undecl}${f} "
   done < <( { git -C "$rr" diff --name-only HEAD 2>/dev/null; git -C "$rr" ls-files --others --exclude-standard 2>/dev/null; } | LC_ALL=C sort -u )
   [[ -n "$undecl" ]] || return 0
-  add=$(_cold_sec "$d/03-modification-plan.md" "追加影响")
+  add=$(_cold_sec "$(_cdp "$d" 03-modification-plan.md)" "追加影响")
   for f in $undecl; do grep -qF -- "$f" <<< "$add" || miss="${miss}${f} "; done
   grep -qE '02-revisited:[[:space:]]*yes' <<< "$add" || miss="${miss}(02-revisited: yes) "
-  [[ -z "$miss" ]] || _cold_hol_enforce G3 "$id" "$risk" "changed source file(s) not in 02 affected_files: ${undecl% } — 03 「追加影响」 must name them and carry '02-revisited: yes' (missing: ${miss% })" e152
+  [[ -z "$miss" ]] || _cold_hol_enforce G3 "$id" "$risk" "changed source file(s) not in $(_cdl "$d" 02-code-impact-analysis.md 02) affected_files: ${undecl% } — $(_cdl "$d" 03-modification-plan.md 03) 「追加影响」 must name them and carry '02-revisited: yes' (missing: ${miss% })" e152
 }
 _cold_brief_sha() { # <d> <stage>
-  local f
-  for f in $(dispatch_needs "$2"); do cat "$1/$f" 2>/dev/null || true; done | _cold_sha_stdin
+  local p
+  while IFS= read -r p; do cat "$p" 2>/dev/null || true; done < <(_cdp_list "$1" $(dispatch_needs "$2")) | _cold_sha_stdin
 }
 _cold_hol_g5() { # <d> <id> <risk>
   local d="$1" id="$2" risk="$3" bf stage tgt bsha cur f ack asha claims c row a s note rows=0 acc=0 anchors=" " msg
@@ -2539,10 +2655,10 @@ _cold_hol_g5() { # <d> <id> <risk>
     msg=""
     bsha=$(sed -n 's/^- brief_sha:[[:space:]]*\([a-f0-9-]*\).*/\1/p' "$bf" | head -1)
     cur=$(_cold_brief_sha "$d" "$stage")
-    f="$d/$tgt"
+    f=$(_cdp "$d" "$tgt")
     ack=$(grep -oE "<!-- ack stage=${stage} brief_sha=[a-f0-9-]+ -->" "$f" 2>/dev/null | head -1 || true)
     if [[ -z "$ack" ]]; then
-      msg="$tgt lacks '<!-- ack stage=$stage brief_sha=<sha> -->' for handoffs/stage-$stage.brief.md"
+      msg="${f##*/} lacks '<!-- ack stage=$stage brief_sha=<sha> -->' for handoffs/stage-$stage.brief.md"
     else
       asha=${ack##*brief_sha=}; asha=${asha%% *}
       if [[ "$asha" != "$cur" || "$bsha" != "$cur" ]]; then
@@ -2575,22 +2691,24 @@ _cold_hol_g5() { # <d> <id> <risk>
   done
 }
 _cold_hol_g6() { # <d> <id> <risk>
-  local d="$1" id="$2" risk="$3" raw did ledger="${repo_root:-.}/.agent-state/dispatch-ledger.tsv"
-  raw=$(_cold_strip_comments "$d/07-review-report.md" | grep -oE 'dispatch_id(:|：)[[:space:]]*[A-Za-z0-9._-]+' | head -1 || true)
+  local d="$1" id="$2" risk="$3" raw did rv ledger="${repo_root:-.}/.agent-state/dispatch-ledger.tsv"
+  # v5 piece first, legacy name as fallback (dp is not guaranteed in cold --bare loads)
+  rv="$d/07-review-report.md"; [[ -e "$d/04-review.md" ]] && rv="$d/04-review.md"
+  raw=$(_cold_strip_comments "$rv" | grep -oE 'dispatch_id(:|：)[[:space:]]*[A-Za-z0-9._-]+' | head -1 || true)
   if [[ -z "$raw" ]]; then
     if [[ -s "$ledger" ]] && awk -F'\t' -v c="$id" 'NR>1 && $2 == c {f = 1; exit} END {exit f ? 0 : 1}' "$ledger" 2>/dev/null; then
-      _cold_hol_enforce G6 "$id" "$risk" "dispatch-ledger.tsv has a --pack dispatch for $id, but 07-review-report.md omits 'dispatch_id: <id>'" e85
+      _cold_hol_enforce G6 "$id" "$risk" "dispatch-ledger.tsv has a --pack dispatch for $id, but $(_cdl "$d" 07-review-report.md 07-review-report.md) omits 'dispatch_id: <id>'" e85
     fi
     return 0
   fi
   did=$(printf '%s' "$raw" | grep -oE '[A-Za-z0-9._-]+$')
   if ! awk -F'\t' -v i="$did" -v c="$id" '$5 == i && $2 == c {f = 1} END {exit f ? 0 : 1}' "$ledger" 2>/dev/null; then
-    _cold_hol_enforce G6 "$id" "$risk" "07 cites dispatch_id $did which is absent from .agent-state/dispatch-ledger.tsv or belongs to another change" e85
+    _cold_hol_enforce G6 "$id" "$risk" "$(_cdl "$d" 07-review-report.md 07) cites dispatch_id $did which is absent from .agent-state/dispatch-ledger.tsv or belongs to another change" e85
   fi
 }
 _cold_hol_g9() { # <d> <id> <risk>
   local d="$1" id="$2" risk="$3" sec row dim score evid tok msg="" rr="${repo_root:-.}" min=1 scored=0
-  sec=$(_cold_sec "$d/07-review-report.md" "锚定评分卡")
+  sec=$(_cold_sec "$(_cdp "$d" 07-review-report.md)" "锚定评分卡")
   [[ -n "$(printf '%s' "$sec" | tr -d '[:space:]')" ]] || return 0
   [[ "$risk" == "L3" ]] && min=2
   while IFS= read -r row; do
@@ -2607,14 +2725,14 @@ _cold_hol_g9() { # <d> <id> <risk>
     if [[ "$score" -gt 0 ]]; then
       tok=$(printf '%s' "$evid" | grep -oE '[A-Za-z0-9_./-]+' | head -1 || true); tok=${tok%%:*}
       if [[ -z "$tok" ]]; then msg="${msg}${dim}: non-zero score without evidence; "
-      elif [[ ! -e "$rr/$tok" && ! -e "$d/$tok" ]] && ! { [[ "$tok" == TC-* ]] && _cold_tc_exists "$d/04-test-scripts.md" "$tok"; }; then
+      elif [[ ! -e "$rr/$tok" && ! -e "$d/$tok" ]] && ! { [[ "$tok" == TC-* ]] && _cold_tc_exists "$(_cdp "$d" 04-test-scripts.md)" "$tok"; }; then
         msg="${msg}${dim}: evidence ref '$tok' does not resolve; "
       fi
     fi
     [[ "$score" -ge "$min" ]] || msg="${msg}${dim}: score $score below the ${risk} threshold $min; "
   done < <(printf '%s\n' "$sec" | grep -E '^\|' | grep -v -- '---' || true)
   [[ "$scored" -gt 0 ]] || msg="${msg}empty scorecard (at least 1 scored row required); "
-  [[ -z "$msg" ]] || _cold_hol_enforce G9 "$id" "$risk" "07 「锚定评分卡」: ${msg%; }" e85
+  [[ -z "$msg" ]] || _cold_hol_enforce G9 "$id" "$risk" "$(_cdl "$d" 07-review-report.md 07) 「锚定评分卡」: ${msg%; }" e85
 }
 _cold_model_of() { # <07> <label-regex> -> model field of 'label：platform / model / id'
   local line v
@@ -2638,11 +2756,12 @@ _cold_model_family() { # <model-id> -> canonical vendor/family token (or "")
   esac
 }
 _cold_hol_models() { # <d> <id> <risk>
-  local d="$1" id="$2" risk="$3" f="$1/07-review-report.md" am rm fa fr
+  local d="$1" id="$2" risk="$3" f am rm fa fr
+  f=$(_cdp "$1" 07-review-report.md)
   [[ -f "$f" ]] || return 0
   am=$(_cold_model_of "$f" "生产(模型|主体)"); rm=$(_cold_model_of "$f" "评审(模型|主体)")
   if [[ -z "$am" || "$am" == "unknown" || -z "$rm" || "$rm" == "unknown" ]]; then
-    [[ "$risk" == "L2" || "$risk" == "L3" ]] && _cold_ui_friction "HOLISTIC_MODEL_UNKNOWN" "$id" "$risk" "07 does not record a known producer/reviewer model_id (G-10); cross-family check (G-13) degraded to a hint"
+    [[ "$risk" == "L2" || "$risk" == "L3" ]] && _cold_ui_friction "HOLISTIC_MODEL_UNKNOWN" "$id" "$risk" "$(_cdl "$d" 07-review-report.md 07) does not record a known producer/reviewer model_id (G-10); cross-family check (G-13) degraded to a hint"
     return 0
   fi
   fa=$(_cold_model_family "$am"); fr=$(_cold_model_family "$rm")
@@ -2704,8 +2823,8 @@ brief_cmd() { # <stage> [CHG]
   d=$(change_dir "$cid")
   [[ -n "$cid" && -d "$d" ]] || { echo "agent-gate: brief: change '${cid:-<none>}' has no directory" >&2; exit 2; }
   sha=$(_cold_brief_sha "$d" "$stage")
-  reqs=$(grep -oE 'REQ-[0-9]+' "$d/01-spec.md" 2>/dev/null | LC_ALL=C sort -u || true)
-  des=$(grep -oE 'DES-[0-9]+' "$d/03-modification-plan.md" 2>/dev/null | LC_ALL=C sort -u || true)
+  reqs=$(grep -oE 'REQ-[0-9]+' "$(_cdp "$d" 01-spec.md)" 2>/dev/null | LC_ALL=C sort -u || true)
+  des=$(grep -oE 'DES-[0-9]+' "$(_cdp "$d" 03-modification-plan.md)" 2>/dev/null | LC_ALL=C sort -u || true)
   mkdir -p "$d/handoffs"
   {
     printf '# stage-%s brief (%s)\n\n' "$stage" "$cid"
@@ -2877,8 +2996,9 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
     case "$1" in
       --code) shift; [[ $# -gt 0 && -n "${1:-}" ]] || { echo "agent-gate: policy --code requires a GATE-E code" >&2; exit 2; }; mode="code"; arg="$1" ;;
       --family) shift; [[ $# -gt 0 && -n "${1:-}" ]] || { echo "agent-gate: policy --family requires a family name" >&2; exit 2; }; mode="family"; arg="$1" ;;
-      --tier) shift; [[ $# -gt 0 && -n "${1:-}" ]] || { echo "agent-gate: policy --tier requires Tier1-AutoFix|Tier2-HardBlock|Tier3-Retire" >&2; exit 2; }; mode="tier"; arg="$1" ;;
-      --json) mode="json" ;;
+      --tier) shift; [[ $# -gt 0 && -n "${1:-}" ]] || { echo "agent-gate: policy --tier requires Tier0-Usage|Tier1-AutoFix|Tier2-HardBlock|Tier3-Retire" >&2; exit 2; }; mode="tier"; arg="$1" ;;
+      --json) [[ "$mode" == "hard" ]] || mode="json" ;;
+      --hard-codes) mode="hard" ;;
       --check) mode="check" ;;
       --file) shift; [[ $# -gt 0 && -n "${1:-}" ]] || { echo "agent-gate: policy --file requires a path" >&2; exit 2; }; pf="$1" ;;
       *) echo "agent-gate: policy unknown arg '$1'" >&2; exit 2 ;;
@@ -2898,9 +3018,13 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
          for(i=1;i<=10;i++) if($i==""){printf "line %d: empty col %d\n",NR,i > "/dev/stderr"; e=1}}
         END{if(NR<2){print "empty policy" > "/dev/stderr"; e=1}; exit (e?1:0)}' "$pf" || exit 1
       echo "policy: OK ($pf)" ;;
+    hard)
+      read -r _hc _ht2 _hdx _hds _hps _h1 _h2s _h3s _hns _h0 _h3r < <(_cold_hard_gate_count) || { echo "agent-gate: policy --hard-codes needs gate-policy.tsv plus the gate libs" >&2; exit 2; }
+      printf 'policy hard-codes: tier2_plus_denylist=%s (target=25 gap=%s) | unique_codes_with_die_site=%s (gap=%s) | physical_throw_sites=%s (gap=%s) [Tier2=%s denylist_only=%s Tier1=%s Tier2_die_site=%s Tier3_die_site=%s no_die_site=%s tier0_usage=%s Tier3=%s]\n' "$_hc" "$(( _hc - 25 ))" "$_hds" "$(( _hds - 25 ))" "$_hps" "$(( _hps - 25 ))" "$_ht2" "$_hdx" "$_h1" "$_h2s" "$_h3s" "$_hns" "$_h0" "$_h3r"
+      printf '{"hard_codes":%s,"target":25,"gap":%s,"tier2_plus_denylist":{"count":%s,"gap":%s},"unique_codes_with_die_site":{"count":%s,"gap":%s},"physical_throw_sites":{"count":%s,"gap":%s},"by_tier":{"Tier0-Usage":%s,"Tier1-AutoFix":%s,"Tier2-HardBlock":%s,"Tier3-Retire":%s},"denylist_only":%s,"no_die_site":%s,"tier0_usage":%s,"codes":[%s]}\n' "$_hc" "$(( _hc - 25 ))" "$_hc" "$(( _hc - 25 ))" "$_hds" "$(( _hds - 25 ))" "$_hps" "$(( _hps - 25 ))" "$_h0" "$_h1" "$_ht2" "$_h3r" "$_hdx" "$_hns" "$_h0" "$(_cold_hard_gate_count list 2>/dev/null | awk '{printf "%s\"%s\"", (NR>1?",":""), $0}')" ;;
     json)
-      read -r _nf _nc _t1 _t2 _t3 < <(awk -F'\t' 'NR>1{gsub(/\r/,""); f[$2]=1; n++; if($11=="Tier1-AutoFix")t1++; else if($11=="Tier2-HardBlock")t2++; else if($11=="Tier3-Retire")t3++} END{for(k in f) nf++; printf "%d %d %d %d %d\n",nf+0,n+0,t1+0,t2+0,t3+0}' "$pf")
-      printf '{"families":%d,"total_codes":%d,"core_env_vars":10,"tier1_autofix":%d,"tier2_hard_block":%d,"tier3_retire":%d,"policy_file":"%s"}\n' "$_nf" "$_nc" "$_t1" "$_t2" "$_t3" "$(json_escape "$pf")" ;;
+      read -r _nf _nc _t1 _t2 _t3 _t0 < <(awk -F'\t' 'NR>1{gsub(/\r/,""); f[$2]=1; n++; if($11=="Tier1-AutoFix")t1++; else if($11=="Tier2-HardBlock")t2++; else if($11=="Tier3-Retire")t3++; else if($11=="Tier0-Usage")t0++} END{for(k in f) nf++; printf "%d %d %d %d %d %d\n",nf+0,n+0,t1+0,t2+0,t3+0,t0+0}' "$pf")
+      printf '{"families":%d,"total_codes":%d,"core_env_vars":10,"tier1_autofix":%d,"tier2_hard_block":%d,"tier3_retire":%d,"tier0_usage":%d,"policy_file":"%s"}\n' "$_nf" "$_nc" "$_t1" "$_t2" "$_t3" "$_t0" "$(json_escape "$pf")" ;;
     tier)
       awk -F'\t' -v t="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $11==t {printf "%s\t%s\t%s\t%s\n",$1,$2,$3,$4}' "$pf" ;;
     code)
@@ -2913,16 +3037,26 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
       awk -F'\t' 'NR>1{gsub(/\r/,""); tot[$2]++; if($3=="hard") h[$2]++; else g[$2]++} END{for(k in tot) printf "%s\t%d\t%d\t%d\n",k,tot[k],h[k]+0,g[k]+0}' "$pf" | LC_ALL=C sort ;;
   esac
 }
+_rtvm_md_default() { # <dir> -> legacy 01.5 matrix when present, else the v5 brief, else the legacy name (message parity)
+  if [[ -f "$1/01.5-rtvm-matrix.md" || ! -f "$1/01-brief.md" ]]; then printf '%s' "$1/01.5-rtvm-matrix.md"; else printf '%s' "$1/01-brief.md"; fi
+}
+_rtvm_v5_call() { # <fn> <md> <change-id> — legacy whole-file parser vs the v5 brief's 4-column 需求追溯 section
+  local t rc=0
+  [[ "${2##*/}" == "01-brief.md" ]] || { "$1" "$2" "$3"; return; }
+  t=$(mktemp 2>/dev/null) || { echo "agent-gate: rtvm: cannot create a temp file" >&2; return 2; }
+  awk '/^#+[[:space:]]*需求追溯/{f=1;next} f&&/^#+[[:space:]]/{exit} f&&/^[[:space:]]*\|/{print $0 " |"}' "$2" > "$t"
+  "$1" "$t" "$3"; rc=$?; rm -f "$t"; return $rc
+}
 rtvm_cmd() { # check|render|import|stats <CHG|file> [--json] — P2-2 structured RTVM
   local sub="${1:-}" tgt="${2:-}" d="" f="" out=""
   [[ -n "$sub" && -n "$tgt" ]] || { echo "agent-gate: usage: scripts/agent-gate rtvm check|render|import|stats <CHG|file>" >&2; exit 2; }
   if [[ -f "$tgt" ]]; then f="$tgt"; d=$(dirname "$tgt")
   else d=$(change_dir "$tgt" 2>/dev/null) || { echo "agent-gate: change not found: $tgt" >&2; exit 2; }; fi
   case "$sub" in
-    check)  [[ -n "$f" ]] || { [[ -f "$d/rtvm.json" ]] && f="$d/rtvm.json" || f="$d/01.5-rtvm-matrix.md"; }; if [[ "$f" == *.json ]]; then rtvm_json_validate "$f"; else rtvm_md_to_json "$f" "$tgt" >/dev/null; fi ;;
+    check)  [[ -n "$f" ]] || { [[ -f "$d/rtvm.json" ]] && f="$d/rtvm.json" || f=$(_rtvm_md_default "$d"); }; if [[ "$f" == *.json ]]; then rtvm_json_validate "$f"; else _rtvm_v5_call rtvm_md_to_json "$f" "$tgt" >/dev/null; fi ;;
     render) [[ -n "$f" ]] || f="$d/rtvm.json"; rtvm_json_render_md "$f" ;;
-    import) [[ -n "$f" ]] || f="$d/01.5-rtvm-matrix.md"; out=$(rtvm_md_to_json "$f" "${tgt##*/}") || exit 1; printf '%s\n' "$out" > "$d/rtvm.json"; echo "rtvm: wrote $d/rtvm.json" ;;
-    stats)  [[ -n "$f" ]] || { [[ -f "$d/rtvm.json" ]] && f="$d/rtvm.json" || f="$d/01.5-rtvm-matrix.md"; }; rtvm_stats_json "$f" "$tgt" ;;
+    import) [[ -n "$f" ]] || f=$(_rtvm_md_default "$d"); out=$(_rtvm_v5_call rtvm_md_to_json "$f" "${tgt##*/}") || exit 1; printf '%s\n' "$out" > "$d/rtvm.json"; echo "rtvm: wrote $d/rtvm.json" ;;
+    stats)  [[ -n "$f" ]] || { [[ -f "$d/rtvm.json" ]] && f="$d/rtvm.json" || f=$(_rtvm_md_default "$d"); }; _rtvm_v5_call rtvm_stats_json "$f" "$tgt" ;;
     *) echo "agent-gate: unknown rtvm subcommand '$sub'" >&2; exit 2 ;;
   esac
 }
@@ -2946,7 +3080,7 @@ Usage:
   scripts/agent-gate advance [change-id]                     # v4.8.0: auto-advance next unpassed stage gate (ITEM-26)
   scripts/agent-gate next [change-id] [--json]               # v4.8.0: read-only state-machine wizard (ITEM-27)
   scripts/agent-gate fix [change-id] [--dry-run] [--json] [--only <rule>]  # v4.8.0/P0-5: mechanical rtvm/masters/provenance fix
-  scripts/agent-gate policy [--code <GATE-E>|--family <name>|--file <path>|--json|--check|--tier <Tier>]  # P2-1: declarative gate policy table (v5.0.1: --tier query; tier = migration catalog, not runtime enforcement)
+  scripts/agent-gate policy [--code <GATE-E>|--family <name>|--file <path>|--json|--check|--tier <Tier>|--hard-codes]  # P2-1: declarative gate policy table (v5.1.0: tier drives RUNTIME enforcement via gate_soft — Tier3-Retire sites downgrade to WARN + friction ledger, denylist/unknown tier stays hard-blocked; --tier queries the ledger, --hard-codes prints the three hard-gate calibers)
   scripts/agent-gate reopen <change-id> [--reason <text>]  # v4.22: explicitly reopen a closed change (re-verification + independent review required)
   scripts/agent-gate rtvm check|render|import|stats <CHG|file>  # P2-2: structured rtvm.json validator/renderer
   scripts/agent-gate record-red <change-id> [--layer unit|api|e2e|manual] [--target-tests <spec>] [--accept-unclassified <reason>] -- <cmd> # v4.8.0/v4.15.0: record classified red-first receipt

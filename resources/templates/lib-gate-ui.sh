@@ -54,7 +54,7 @@ warn_ux_soft() {
   [[ -n "$id" ]] || return 0
   d=$(change_dir "$id" 2>/dev/null || true)
   [[ -n "$d" && -d "$d" ]] || return 0
-  spec="$d/01-spec.md"
+  spec=$(_ui_dp "$d" 01-spec.md)
   [[ -s "$spec" ]] || return 0
   ui_change_true "$spec" && return 0
   if git diff --cached --name-only 2>/dev/null \
@@ -76,47 +76,61 @@ validate_ux_conditions() {
   [[ -n "$id" ]] || return 0
   d=$(change_dir "$id" 2>/dev/null || true)
   [[ -n "$d" && -d "$d" ]] || return 0
-  spec="$d/01-spec.md"
+  spec=$(_ui_dp "$d" 01-spec.md)
   [[ -s "$spec" ]] || return 0
   ui_change_true "$spec" || return 0
   risk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level 2>/dev/null || true)
   [[ -s "$d/03.6-ui-spec.md" ]] \
-    || die "GATE-E92: ui_change: true but $d/03.6-ui-spec.md is missing (conditional artifact, standards §2.5 stage 3, v3.67.0)"
+    || gate_soft GATE-E92 "ui_change: true but $d/03.6-ui-spec.md is missing (conditional artifact, standards §2.5 stage 3, v3.67.0)"
   grep -qE "主键映射|显示名.*主键|主键.*显示名" "$d/03.6-ui-spec.md" \
-    || die "GATE-E94: $d/03.6-ui-spec.md missing the 显示名↔主键映射 section — a bare DB key field is not a user interface (standards §2.5 stage 3, v3.67.0)"
+    || gate_soft GATE-E94 "$d/03.6-ui-spec.md missing the 显示名↔主键映射 section — a bare DB key field is not a user interface (standards §2.5 stage 3, v3.67.0)"
   if grep -qE "直接输入[^。]*[A-Za-z_]*[Ii]d([^A-Za-z]|$)" "$d/03.6-ui-spec.md" 2>/dev/null; then
-    die "GATE-E97: $d/03.6-ui-spec.md describes a bare primary-key entry as the user's main input — entities must be chosen via list/search/context (standards §2.5 stage 3, v3.67.0)"
+    gate_soft GATE-E97 "$d/03.6-ui-spec.md describes a bare primary-key entry as the user's main input — entities must be chosen via list/search/context (standards §2.5 stage 3, v3.67.0)"
   fi
-  if [[ ! -s "$d/03.5-tasks.md" ]] \
-     || ! sed 's/<!--[^>]*-->//g' "$d/03.5-tasks.md" 2>/dev/null | grep -qE '^\|.*\b(UX|UI)\b'; then
-    die "GATE-E93: ui_change: true but $d/03.5-tasks.md is missing or carries no UX/UI task row — UX work was never broken out (standards §2.5 stage 3, v3.67.0)"
+  if [[ ! -s "$(_ui_dp "$d" 03.5-tasks.md)" ]] \
+     || ! sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 03.5-tasks.md)" 2>/dev/null | grep -qE '^\|.*\b(UX|UI)\b'; then
+    gate_soft GATE-E93 "ui_change: true but $(_ui_dp "$d" 03.5-tasks.md) is missing or carries no UX/UI task row — UX work was never broken out (standards §2.5 stage 3, v3.67.0)"
   fi
   case "$risk" in L0|L1) n=1 ;; *) n=3 ;; esac
-  e2e=$(grep -cE "E2E|用户旅程" "$d/04-test-scripts.md" 2>/dev/null || true)
+  e2e=$(grep -cE "E2E|用户旅程" "$(_ui_dp "$d" 04-test-scripts.md)" 2>/dev/null || true)
   [[ "$e2e" -ge "$n" ]] \
-    || die "GATE-E95: ui_change: true but $d/04-test-scripts.md has $e2e user-journey E2E case(s), below threshold $n (L0/L1=1, L2/L3=3 or full main flow) (standards §2.5 stage 4, v3.67.0)"
+    || gate_soft GATE-E95 "ui_change: true but $(_ui_dp "$d" 04-test-scripts.md) has $e2e user-journey E2E case(s), below threshold $n (L0/L1=1, L2/L3=3 or full main flow) (standards §2.5 stage 4, v3.67.0)"
   # v3.84.0 (CHG-111, REQ-1164, N2): external-source mapping completeness — a
   # declared non-未命中 外部来源物 (prototype/design doc/upstream spec) obliges a
   # per-item 来源物映射 section in 03.6 (audit G15 checks row closure).
   src_line=$(sed 's/<!--[^>]*-->//g' "$spec" 2>/dev/null | grep -E '^[[:space:]]*[-*][[:space:]]*\*\*外部来源物\*\*(：|:)' | head -1 || true)
   if [[ -n "$src_line" && ! "$src_line" =~ 未命中 ]]; then
     sed 's/<!--[^>]*-->//g' "$d/03.6-ui-spec.md" 2>/dev/null | grep -q "来源物映射" \
-      || die "GATE-E123: $d/03.6-ui-spec.md missing 「来源物映射」 section while 01-spec declares an external source artifact (standards §2.5 stage 3, v3.84.0 CHG-111)"
+      || gate_soft GATE-E123 "$d/03.6-ui-spec.md missing 「来源物映射」 section while 01-spec declares an external source artifact (standards §2.5 stage 3, v3.84.0 CHG-111)"
   fi
-  if [[ -s "$d/07-review-report.md" ]]; then
-    grep -q "用户可用性验收" "$d/07-review-report.md" \
-      || die "GATE-E96: $d/07-review-report.md missing 「用户可用性验收」 signature section (standards §2.5 stage 8, v3.67.0)"
-    grep -q "建议人类走查" "$d/07-review-report.md" \
-      || die "GATE-E98: $d/07-review-report.md missing 「建议人类走查（非阻塞）」 line (standards §2.5 stage 8, v3.67.0)"
+  if [[ -s "$(_ui_dp "$d" 07-review-report.md)" ]]; then
+    grep -q "用户可用性验收" "$(_ui_dp "$d" 07-review-report.md)" \
+      || gate_soft GATE-E96 "$(_ui_dp "$d" 07-review-report.md) missing 「用户可用性验收」 signature section (standards §2.5 stage 8, v3.67.0)"
+    grep -q "建议人类走查" "$(_ui_dp "$d" 07-review-report.md)" \
+      || gate_soft GATE-E98 "$(_ui_dp "$d" 07-review-report.md) missing 「建议人类走查（非阻塞）」 line (standards §2.5 stage 8, v3.67.0)"
     # v3.84.0 (CHG-111, REQ-1162, N1): business-reasonableness final review by an
     # independent business subject with an OUT-OF-CHAIN evidence base (P12 +
     # industry experience + bugfix lessons; the change's own 01-spec/03.6 are
     # NOT admissible grounds) — the sensor that fires the existing 图纸错 lane.
-    sed 's/<!--[^>]*-->//g' "$d/07-review-report.md" 2>/dev/null | grep -q "业务合理性终审" \
-      && sed 's/<!--[^>]*-->//g' "$d/07-review-report.md" 2>/dev/null | grep -qE '业务终审主体.*(task-|ses-)' \
-      || die "GATE-E124: $d/07-review-report.md missing 「业务合理性终审」 section or 业务终审主体 signature line carrying a task-/ses- id (standards §2.5 stage 8, v3.84.0 CHG-111)"
+    sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 07-review-report.md)" 2>/dev/null | grep -q "业务合理性终审" \
+      && sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 07-review-report.md)" 2>/dev/null | grep -qE '业务终审主体.*(task-|ses-)' \
+      || gate_soft GATE-E124 "$(_ui_dp "$d" 07-review-report.md) missing 「业务合理性终审」 section or 业务终审主体 signature line carrying a task-/ses- id (standards §2.5 stage 8, v3.84.0 CHG-111)"
   fi
 }
+# cold may load without lib-gate-docs.sh, so dp() can be absent: resolve by LAYOUT
+# with the same v5 map rather than letting the lane degrade into a silent no-op.
+_ui_dp() { # <change-dir> <legacy-name> -> resolved artifact path
+  if declare -F dp >/dev/null 2>&1; then dp "$1" "$2"; return 0; fi
+  local d="$1" v=""
+  case "$2" in
+    00-intent.md|00.5-communication.md|01-spec.md|01.5-rtvm-matrix.md) v=01-brief.md ;;
+    02-code-impact-analysis.md|03-modification-plan.md|03.5-tasks.md) v=02-design.md ;;
+    04-test-scripts.md|04.5-coding-record.md|05-test-results.md) v=03-verify.md ;;
+    07-review-report.md) v=04-review.md ;;
+    06-delivery-summary.md|06.5-deployment-config.md|09-changelog.md) v=05-delivery.md ;;
+  esac
+  if [[ -n "$v" && -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]]; then printf '%s' "$d/$v"; else printf '%s' "$d/$2"; fi
+}
 review_ui_change() { # <change-dir> -> 0 when 01-spec declares ui_change: true
-  ui_change_true "$1/01-spec.md" 2>/dev/null
+  ui_change_true "$(_ui_dp "$1" 01-spec.md)" 2>/dev/null
 }
