@@ -23,10 +23,10 @@ def _hesc(s):
 
 
 def cmd_metrics_summary(args):
-    if len(args) != 11:
-        sys.stderr.write("lib-fastpath: metrics-summary expects 11 args\n")
+    if len(args) not in (11, 15):
+        sys.stderr.write("lib-fastpath: metrics-summary expects 11 or 15 args\n")
         return 2
-    jmode, rpt, cutoff_s, retire, rrecall, dbugs_s, desc_s, derate, dfps_s, dreop_s, drrate = args
+    jmode, rpt, cutoff_s, retire, rrecall, dbugs_s, desc_s, derate, dfps_s, dreop_s, drrate = args[:11]
     cutoff = int(cutoff_s) if cutoff_s.lstrip("-").isdigit() else 0
     dbugs = int(dbugs_s) if dbugs_s.lstrip("-").isdigit() else 0
     desc = int(desc_s) if desc_s.lstrip("-").isdigit() else 0
@@ -114,7 +114,7 @@ def cmd_metrics_summary(args):
             f"| Changes (Ready) | {c} ({ready}) |\n| Delivery Freq (30d) | {dfreq} |\n"
             f"| Lead Time Median / P90 (h) | {lt_med} / {lt_p90} |\n| Local Change Failure Rate | {cfr} |\n"
             f"| First Pass Rate / Recall | {fprate} / {rrecall} |\n| Top Friction | {top_code} ({top_n}, total={fr_tot}) |\n"
-            f"| Rule Retirement Candidates | {retire} |\n"
+            f"| Rule Retirement Candidates | {retire} |\n| doc_overhead_ratio | {doc_overhead} |\n| engineering_finding_ratio | {eng_ratio} |\n| behavior_tc_ratio | {beh_ratio} |\n| escaped_defect_to_rule_rate | {esc_rule_rate} |\n"
         )
     elif rpt == "html":
         sys.stdout.write(
@@ -124,7 +124,7 @@ def cmd_metrics_summary(args):
             "<h1>Governance Metrics Report</h1><table><tr><th>Metric</th><th>Value</th></tr>"
             f"<tr><td>Changes (Ready)</td><td>{c} ({ready})</td></tr><tr><td>Delivery Freq (30d)</td><td>{dfreq}</td></tr>"
             f"<tr><td>Lead Time Median / P90 (h)</td><td>{lt_med} / {lt_p90}</td></tr><tr><td>Local Change Failure Rate</td><td>{cfr}</td></tr>"
-            f"<tr><td>Top Friction</td><td>{_hesc(top_code)} ({top_n})</td></tr><tr><td>Rule Retirement Candidates</td><td>{_hesc(retire)}</td></tr></table></body></html>\n"
+            f"<tr><td>Top Friction</td><td>{_hesc(top_code)} ({top_n})</td></tr><tr><td>Rule Retirement Candidates</td><td>{_hesc(retire)}</td></tr><tr><td>doc_overhead_ratio</td><td>{doc_overhead}</td></tr><tr><td>engineering_finding_ratio</td><td>{eng_ratio}</td></tr><tr><td>behavior_tc_ratio</td><td>{beh_ratio}</td></tr><tr><td>escaped_defect_to_rule_rate</td><td>{esc_rule_rate}</td></tr></table></body></html>\n"
         )
     elif jmode == "1":
         sys.stdout.write(

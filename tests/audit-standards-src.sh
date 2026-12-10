@@ -577,7 +577,7 @@ tree_names() { # $1 = readme → 输出树中 templates/ 段的文件名（去�
     for(i=1;i<=n;i++) if(a[i] ~ /^[A-Za-z0-9_.-]+$/) print a[i]
   }' "$1" | sort -u
 }
-tmpl_disk=$(ls "$ROOT/resources/templates" | sort)
+tmpl_disk=$(ls "$ROOT/resources/templates" | grep -v '^__pycache__$' | sort)
 for rmf in "$RM_EN" "$RM_ZH"; do
   t_miss=$(comm -23 <(printf '%s\n' "$tmpl_disk") <(tree_names "$rmf") | tr '\n' ' ')
   t_extra=$(comm -13 <(printf '%s\n' "$tmpl_disk") <(tree_names "$rmf") | tr '\n' ' ')

@@ -206,12 +206,12 @@ cfg_path() { # key default
   printf '%s' "$v"
 }
 _load_gov_yml
-docs_dir="${AGENT_GUARD_DOCS_DIR:-${_AG_YML_DOCS:-docs}}"
-scripts_dir="${AGENT_GUARD_SCRIPTS_DIR:-${_AG_YML_SCRIPTS:-scripts}}"
-tests_dir="${AGENT_GUARD_TESTS_DIR:-${_AG_YML_TESTS:-tests}}"
-githooks_dir="${AGENT_GUARD_GITHOOKS_DIR:-${_AG_YML_GITHOOKS:-.githooks}}"
-change_root="${AGENT_GUARD_CHANGE_ROOT:-${_AG_YML_CHANGE_ROOT:-$docs_dir/changes}}"
-bugs_root="${AGENT_GUARD_BUGS_ROOT:-${_AG_YML_BUGS_ROOT:-$docs_dir/bugs}}"
+docs_dir="${AGENT_GUARD_DOCS_DIR:-${_AG_YML_DOCS:-docs}}"; docs_dir="${docs_dir%"${docs_dir##*[!/]}"}"
+scripts_dir="${AGENT_GUARD_SCRIPTS_DIR:-${_AG_YML_SCRIPTS:-scripts}}"; scripts_dir="${scripts_dir%"${scripts_dir##*[!/]}"}"
+tests_dir="${AGENT_GUARD_TESTS_DIR:-${_AG_YML_TESTS:-tests}}"; tests_dir="${tests_dir%"${tests_dir##*[!/]}"}"
+githooks_dir="${AGENT_GUARD_GITHOOKS_DIR:-${_AG_YML_GITHOOKS:-.githooks}}"; githooks_dir="${githooks_dir%"${githooks_dir##*[!/]}"}"
+change_root="${AGENT_GUARD_CHANGE_ROOT:-${_AG_YML_CHANGE_ROOT:-$docs_dir/changes}}"; change_root="${change_root%"${change_root##*[!/]}"}"
+bugs_root="${AGENT_GUARD_BUGS_ROOT:-${_AG_YML_BUGS_ROOT:-$docs_dir/bugs}}"; bugs_root="${bugs_root%"${bugs_root##*[!/]}"}"
 
 _re_escape_var() {
   local s="$1"

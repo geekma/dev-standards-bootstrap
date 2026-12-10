@@ -1104,16 +1104,17 @@ _cold_defect_metrics() { # -> "<bugs> <escaped> <erate> <fps> <reopened> <rrate>
   [[ "$fp_tot" -gt 0 ]] && rrate=$(awk -v r="$fp_re" -v t="$fp_tot" 'BEGIN{printf "%.2f", r/t}')
   printf '%s %s %s %s %s %s' "$b_tot" "$b_esc" "$erate" "$fp_tot" "$fp_re" "$rrate"
 }
-_cold_budget_metrics() {
-  local desc="${1:-0}" d_b=0 t_b=0 f sz sr=0 doc_r="null" esc_r="null"
-  if [[ -d "${change_root:-docs/changes}" ]]; then
-    while IFS= read -r f; do [[ -f "$f" ]] || continue; sz=$(wc -c < "$f" 2>/dev/null | tr -d '[:space:]'); t_b=$(( t_b + ${sz:-0} )); [[ "$f" == *.md ]] && d_b=$(( d_b + ${sz:-0} )); done < <(find "${change_root:-docs/changes}" -type f 2>/dev/null)
-  fi
-  [[ "$t_b" -gt 0 ]] && doc_r=$(awk -v d="$d_b" -v t="$t_b" 'BEGIN{printf "%.2f", d/t}')
-  [[ -f ".agent-governance.yml" ]] && sr=$(grep -cE '^[[:space:]]*-?[[:space:]]*cmd:' ".agent-governance.yml" 2>/dev/null || echo 0)
-  [[ "${desc:-0}" -gt 0 ]] && esc_r=$(awk -v s="$sr" -v d="$desc" 'BEGIN{r=s/d; if(r>1)r=1; printf "%.2f", r}')
-  printf '%s null null %s' "$doc_r" "$esc_r"
+_cold_budget_metrics() { # -> "<doc_overhead> <eng_finding> <behavior_tc> <escaped_to_rule>"; v5.0.1 PROXY: doc_overhead = active-change doc lines / non-change_root staged+worktree changed lines (unbounded, null when cl=0); eng = non-process finding rows / all finding rows; behavior = L1/L2-marked TC lines / all TC lines
+  local desc="${1:-0}" cr="${change_root:-docs/changes}" ac dl cl ft fe tt tb sr
+  ac=$(git rev-parse --git-path agent-governance/active-change 2>/dev/null || true); [[ -n "$ac" && -s "$ac" ]] && cr="${cr%/}/$(tr -d '[:space:]' < "$ac" 2>/dev/null)"
+  dl=$(find "$cr" -name '*.md' -type f -exec cat {} + 2>/dev/null | wc -l | tr -d '[:space:]')
+  cl=$(git diff --numstat HEAD 2>/dev/null | awk -F'\t' -v cr="${change_root:-docs/changes}" '$3 !~ "^"cr {a+=$1; d+=$2} END{print a+d+0}')
+  read -r ft fe < <(find "$cr" -maxdepth 2 \( -name '07-review-report.md' -o -name '04-review.md' \) -type f -exec cat {} + 2>/dev/null | awk '/^[-*|][[:space:]]/{ft++; if ($0 ~ /(编号|盖章|模板|措辞|对齐|跳号|占位|格式)/) p++; else fe++} END{print ft+0, fe+0}')
+  read -r tt tb < <(find "$cr" -maxdepth 2 \( -name '04-test-scripts.md' -o -name '03-verify.md' \) -type f -exec cat {} + 2>/dev/null | grep -oE 'TC-[0-9]+.*' | awk '{tt++; if ($0 ~ /L1|L2|运行态|E2E|往返|双身份/) tb++} END{print tt+0, tb+0}')
+  sr=$(grep -cE '^[[:space:]]*-?[[:space:]]*cmd:' .agent-governance.yml 2>/dev/null | head -1 || true); sr=${sr:-0}
+  awk -v dl="${dl:-0}" -v cl="${cl:-0}" -v ft="${ft:-0}" -v fe="${fe:-0}" -v tt="${tt:-0}" -v tb="${tb:-0}" -v sr="$sr" -v de="${desc:-0}" 'BEGIN{printf "%s %s %s %s", (cl>0? sprintf("%.2f",dl/cl):"null"), (ft>0? sprintf("%.2f",fe/ft):"null"), (tt>0? sprintf("%.2f",tb/tt):"null"), (de>0? sprintf("%.2f",(sr/de>1?1:sr/de)):"null")}'
 }
+
 emit_metrics() {
   local sum=0 jmode=0 rpt=""
   while [[ $# -gt 0 ]]; do
@@ -1198,14 +1199,14 @@ emit_metrics() {
           printf "| Changes (Ready) | %d (%d) |\n| Delivery Freq (30d) | %d |\n", c, ready, dfreq
           printf "| Lead Time Median / P90 (h) | %s / %s |\n| Local Change Failure Rate | %s |\n", lt_med, lt_p90, cfr
           printf "| First Pass Rate / Recall | %s / %s |\n| Top Friction | %s (%d, total=%d) |\n", fprate, rrecall, top_code, top_n, fr_tot
-          printf "| Rule Retirement Candidates | %s |\n", retire
+          printf "| Rule Retirement Candidates | %s |\n| doc_overhead_ratio | %s |\n| engineering_finding_ratio | %s |\n| behavior_tc_ratio | %s |\n| escaped_defect_to_rule_rate | %s |\n", retire, bdoc, beng, bbeh, besc
         } else if (rpt == "html") {
           printf "<!doctype html><html><head><meta charset=\"utf-8\"><title>Governance Metrics</title>"
           printf "<style>body{font-family:system-ui,sans-serif;max-width:780px;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse;width:100%%}th,td{border:1px solid #ccc;padding:6px 10px;text-align:left}</style></head><body>"
           printf "<h1>Governance Metrics Report</h1><table><tr><th>Metric</th><th>Value</th></tr>"
           printf "<tr><td>Changes (Ready)</td><td>%d (%d)</td></tr><tr><td>Delivery Freq (30d)</td><td>%d</td></tr>", c, ready, dfreq
           printf "<tr><td>Lead Time Median / P90 (h)</td><td>%s / %s</td></tr><tr><td>Local Change Failure Rate</td><td>%s</td></tr>", lt_med, lt_p90, cfr
-          printf "<tr><td>Top Friction</td><td>%s (%d)</td></tr><tr><td>Rule Retirement Candidates</td><td>%s</td></tr></table></body></html>\n", hesc(top_code), top_n, hesc(retire)
+          printf "<tr><td>Top Friction</td><td>%s (%d)</td></tr><tr><td>Rule Retirement Candidates</td><td>%s</td></tr><tr><td>doc_overhead_ratio</td><td>%s</td></tr><tr><td>engineering_finding_ratio</td><td>%s</td></tr><tr><td>behavior_tc_ratio</td><td>%s</td></tr><tr><td>escaped_defect_to_rule_rate</td><td>%s</td></tr></table></body></html>\n", hesc(top_code), top_n, hesc(retire), bdoc, beng, bbeh, besc
         } else if (jmode == 1) {
           printf "{\"changes\":%d,\"by_risk\":{\"L0\":%d,\"L1\":%d,\"L2\":%d,\"L3\":%d},\"delivery_ready\":%d,\"review_rounds\":%d,\"findings_total\":%d,\"findings_introduced\":%d,\"findings_pre_existing\":%d,\"friction_events\":%d,\"top_friction\":\"%s\",\"bugs_total\":%d,\"escaped_bugs\":%d,\"escape_rate\":%s,\"fingerprints_total\":%d,\"reopened_fingerprints\":%d,\"same_fp_reopen_rate\":%s,\"rework_rounds_avg\":%s,\"first_pass_rate\":%s,\"review_recall\":%s,\"lead_time_median_h\":%s,\"lead_time_p90_h\":%s,\"delivery_freq_30d\":%d,\"local_change_failure_rate\":%s,\"rule_retirement_candidates\":%s,\"doc_overhead_ratio\":%s,\"engineering_finding_ratio\":%s,\"behavior_tc_ratio\":%s,\"escaped_defect_to_rule_rate\":%s}\n",
             c, l0, l1, l2, l3, ready, rr, ftot, fint, fpre, fr_tot, jesc(top_code),
@@ -2903,7 +2904,7 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
     tier)
       awk -F'\t' -v t="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $11==t {printf "%s\t%s\t%s\t%s\n",$1,$2,$3,$4}' "$pf" ;;
     code)
-      awk -F'\t' -v c="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $1==c {printf "code: %s\nfamily: %s\nseverity: %s\nmin_risk: %s\nevidence: %s\nexemption: %s\nexpected: %s\nallowed: %s\nfix: %s\nref: %s\n",$1,$2,$3,$4,$5,$6,$7,$8,$9,$10; ok=1; exit} END{exit (ok?0:2)}' "$pf" || { echo "agent-gate: unknown policy code '$arg'" >&2; exit 2; } ;;
+      awk -F'\t' -v c="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $1==c {printf "code: %s\nfamily: %s\nseverity: %s\nmin_risk: %s\nevidence: %s\nexemption: %s\nexpected: %s\nallowed: %s\nfix: %s\nref: %s\ntier: %s\n",$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11; ok=1; exit} END{exit (ok?0:2)}' "$pf" || { echo "agent-gate: unknown policy code '$arg'" >&2; exit 2; } ;;
     family)
       [[ "|$fams|" == *"|$arg|"* ]] || { echo "agent-gate: unknown policy family '$arg'" >&2; exit 2; }
       awk -F'\t' -v fam="$arg" 'NR>1{gsub(/\r/,"")} NR>1 && $2==fam {printf "%s\t%s\t%s\t%s\n",$1,$3,$4,$5}' "$pf" ;;
@@ -2945,7 +2946,8 @@ Usage:
   scripts/agent-gate advance [change-id]                     # v4.8.0: auto-advance next unpassed stage gate (ITEM-26)
   scripts/agent-gate next [change-id] [--json]               # v4.8.0: read-only state-machine wizard (ITEM-27)
   scripts/agent-gate fix [change-id] [--dry-run] [--json] [--only <rule>]  # v4.8.0/P0-5: mechanical rtvm/masters/provenance fix
-  scripts/agent-gate policy [--code <GATE-E>|--family <name>|--file <path>|--json|--check]  # P2-1: declarative gate policy table
+  scripts/agent-gate policy [--code <GATE-E>|--family <name>|--file <path>|--json|--check|--tier <Tier>]  # P2-1: declarative gate policy table (v5.0.1: --tier query; tier = migration catalog, not runtime enforcement)
+  scripts/agent-gate reopen <change-id> [--reason <text>]  # v4.22: explicitly reopen a closed change (re-verification + independent review required)
   scripts/agent-gate rtvm check|render|import|stats <CHG|file>  # P2-2: structured rtvm.json validator/renderer
   scripts/agent-gate record-red <change-id> [--layer unit|api|e2e|manual] [--target-tests <spec>] [--accept-unclassified <reason>] -- <cmd> # v4.8.0/v4.15.0: record classified red-first receipt
   scripts/agent-gate record-green <change-id> -- <cmd>       # v4.15.0: record matching green receipt after tree change

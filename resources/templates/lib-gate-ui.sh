@@ -33,6 +33,7 @@ ui_baseline_gate_check() { # <change-dir> <spec> <res05> <res07> (Batch F: F-2/F
       _active=1
     fi
   fi
+  if [[ "$sv" == "0.0.0" ]]; then _active=1; fi   # v5.0.1 unknown-anchor sentinel: arm (fail-closed); an EMPTY anchor stays a legacy exemption
   if [[ -f "$d/evidence/ui-probe.json" ]] || grep -qE 'degraded[[:space:]]*[:=][[:space:]]*manual' "$res05" "$res07" "$d"/*.md 2>/dev/null; then
     _has_explicit=1
   fi

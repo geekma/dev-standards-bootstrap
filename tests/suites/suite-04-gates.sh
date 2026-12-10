@@ -539,5 +539,104 @@ out=$(scripts/agent-gate rtvm check CHG-1722 2>&1); rc=$?
 report "T48 P2-2 rtvm check rejects malformed row (rc1)" 1 "$rc"
 check_output "T48 P2-2 rtvm check names bad line" 'ERR[[:space:]]+2' "$out"
 scripts/agent-gate rtvm bogus CHG-1722 >/dev/null 2>&1; report "T48 P2-2 rtvm unknown subcommand exits 2" 2 $?
+
+# ---- CHG-178 (v5.0.1): v5 gate parity / telemetry / scaffolder / static_checks regressions ----
+new_repo
+mkdir -p docs/templates/entry; cp "$ROOT"/resources/templates/entry/* docs/templates/entry/ 2>/dev/null
+_g178() { bash -c "change_root=docs/changes; is_code_path() { return 0; }; die() { printf '%s\\n' \"\$*\" >&2; exit 1; }; active_change_quiet() { tr -d '[:space:]' < \"\$(git rev-parse --git-path agent-governance/active-change)\" 2>/dev/null; }; repo_root=\"\$(git rev-parse --show-toplevel)\"; . scripts/lib-json.sh; . scripts/lib-gov-paths.sh; . scripts/lib-gate-staged.sh; $1" 2>&1; }
+mkdir -p docs/changes/CHG-1781
+printf '# brief\n' > docs/changes/CHG-1781/01-brief.md; printf '{"change_id":"CHG-1781","risk_level":"L2","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1781/00-governance.json
+printf '# verify\n' > docs/changes/CHG-1781/03-verify.md; printf '# delivery\n' > docs/changes/CHG-1781/05-delivery.md
+check_output "T48 TC-1781 v5 L2 blocked at the gate (E49, L0/L1-only)" 'GATE-E49.*v5 core layout is L0/L1-only' "$(_g178 'validate_delivery_shape_front CHG-1781')"
+printf '# review\nopencode / minimax-m4 / ses-1782abc\n' > docs/changes/CHG-1781/04-review.md
+check_output "T48 TC-1782 v5 L2 with signed review still blocked (no bypass)" 'GATE-E49' "$(_g178 'validate_delivery_shape_front CHG-1781')"
+printf '{"change_id":"CHG-1781","risk_level":"L1","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1781/00-governance.json
+_g178 'validate_delivery_shape_front CHG-1781' >/dev/null 2>&1; report "T48 TC-1782 v5 L1 passes front face (no review required)" 0 $?
+out=$(bash "$ROOT/resources/templates/new-change.sh" CHG-1783 --risk L2 --v5 2>&1)
+check_output "T48 TC-1783 new-change --v5 rejects L2 (NC-E13)" 'NC-E13' "$out"
+check_output "T48 TC-1783 rejection names the --legacy-layout fallback" '--legacy-layout' "$out"
+report "T48 TC-1783 rejected --v5 leaves no change dir" 0 "$(ls -d docs/changes/CHG-1783 2>/dev/null | wc -l | tr -d ' ')"
+mkdir -p docs/changes/CHG-1784
+printf '{"change_id":"CHG-1784","risk_level":"L1","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1784/00-governance.json
+mkdir -p "$(git rev-parse --git-path agent-governance)"
+printf 'CHG-1784\n' > "$(git rev-parse --git-path agent-governance/active-change)"
+printf 'x\n' > src/f178.py; git add src/f178.py
+out=$(bash -x "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1)
+report "T48 TC-1784 staged runs each of the 3 guards exactly once" 3 "$(( $(grep -c '^+ run_static_checks' <<< "$out") + $(grep -c '^+ check_closed_chg_lock' <<< "$out") + $(grep -c '^+ check_staged_diff_guard' <<< "$out") ))"
+printf 'x\n' > src/del178.py; git add src/del178.py; git -c user.email=t@t -c user.name=t commit -qm del178 >/dev/null 2>&1; git rm -q src/del178.py
+printf 'static_checks:\n  timeout_sec: 5\n  commands:\n    - name: t\n      cmd: "touch ran178.txt; exit 7"\n' > .agent-governance.yml
+check_output "T48 TC-1785 pure-deletion staged commit still runs static_checks" 'GATE-E64' "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1)"
+report "T48 TC-1785 static_checks really executed on the deletion-only commit" 1 "$(ls ran178.txt 2>/dev/null | wc -l | tr -d ' ')"; mkdir -p docs/changes/CHG-1785d && printf 'x\n' > docs/changes/CHG-1785d/00-intent.md && git add docs/changes/CHG-1785d && git -c user.email=t@t -c user.name=t commit -qm c1785d >/dev/null 2>&1 && git rm -q -r docs/changes/CHG-1785d && report "T48 TC-1785 staged deletion of a committed change dir is not blocked (F-35)" 0 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged >/dev/null 2>&1; echo $?)"
+printf 'static_checks:\n  timeout_sec: 5\n  commands:\n    - name: t\n      cmd: "echo BOOM_\x27\x27MARKER; exit 3"\n' > .agent-governance.yml
+check_output "T48 TC-1785 static_checks failure echoes command output" 'BOOM_MARKER' "$(_g178 'run_static_checks')"
+printf 'static_checks:\n  on_staged: false\n  commands:\n    - name: t\n      cmd: "true"\n' > .agent-governance.yml
+check_output "T48 TC-1786 on_staged:false rejected (fail-closed)" 'on_staged=.false. is not supported' "$(_g178 'run_static_checks')"
+printf 'static_checks:\n  commands:\n    - name: t\n      cmd: "echo a#b > out178.txt"\n' > .agent-governance.yml
+_g178 'run_static_checks' >/dev/null 2>&1
+report "T48 TC-1786 quoted # inside cmd not truncated" 1 "$(grep -c 'a#b' out178.txt 2>/dev/null || echo 0)"
+printf 'static_checks:\n  on_staged: "false"\n  commands:\n    - name: t\n      cmd: "true"\n' > .agent-governance.yml
+check_output "T48 TC-1786 quoted on_staged:\"false\" also rejected" 'on_staged=.false. is not supported' "$(_g178 'run_static_checks')"
+printf 'static_checks:\n  on_staged:\n  commands:\n    - name: t\n      cmd: "true"\n' > .agent-governance.yml
+check_output "T48 TC-1786 empty on_staged value rejected (fail-closed)" 'on_staged=.__EMPTY__. is not supported' "$(_g178 'run_static_checks')"
+printf 'static_checks:\n  commands:\n    - name: t\n      cmd: "echo on_staged: false"\n' > .agent-governance.yml
+_g178 'run_static_checks' >/dev/null 2>&1; report "T48 TC-1786 on_staged literal inside a cmd value is not a key" 0 $?
+printf 'static_checks:\n  commands:\n    - name: t\n      on_staged: false\n      cmd: "true"\n' > .agent-governance.yml
+_g178 'run_static_checks' >/dev/null 2>&1; report "T48 TC-1786 per-command on_staged:false is not a block key" 0 $?
+printf 'static_checks:\n  commands:\n    - name: t\n      cmd: "true"\n  on_staged: false\n' > .agent-governance.yml
+check_output "T48 TC-1786 block-level on_staged after a list item still rejected" 'on_staged=.false. is not supported' "$(_g178 'run_static_checks')"
+printf 'static_checks:\n  commands:\n    - name: t\n      cmd: echo "a # b" > out178b.txt\n' > .agent-governance.yml
+_g178 'run_static_checks' >/dev/null 2>&1
+report "T48 TC-1786 unquoted cmd keeps a quoted # argument" 1 "$(grep -c 'a # b' out178b.txt 2>/dev/null || echo 0)"
+out=$(AGENT_GUARD_FORCE_BASH=1 scripts/agent-gate metrics --summary --json 2>&1)
+report "T48 TC-1787 metrics bash path free of awk newline error" 0 "$(grep -c 'newline in string' <<< "$out")"
+check_output "T48 TC-1787 metrics json carries 4 numeric-or-null ratios" '"doc_overhead_ratio":(null|[0-9.]+),"engineering_finding_ratio":(null|[0-9.]+),"behavior_tc_ratio":(null|[0-9.]+),"escaped_defect_to_rule_rate":(null|[0-9.]+)' "$out"
+report "T48 TC-1788 md report names all 4 budget ratios" 4 "$(grep -oE 'doc_overhead_ratio|engineering_finding_ratio|behavior_tc_ratio|escaped_defect_to_rule_rate' <<< "$(scripts/agent-gate metrics --summary --report md 2>&1)" | sort -u | wc -l | tr -d ' ')"
+report "T48 TC-1788 html report names all 4 budget ratios" 4 "$(grep -oE 'doc_overhead_ratio|engineering_finding_ratio|behavior_tc_ratio|escaped_defect_to_rule_rate' <<< "$(scripts/agent-gate metrics --summary --report html 2>&1)" | sort -u | wc -l | tr -d ' ')"
+mkdir -p .agent-state; printf '{"change":"CHG-OTHER","sharded_review":true}\n' > .agent-state/review-plan.json
+out=$(_g178 'check_staged_diff_guard "$(for i in $(seq 16); do echo f$i.py; done)"')
+check_output "T48 TC-1789 foreign review-plan does not satisfy E142" 'GATE-E142' "$out"
+check_output "T48 TC-1789 E142 message names CHG binding + python3 need" 'bound to THIS change.*python3' "$out"
+check_output "T48 TC-1789 no-python plan declares sharded_review:false" '"sharded_review":false' "$(_g178 'has_real_python3() { return 1; }; review_plan_json CHG-1789')"
+_loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')
+printf '{"change": "CHG-1784", "sharded_review": true, "staged_loc": %s}\n' "$_loc" > .agent-state/review-plan.json
+_g178 'check_staged_diff_guard "$(for i in $(seq 16); do echo f$i.py; done)"' >/dev/null 2>&1; report "T48 TC-1789 fresh bound plan (spaced JSON) satisfies E142" 0 $?
+printf '{"change":"CHG-1784","sharded_review":true,"staged_loc":999999}\n' > .agent-state/review-plan.json
+check_output "T48 TC-1789 stale staged_loc plan rejected (freshness)" 'GATE-E142' "$(_g178 'check_staged_diff_guard "$(for i in $(seq 16); do echo f$i.py; done)"')"
+check_output "T48 TC-1790 die_e150 single impl emits GATE-E150" 'GATE-E150: probe' "$(_g178 'die_e150 probe')"
+bash "$ROOT/resources/templates/new-change.sh" CHG-1791 --risk L2 >/dev/null 2>&1
+_v178=$(sed -nE 's/.*规范版本：v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' docs/DEVELOPMENT_STANDARDS.md 2>/dev/null | head -1); [[ -n "$_v178" ]] || _v178="0.0.0"   # bare fixture repo: repo-root chain finds no DS/SKILL -> unknown sentinel
+check_output "T48 TC-1791 scaffolder derives repo standards version" "\"standards_version_at_begin\": \"$_v178\"" "$(cat docs/changes/CHG-1791/00-governance.json 2>&1)"
+mkdir -p iso1791/scripts iso1791/docs
+cp "$ROOT/resources/templates/new-change.sh" iso1791/scripts/
+(cd iso1791 && AGENT_GUARD_DOCS_DIR=docs AGENT_GUARD_TEMPLATES_DIR="$ROOT/resources/templates/entry" bash scripts/new-change.sh CHG-1791x --risk L1 >/dev/null 2>&1)
+check_output "T48 TC-1791 unknown anchor yields the 0.0.0 sentinel (runtime)" '"standards_version_at_begin": "0.0.0"' "$(cat iso1791/docs/changes/CHG-1791x/00-governance.json 2>&1)"
+(cd iso1791 && AGENT_GUARD_DOCS_DIR=docs AGENT_GUARD_TEMPLATES_DIR="$ROOT/resources/templates/entry" AGENT_GUARD_STANDARDS_VERSION=9.9.9 bash scripts/new-change.sh CHG-1791y --risk L1 >/dev/null 2>&1)
+check_output "T48 TC-1791 env override wins (runtime)" '"standards_version_at_begin": "9.9.9"' "$(cat iso1791/docs/changes/CHG-1791y/00-governance.json 2>&1)"
+printf '{"change_id":"CHG-1791","risk_level":"L2","standards_version_at_begin":"0.0.0"}\n' > docs/changes/CHG-1791/00-governance.json
+check_output "T48 TC-1791 sv=0.0.0 arms holistic (runtime)" '^ARMED' "$(_g178 'load_gate_cold() { :; }; _cold_holistic_verify() { echo ARMED; }; holistic_gate_check CHG-1791')"
+check_output "T48 TC-1791 sv=0.0.0 arms UI baseline (runtime)" '^ARMED' "$(_g178 'active_change_quiet() { echo CHG-1791; }; load_gate_cold() { :; }; _cold_ui_baseline_verify() { echo ARMED; }; ui_baseline_gate_check docs/changes/CHG-1791 docs/changes/CHG-1791/01-spec.md docs/changes/CHG-1791/05-test-results.md docs/changes/CHG-1791/07-review-report.md')"
+(cd iso1791 && AGENT_GUARD_DOCS_DIR=docs AGENT_GUARD_TEMPLATES_DIR="$ROOT/resources/templates/entry" AGENT_GUARD_STANDARDS_VERSION=abc bash scripts/new-change.sh CHG-1791z --risk L1 >/dev/null 2>&1)
+check_output "T48 TC-1791 non-semver env override falls back to the 0.0.0 sentinel" '"standards_version_at_begin": "0.0.0"' "$(cat iso1791/docs/changes/CHG-1791z/00-governance.json 2>&1)"
+printf '{"change":"CHG -1784","sharded_review":true,"staged_loc":%s}\n' "$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')" > .agent-state/review-plan.json
+check_output "T48 TC-1789 whitespace-folded change id does not satisfy E142" 'GATE-E142' "$(_g178 'check_staged_diff_guard "$(for i in $(seq 16); do echo f$i.py; done)"')"
+mkdir -p tests; printf 'x\n' > tests/test_a.py; printf 'y\n' > tests/test_b.py; git add tests >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm t178 >/dev/null 2>&1; printf 'x\n# owner: alice 2026-01-01\n' > tests/test_a.py; git rm -q tests/test_b.py; git add -A >/dev/null 2>&1; report "T48 TC-1786 E160 all-file deletion is not exempted by an unrelated owner note" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E160')"
+mkdir -p docs/changes/CHG-1785e; printf 'x\n' > docs/changes/CHG-1785e/00-intent.md; printf '# 09\n' > docs/changes/CHG-1785e/09-changelog.md; git add docs/changes/CHG-1785e >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm c1785e >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1785e; report "T48 TC-1785 deleting a CLOSED change dir trips the immutability lock" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"
+git rm -q -r docs/changes/CHG-1784; report "T48 TC-1785 deleting the ACTIVE change dir is blocked" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E24')"
+check_output "T48 TC-1792 policy --code prints tier" '^tier: Tier' "$(bash scripts/agent-gate policy --code GATE-E04 2>&1)"
+check_output "T48 TC-1792 help lists reopen" 'agent-gate reopen' "$(bash scripts/agent-gate help 2>&1)"
+check_output "T48 TC-1792 help lists policy --tier" 'policy .*--tier' "$(bash scripts/agent-gate help 2>&1)"
+report "T48 TC-1792 payload carries no __pycache__ dir" 0 "$(find "$ROOT/resources/templates" -name '__pycache__' -type d 2>/dev/null | wc -l | tr -d ' ')"
+mkdir -p docsx/project docsx/changes; printf '| CHG-000 | x |\n' > docsx/project/P10-change-ledger.md; cp "$ROOT/resources/DEVELOPMENT_STANDARDS.md" docs/DEVELOPMENT_STANDARDS.md
+printf 'paths:\n  change_root: docsx/changes\n' > .agent-governance.yml; printf 'CHG-1784\n' > "$(git rev-parse --git-path agent-governance/active-change)"
+out=$(bash "$ROOT/resources/templates/audit-docs-consistency.sh" --fix "$PWD" 2>&1); check_output "T48 TC-1792 audit --fix reports the append" 'audit --fix: appended CHG-1784' "$out"
+report "T48 TC-1792 audit --fix wrote into the configurable ledger" 1 "$(grep -c 'CHG-1784' docsx/project/P10-change-ledger.md)"
+report "T48 TC-1793 CHANGELOG carries v5.0.1 row" 1 "$(grep -c '^| v5\.0\.1 ' "$ROOT/resources/STANDARDS_CHANGELOG.md")"
+report "T48 TC-1793 v5.0.0 row keeps backfill note" 1 "$(grep -c '^| v5\.0\.0 |.*已接入项目' "$ROOT/resources/STANDARDS_CHANGELOG.md")"
+report "T48 TC-1794 complexity budget within all caps" 0 "$(bash "$ROOT/scripts/dev/complexity-budget.sh" 2>&1 | grep -c 'FAIL\|exceed')"
+printf 'layout: v5\n' > .agent-governance.yml; check_output "T48 TC-1783 yml layout:v5 rejects L3 too (NC-E13)" 'NC-E13' "$(bash "$ROOT/resources/templates/new-change.sh" CHG-1783c --risk L3 2>&1)"
+mkdir -p docs/changes/CHG-1784 docs/changes/BATCH-20261213; printf 'x\n' > docs/changes/CHG-1784/00-intent.md; printf '{"change_id":"CHG-1784","risk_level":"L1","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1784/00-governance.json; printf 'x\n## CHG-1784\n' > docs/changes/BATCH-20261213/00-intent.md; printf '{"change_id":"CHG-1784"}\n' > docs/changes/BATCH-20261213/00-governance.json; git add docs/changes/CHG-1784 docs/changes/BATCH-20261213 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b184 >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1784; report "T48 TC-1785 deleting the ACTIVE change dir is not masked by an anchoring batch dir" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E24')"; mkdir -p docs/project; printf '| CHG-000 | x |\n' > docs/project/P10-change-ledger.md; printf 'paths:\n  change_root: docs/changes//\n' > .agent-governance.yml; printf 'CHG-1784\n' > "$(git rev-parse --git-path agent-governance/active-change)"; report "T48 TC-1792 audit --fix appends with a double-slash change_root" 1 "$(bash "$ROOT/resources/templates/audit-docs-consistency.sh" --fix "$PWD" >/dev/null 2>&1; grep -c 'CHG-1784' docs/project/P10-change-ledger.md)"
+mkdir -p docs/changes/CHG-1785i; printf 'x\n' > docs/changes/CHG-1785i/00-intent.md; printf '# 09\n' > docs/changes/CHG-1785i/09-changelog.md; git add docs/changes/CHG-1785i >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b182 >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1785i; report "T48 TC-1785 a DOUBLE trailing slash on docs_dir keeps the lane alive" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 AGENT_GUARD_DOCS_DIR=docs// bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"; printf '' > "$(git rev-parse --git-path agent-governance/active-change)"; mkdir -p docs/changes/BATCH-20261212; printf 'x\n' > docs/changes/BATCH-20261212/00-intent.md; printf '{"change_id":"CHG-1785j","bug_ref":""}\n' > docs/changes/BATCH-20261212/00-governance.json; git add docs/changes/BATCH-20261212 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b183 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261212; report "T48 TC-1785 no active change: deleting an unclosed BATCH dir is not blocked" 0 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged >/dev/null 2>&1; echo $?)"; printf 'CHG-1784\n' > "$(git rev-parse --git-path agent-governance/active-change)"
+mkdir -p docs/changes/BATCH-20261209; printf 'x\n' > docs/changes/BATCH-20261209/00-intent.md; printf '# 09\n## CHG-1785f\n' > docs/changes/BATCH-20261209/09-changelog.md; git add docs/changes/BATCH-20261209 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b178 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261209; report "T48 TC-1785 deleting a BATCH dir with a closed member trips E71" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"; mkdir -p docs/changes/BATCH-20261210; printf 'x\n' > docs/changes/BATCH-20261210/00-intent.md; printf '# 05\n## CHG-1785g\n' > docs/changes/BATCH-20261210/05-delivery.md; git add docs/changes/BATCH-20261210 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b179 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261210; report "T48 TC-1785 deleting a BATCH dir closed via 05-delivery.md trips E71" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"
+mkdir -p docs/changes/BATCH-20261211; printf 'x\n' > docs/changes/BATCH-20261211/00-intent.md; printf '{"change_id":"CHG-1784"}\n' > docs/changes/BATCH-20261211/00-governance.json; git add docs/changes/BATCH-20261211 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b180 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261211; report "T48 TC-1785 deleting the BATCH dir that holds the ACTIVE change is blocked" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E24')"; mkdir -p docs/changes/CHG-1785h; printf 'x\n' > docs/changes/CHG-1785h/00-intent.md; printf '# 09\n' > docs/changes/CHG-1785h/09-changelog.md; git add docs/changes/CHG-1785h >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b181 >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1785h; report "T48 TC-1785 a trailing slash on docs_dir keeps the change-dir lane alive" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 AGENT_GUARD_DOCS_DIR=docs/ bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"
 }
 

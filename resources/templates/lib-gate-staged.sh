@@ -197,9 +197,9 @@ scaffold_body() { # <doc> <id> <risk> <placement>
     00.5-communication.md)
       printf '# %s Communication（00.5）\n\n> 交付触发点：Round-1 沟通完成、用户整体确认前；下游输入：01-spec 起的全部产物正文\n> 背景输入：待填（00-intent + 目标功能目录既有文档 + P01/P12）\n\n### 影响范围\n\n<!-- FILL: 文件 × 层 × 影响 -->\n\n### 风险\n\n<!-- FILL: 行为/回归风险 + 回滚一句话 -->\n\n### 候选方案与取舍\n\n- 方案 A（采纳）：<!-- FILL: 方案与代价 -->\n- 方案 B（否）：<!-- FILL: 为何否 -->\n\n### 测试思路\n\n- <!-- FILL: TC 清单与期望 -->\n\n### 用户整体确认记录\n\n- <!-- FILL: 日期 + 用户整体确认原文/方式 -->\n- 确认状态：待确认\n' "$id" ;;
     00-governance.json)
-      local _sv=""
-      [[ -s "$docs_dir/DEVELOPMENT_STANDARDS.md" ]] && _sv=$(sed -nE 's/.*规范版本：v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$docs_dir/DEVELOPMENT_STANDARDS.md" 2>/dev/null | head -1)
-      [[ -n "$_sv" ]] || _sv="4.18.1"
+      local _sv="" _svf
+      for _svf in "$docs_dir/DEVELOPMENT_STANDARDS.md" "$repo_root/resources/DEVELOPMENT_STANDARDS.md" "$repo_root/SKILL.md"; do [[ -s "$_svf" ]] && _sv=$(sed -nE 's/.*(规范版本：v|version:[[:space:]]*)([0-9]+\.[0-9]+\.[0-9]+).*/\2/p' "$_svf" 2>/dev/null | head -1); [[ -n "$_sv" ]] && break; done
+      [[ "$_sv" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || _sv="${AGENT_GUARD_STANDARDS_VERSION:-0.0.0}"; [[ "$_sv" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || _sv="0.0.0"
       printf '{"change_id": "%s", "change_uid": "%s", "risk_level": "%s", "standards_version_at_begin": "%s", "change_type": "feature", "spec_author": "FILL-spec-author（人/代理，须≠review_owner）", "implementation_owner": "FILL-implementation-owner", "test_owner": "FILL-test-owner", "review_owner": "FILL-review-owner（须独立，≠spec_author）", "bug_ref": "", "release_authorized_by": "", "release_authorized_at": "", "release_authorization_evidence": "", "dispatch_contract": "v2"}\n' "$id" "$cuid" "$risk" "$_sv" ;;
     01-spec.md)
       printf '# %s Spec\n\n> 交付触发点：spec 阶段交付；下游输入：design（02/03）与 testplan（04）\n> 背景输入：待填（已读 P01 需求册 / P12 业务上下文，写结论与依据）\n\n## %s <标题：一句话>\n\n- **DES**：%s\n- **规则**：<!-- FILL -->\n- **理由**：<!-- FILL -->\n- **验收**：<!-- FILL: TC 绑定，编号顺延 -->\n' "$id" "$nxt_req" "$nxt_des" ;;
@@ -553,10 +553,10 @@ working_code_changed() {
 changed_files() {
   local mode="$1" base="${2:-}"
   case "$mode" in
-    staged) git diff --cached --name-only --diff-filter=ACMR ;; 
+    staged) git diff --cached --name-only --diff-filter=ACMRDT ;;   # deletions and type changes count: such a commit must still hit validate_diff / static_checks / the closed-change lock
     branch)
-      if [[ -n "$base" ]]; then git diff --name-only --diff-filter=ACMR "$base"...HEAD
-      else git diff --name-only --diff-filter=ACMR HEAD~1...HEAD; fi ;;
+      if [[ -n "$base" ]]; then git diff --name-only --diff-filter=ACMRDT "$base"...HEAD
+      else git diff --name-only --diff-filter=ACMRDT HEAD~1...HEAD; fi ;;   # branch/CI lane uses the same filter as staged
     *) die "GATE-E65: unknown diff mode '$mode'" ;;
   esac
 }
@@ -601,9 +601,9 @@ complete_valid_change_exists() {
 # v4.1.0 (CHG-145, FU-1011): E160 测试弱化五类 diff-watch —— review-intelligence
 # §8 守护行的 A 层执法。确定性纯文本启发式（无 LLM/无网络），仅作用于测试 path
 validate_test_weakening() {
-  local f dfl del add num_d num_a hit cls esc st _dw_cfg_pat _dw_custom_re=""
+  local f dfl="" del add num_d num_a hit cls esc st _dw_cfg_pat _dw_custom_re=""   # initialise: deleted test files skip the -f branch below
   local files
-  files=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRD 2>/dev/null || true)
+  files=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRDT 2>/dev/null || true)
   [[ -n "$files" ]] || return 0
   _dw_cfg_pat=$(cfg_path test_weakening_patterns "" 2>/dev/null | sed 's/[[:space:]]//g' || true)
   if [[ -n "$_dw_cfg_pat" ]]; then
@@ -628,7 +628,7 @@ validate_test_weakening() {
       tests/*|*/tests/*|*test_*|*_test.*|*.test.js|*.test.ts|*.spec.js|*.spec.ts|*.test.js|*test.go|*_spec.rb|*/spec/*|*/e2e/*) ;;
       *) continue ;;
     esac
-    hit=0; cls=""
+    hit=0; cls=""; dfl=""; st=""
     if [[ -f "$f" ]]; then
       st=$(git diff --cached --name-status -- "$f" 2>/dev/null | head -1 | cut -f1)
       dfl=$(git diff --cached -U2 -- "$f" 2>/dev/null || true)
@@ -750,9 +750,9 @@ check_closed_chg_lock() { # <ids...> — Closed-CHG Immutability Lock (v4.22)
     [[ -n "$cid" ]] || continue
     is_change_reopened "$cid" && continue
     d=$(change_dir "$cid" 2>/dev/null || true)
-    [[ -n "$d" ]] || continue
+    [[ -n "$d" ]] || d="$change_root/$cid"   # a deleted change dir still resolves for the HEAD checks below
     if is_batch_dir "$d"; then
-      if git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null && git show "HEAD:$d/09-changelog.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")"; then
+      if { git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null && { git show "HEAD:$d/09-changelog.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")" || [[ "$(basename "$d")" == "$cid" ]]; }; } || { git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null && { git show "HEAD:$d/05-delivery.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")" || [[ "$(basename "$d")" == "$cid" ]]; }; }; then
         die_e71 "closed-CHG immutability lock — $cid is already closed and committed in $d/09-changelog.md; open a new CHG or run 'scripts/agent-gate reopen $cid'"
       fi
     elif git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null || git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null; then
@@ -771,7 +771,7 @@ check_staged_diff_guard() { # <files> — real-diff risk escalation & scope circ
     [[ -z "$sens_hit" ]] && grep -qiE "$sens_re" <<< "$f" && sens_hit="$f"
   done <<< "$files"
   [[ "$code_n" -gt 0 ]] || return 0
-  loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1} END{print s+0}')
+  loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')   # staged-only, added+deleted lines (churn); identical source in review_plan_json
   local cur_id; cur_id=$(active_change_quiet)
   if [[ -n "$sens_hit" && -n "$cur_id" && "${AGENT_GUARD_ALLOW_RISK_OVERRIDE:-0}" != "1" ]]; then
     local cd_dir rec rk
@@ -785,28 +785,26 @@ check_staged_diff_guard() { # <files> — real-diff risk escalation & scope circ
     fi
   fi
   if [[ "${AGENT_GUARD_ALLOW_SCOPE_OVERRUN:-0}" != "1" ]] && { [[ "$code_n" -gt "$max_f" ]] || [[ "${loc:-0}" -gt "$max_l" ]]; }; then
-    if [[ ! -s "$repo_root/.agent-state/review-plan.json" ]] || ! grep -q '"sharded_review":true' "$repo_root/.agent-state/review-plan.json" 2>/dev/null; then
-      die_e142 "scope overrun circuit breaker (staged_files=$code_n > $max_f or staged_loc=${loc:-0} > $max_l) — split into batches or run 'scripts/agent-gate review-plan ${cur_id:-<CHG>} --write' for sharded parallel deep review"
+    if [[ ! -s "$repo_root/.agent-state/review-plan.json" ]] || ! grep -qE '"sharded_review"[[:space:]]*:[[:space:]]*true' "$repo_root/.agent-state/review-plan.json" 2>/dev/null || [[ "$(json_field "$(cat "$repo_root/.agent-state/review-plan.json" 2>/dev/null)" change 2>/dev/null)" != "${cur_id:-}" ]] || [[ "$(sed -nE 's/.*"staged_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$repo_root/.agent-state/review-plan.json" 2>/dev/null | head -1)" != "${loc:-0}" ]]; then
+      die_e142 "scope overrun circuit breaker (staged_files=$code_n > $max_f or staged_loc=${loc:-0} > $max_l) — split into batches, or (re-)run 'scripts/agent-gate review-plan ${cur_id:-<CHG>} --write' for a sharded parallel deep review bound to THIS change and THIS staged diff (staged_loc must match; needs python3)"
     fi
   fi
 }
-run_static_checks() { # .agent-governance.yml static_checks adapter (v4.25, Bug-to-Rule Ratchet)
+run_static_checks() { # .agent-governance.yml static_checks adapter (v4.25, Bug-to-Rule Ratchet; v5.0.1: echo output, fail-closed on on_staged:false, quote-aware comments)
   [[ "${AGENT_GUARD_SKIP_STATIC_CHECKS:-0}" == "1" ]] && return 0
   [[ -f ".agent-governance.yml" ]] || return 0
   grep -qE '^static_checks:' ".agent-governance.yml" 2>/dev/null || return 0
-  local tsec cmds cmd name rc=0
+  local tsec cmds cmd out _os rc=0
+  _os=$(awk '/^static_checks:/{f=1;li=-1;next} f && /^[^[:space:]#]/{f=0} f && /^[[:space:]]*-[[:space:]]/{if(match($0,/^[ ]*/)){if(li<0||RLENGTH<li)li=RLENGTH};next} f && /^[ ]*on_staged:/{if(match($0,/^[ ]*/) && (li<0 || RLENGTH<=li)){sub(/^.*on_staged:[[:space:]]*/,""); sub(/[[:space:]]+#.*$/,""); gsub(/["\x27]/,""); if ($0 ~ /^[[:space:]]*$/) print "__EMPTY__"; else { print; exit } }}' ".agent-governance.yml" 2>/dev/null || true)
+  if [[ -n "$_os" ]] && { [[ "$_os" == "__EMPTY__" ]] || [[ "$_os" =~ ^(false|no|off|0)$ ]] || [[ ! "$_os" =~ ^(true|yes|on|1)$ ]]; }; then die_e64 "static_checks: on_staged='$_os' is not supported (staged/pre-commit always run) — set on_staged: true or remove the key"; fi
   tsec=$(awk '/^static_checks:/{f=1;next} f && /^[^[:space:]#]/{f=0} f && /timeout_sec:/{gsub(/[^0-9]/,"",$0); print; exit}' ".agent-governance.yml" 2>/dev/null || true)
   [[ "$tsec" =~ ^[0-9]+$ ]] || tsec=15
-  cmds=$(awk '/^static_checks:/{f=1;next} f && /^[^[:space:]#]/{f=0} f && /^[[:space:]]*-?[[:space:]]*cmd:/{sub(/^[[:space:]]*-?[[:space:]]*cmd:[[:space:]]*/,""); sub(/[[:space:]]*#.*$/,""); gsub(/^[[:space:]]*"|"[[:space:]]*$/,""); gsub(/^[[:space:]]*\x27|\x27[[:space:]]*$/,""); print}' ".agent-governance.yml" 2>/dev/null || true)
+  cmds=$(awk '/^static_checks:/{f=1;next} f && /^[^[:space:]#]/{f=0} f && /^[[:space:]]*-?[[:space:]]*cmd:/{sub(/^[[:space:]]*-?[[:space:]]*cmd:[[:space:]]*/,""); {q="";o="";for(i=1;i<=length($0);i++){c=substr($0,i,1); if(c=="\""||c=="\x27"){q=(q==""?c:(q==c?"":q)); o=o c; continue} if(c=="#"&&q==""&&o~/[[:space:]]$/)break; o=o c} $0=o}; gsub(/^[[:space:]]*"|"[[:space:]]*$/,""); gsub(/^[[:space:]]*\x27|\x27[[:space:]]*$/,""); print}' ".agent-governance.yml" 2>/dev/null || true)
   [[ -n "$cmds" ]] || return 0
   while IFS= read -r cmd; do
     [[ -n "$cmd" ]] || continue
-    if command -v timeout >/dev/null 2>&1; then
-      timeout "$tsec" bash -c "$cmd" >/dev/null 2>&1 || rc=$?
-    else
-      bash -c "$cmd" >/dev/null 2>&1 || rc=$?
-    fi
-    [[ "$rc" -eq 0 ]] || die_e64 "static_checks failed (rc=$rc, cmd='$cmd') — fix violation or update .agent-governance.yml static_checks (Bug-to-Rule Ratchet)"
+    rc=0; if command -v timeout >/dev/null 2>&1; then out=$(timeout "$tsec" bash -c "$cmd" 2>&1) || rc=$?; else out=$(bash -c "$cmd" 2>&1) || rc=$?; fi
+    [[ "$rc" -eq 0 ]] || die_e64 "static_checks failed (rc=$rc, cmd='$cmd') — output(truncated 2KB): $(printf '%s' "${out:-}" | head -c 2000 | tr '\n' ' ') — fix violation or update .agent-governance.yml static_checks (Bug-to-Rule Ratchet)"
   done <<< "$cmds"
 }
 
@@ -821,12 +819,14 @@ validate_diff() {
     is_code_path "$f" && code_changed=true
     if [[ "$f" =~ ^${change_root_re}/([A-Za-z0-9_-]+)\.md$ ]] && is_change_card "${BASH_REMATCH[1]}"; then
       docs_changed=true
-      validate_change_card "${BASH_REMATCH[1]}"
+      dir_id="${BASH_REMATCH[1]}"
+      validate_change_card "$dir_id"
       continue
     fi
     if [[ "$f" =~ ^${change_root_re}/([A-Za-z0-9._-]+)/[A-Za-z0-9._-]+$ ]]; then
       docs_changed=true
       dir_id="${BASH_REMATCH[1]}"
+      [[ -d "$(dirname "$f")" ]] || { [[ "$(git diff --cached --name-status -- "$f" 2>/dev/null | head -1 | cut -f1)" == D ]] && { if [[ "$dir_id" == "$(active_change_quiet)" ]] || { [[ "$dir_id" == BATCH-* ]] && [[ -n "$(active_change_quiet)" ]] && git show "HEAD:$(dirname "$f")/00-governance.json" 2>/dev/null | grep -qF "\"$(active_change_quiet)\""; }; then validate_governance_state "$dir_id"; else seen_ids="$seen_ids $dir_id"; continue; fi; }; }   # staged deletion of a non-active change dir: skip re-validation but keep the id for the closed-change lock; the ACTIVE change dir falls through to the normal validation (missing 00-governance.json -> E24)
       # A batch artifact is SHARED by every bundled change, so a diff to it is
       # attributable to the whole roster. v3.19.0: read the roster from
       # 00-governance.json rather than off the `## <heading>` lines — the latter
@@ -855,11 +855,10 @@ validate_diff() {
   # v3.71.0 (CHG-046, REQ-1088): infra smoke gate on the commit lane
   # (staged = pre-commit; branch CI keeps a presence-level check).
   check_smoke_gate "$files"
-  if [[ "$mode" == staged && "$code_changed" == true ]]; then
+  if [[ "$mode" == staged ]]; then
     local _cur_id; _cur_id=$(active_change_quiet)
-    check_closed_chg_lock $_cur_id $seen_ids
-    check_staged_diff_guard "$files"
-    run_static_checks
+    check_closed_chg_lock $_cur_id $seen_ids   # also for docs-only diffs: deleting a closed change dir must trip the lock
+    [[ "$code_changed" == true ]] && { check_staged_diff_guard "$files"; run_static_checks; }
   fi
 
   # v3.5.0: branch-mode CI additionally requires delivery evidence (test
@@ -1566,7 +1565,7 @@ gate_staged_dispatch() {
           [[ -n "$_cl_arg" ]] || { _cl_arg=$(active_change); [[ -n "$_cl_arg" ]] || exit 0; }
           stage_close_check "$_cl_arg"
         fi ;;
-      staged) validate_secret_scan; validate_test_weakening staged; validate_causal_dag staged; rc_cid=$(active_change_quiet); _sf_early=$(changed_files staged); if [[ -n "$_sf_early" ]]; then _sc_hit=0; while IFS= read -r _f; do is_code_path "$_f" && { _sc_hit=1; break; }; done <<< "$_sf_early"; if [[ "$_sc_hit" -eq 1 ]]; then check_closed_chg_lock "$rc_cid"; check_staged_diff_guard "$_sf_early"; run_static_checks; fi; fi; if [[ -n "$rc_cid" ]]; then review_consent_check "$rc_cid"; core_gate_check "$rc_cid"; scope_overrun_check "$rc_cid"; unverified_req_check "$rc_cid"; fi; validate_confirmed_work staged; validate_unaccounted_changes staged; validate_diff staged; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; warn_ai_laziness; check_prewrite_heartbeat "${rc_cid:-}"; record_stage_receipt "${rc_cid:-}" staged; record_delivery staged ;;
+      staged) validate_secret_scan; validate_test_weakening staged; validate_causal_dag staged; rc_cid=$(active_change_quiet); if [[ -n "$rc_cid" ]]; then review_consent_check "$rc_cid"; core_gate_check "$rc_cid"; scope_overrun_check "$rc_cid"; unverified_req_check "$rc_cid"; fi; validate_confirmed_work staged; validate_unaccounted_changes staged; validate_diff staged; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; warn_ai_laziness; check_prewrite_heartbeat "${rc_cid:-}"; record_stage_receipt "${rc_cid:-}" staged; record_delivery staged ;;
       stop) validate_unaccounted_changes worktree; validate_stop; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; cost_cid=$(active_change_quiet); if [[ -n "$cost_cid" ]]; then core_gate_check "$cost_cid"; f2p_replay_check "$cost_cid"; scope_overrun_check "$cost_cid"; unverified_req_check "$cost_cid"; record_cost_line "$cost_cid" stop; record_suite_suggestion "$cost_cid"; e131_dogfood_check "$(change_dir "$cost_cid")"; plan_consume_check "$cost_cid"; record_stage_receipt "$cost_cid" stop; fi; record_delivery stop ;;
       ci)
         base=""
