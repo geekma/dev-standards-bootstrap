@@ -1,7 +1,7 @@
 {
   "name": "dev-standards-bootstrap",
   "description": "AI agent development governance skill: five quality gates, AGENTS.md entry, Git/CI enforcement for any repo.",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "author": {
     "name": "geekma"
   },

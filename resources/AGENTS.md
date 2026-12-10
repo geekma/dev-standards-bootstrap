@@ -56,11 +56,11 @@
 
 ## 可执行门禁（仓库启用 `scripts/agent-gate` 时不可跳过）
 
-> 件名双名：v5 五核优先、legacy 名回退（与门禁 `dp` 解析同源）——`01-brief`=00-intent/00.5/01-spec/01.5；`02-design`=02/03/03.5；`03-verify`=04/04.5/05；`04-review`=07；`05-delivery`=06/06.5/09。
+> 件名双名：由 `dp` 按布局解析（混合目录取 legacy 名）——`01-brief`=00-intent/00.5/01-spec/01.5；`02-design`=02/03/03.5；`03-verify`=04/04.5/05；`04-review`=07；`05-delivery`=06/06.5/09。
 
 1. **建单与确认**：运行 `scripts/new-change <变更号> --risk Lx` 生成骨架。**v5（默认）**：L0/L1 落 `00-governance.json`/`01-brief.md`/`03-verify.md`（+`rtvm.json`），L2/L3 再加 `02-design.md`/`04-review.md`/`05-delivery.md`，每变更独立目录、不生成 `00-intent`/`00.5`（`E86` 目录落位声明不适用）。**legacy（`--legacy-layout`）**：当天 L0/L1 变更/缺陷首个即建 `docs/changes/BATCH-YYYYMMDD/`（单模块/局部 `BUG-xxx` 同落 `docs/bugs/BATCH-YYYYMMDD/`），L2/L3 独立目录，`00-intent.md` 须写目录落位声明 `E86`。在 `01-brief.md`（legacy `00.5-communication.md`）记录用户整体确认（`E83`）后再展开后续产物。`ui_change: true` 触发 `03.6-ui-spec.md`、UJ/出站出口（`E104`/`E161`）、入口即承责（`E162`）、三查锚点（`E157–E159`）与 UAT/业务终审（`E96`/`E98`/`E107`/`E124`）。
 2. **门禁推进**：改源码前执行 `scripts/agent-gate begin <变更号>`（可先 `preflight <变更号>` 一次列全缺口，v3.82.0 起并收 stop 侧交付形状面），按阶段过 `--stage spec|design|testplan`（`E126`）；默认 3 核总册（`P02/P10/P11`；全量 13 册见 `--pack enterprise-masters`）须在位（§1.3）。
-3. **提交与交付**：提交前 `scripts/agent-gate --stage staged`；pre-commit 自动执行 `scripts/stamp-provenance.sh --all <变更号>`（及 `--bug <BUG-id>`）；交付前补全 v5 `03-verify`/`04-review`/`05-delivery`（legacy 05、07、09；含 ReAct 记录与 P00–P12 总册回填清单）与 RTVM 回填（v5 `rtvm.json`；legacy `01.5`）。
+3. **提交与交付**：提交前 `scripts/agent-gate --stage staged`；pre-commit 自动执行 `scripts/stamp-provenance.sh --all <变更号>`（及 `--bug <BUG-id>`）；交付前补全 v5 `03-verify`/`04-review`/`05-delivery`（legacy 05、07、09；含 ReAct 记录与 P00–P12 总册回填清单）与 RTVM 回填（v5 `rtvm.json`；legacy `01.5`；表须含 `行为类` 列）。
 4. **无账改动与度量**：无活跃变更直接改源码在编辑/提交时拦截（`GATE-E125`）；`scripts/agent-gate metrics` 只读输出度量。严禁删除/绕过 Hook、CI 或 `agent-gate`。
 
 ## 常用锚点（按需跳转）
@@ -75,7 +75,7 @@
 | 缺陷修复（六件套 / `docs/bugfix-log.md` 双登记） | DS §2.5 阶段 6 + §1.1（`docs/bugs/BATCH-YYYYMMDD/`） |
 | 按变更类型与栈取阅读包 | `bash scripts/generate-reading-pack.sh <type> [--profile <栈>]` |
 | 交付前跨文档审计（G1–G16，含 G10 废弃条款 / A20–A21） | `bash tests/audit-docs-consistency.sh [--only-fail] [--incremental]` |
-| 日常门禁、策略表与证据签名 | `agent-gate start/advance/next/fix/record-red`、`policy`（`gate-policy.tsv`）、`rtvm`（`rtvm.json`）、`plan-check`、`scripts/run-and-stamp.sh`、`L0/L1` 变更卡 |
+| 日常门禁、策略表与证据签名 | `agent-gate start/advance/next/fix/record-red`（空/歧义目录 `fix` 拒执行）、`policy`（`gate-policy.tsv`）、`rtvm`（`rtvm.json`）、`plan-check`、`scripts/run-and-stamp.sh`、`L0/L1` 变更卡 |
 | 动态适配、渐进执法与升级合并 | `install-hook-adapter` / `install-ci-adapter`（`--diagnose-github\|--fix-pr`）、`enforcement.mode`、`doctor [--live]`、`metrics --summary`、`bootstrap --upgrade --merge`（`governance.manifest.json`） |
 | 全景上下文、UI 探针与扩展包 | `seed-context`/`confirm-context`、`brief`、`dispatch --pack`、`docs-snapshot`、`runtime-profile`、`review-models --draft`、`ui-probe`、`mutation-spot`、`--pack standards-modules\|enterprise-masters` |
 | 模型分级、引导初始化与生态导出 | `model_tier`（`high\|mid\|low` / `AGENTS.lite.md`）、`init --wizard`（7天 `advisory`）、`export --format sarif\|json\|csv`（`BMAD/Spec Kit → Superpowers → dev-standards-bootstrap`） |
@@ -99,5 +99,5 @@
 
 ---
 
-_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v5.1.0_
+_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v5.2.0_
 <!-- dev-standards:managed end — 上方为规范托管区；下方用户内容升级/重装时保留 -->

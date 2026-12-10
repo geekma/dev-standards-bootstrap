@@ -42,7 +42,7 @@ validate_dimensional_begin() { # <change-dir>
     if [[ -z "$e105" ]]; then
       for f in "$spec" "$plan"; do
         [[ -s "$f" ]] || continue
-        if awk '/^#{1,6} /{f=($0 ~ /数据流规格表/); next} f' "$f" | grep -qE '\|[[:space:]]{0,3}\|'; then
+        if grep -qE '\|[[:space:]]{0,3}\|' <(awk '/^#{1,6} /{f=($0 ~ /数据流规格表/); next} f' "$f"); then
           e105="$f 数据流规格表 has blank cell(s) — a blank row is a design gap, back to design"
           break
         fi
@@ -145,7 +145,7 @@ delivery_markers_ok() { # <file> -> 0 when 交付触发点 + 背景输入 both c
   return 0
 }
 marker_cites() { # <file> <upstream-anchor ERE> -> 0 when 背景输入 names that input
-  marker_text "$1" "背景输入" | grep -qE "$2"
+  grep -qE "$2" <(marker_text "$1" "背景输入")
 }
 stage_gate_check() { # <spec|design|testplan> — active-change scoped, disk anchors only
   local stage="$1" id d gaps
@@ -184,7 +184,7 @@ stage_gate_check() { # <spec|design|testplan> — active-change scoped, disk anc
         || stage_gate_fail "G-设计门 (design)" "02 missing rollback (回滚策略) section" "the 02 三维影响 sections (业务影响/风险/回滚策略)"
       grep -qE "备选|选型" "$(dp "$d" 03-modification-plan.md)" \
         || stage_gate_fail "G-设计门 (design)" "03 has no option-comparison (备选/选型) content" "the 03 选型比较 section (≥2 candidates)"
-      sed 's/<!--[^>]*-->//g' "$(dp "$d" 03-modification-plan.md)" 2>/dev/null | grep -q "既有范式关系" \
+      grep -q "既有范式关系" <(sed 's/<!--[^>]*-->//g' "$(dp "$d" 03-modification-plan.md)" 2>/dev/null) \
         || stage_gate_fail "G-设计门 (design)" "03 missing 既有范式关系 section or declaration" "the 03 既有范式关系 section (E122 anchor)"
       # v3.91.6: the design artifacts must prove they were fed by the spec stage.
       for f in 01.5-rtvm-matrix.md 02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md; do
@@ -478,7 +478,7 @@ EOF
   # 是本门禁族要杀的语义漂移失效形态。单一 die 点（码唯一性）。
   e108=""
   led=$(awk '/^#{1,6} /{f=($0 ~ /拆除\/豁免登记簿/); next} f' "$spec")
-  if awk '/^#{1,6} /{f=($0 ~ /拆除\/豁免登记簿/); next} !f' "$spec" | grep -qE '^\|.*行为豁免'; then
+  if grep -qE '^\|.*行为豁免' <(awk '/^#{1,6} /{f=($0 ~ /拆除\/豁免登记簿/); next} !f' "$spec"); then
     e108="「行为豁免」表行出现在拆除/豁免登记簿节之外 — waiver rows are only legal inside the ledger section (v3.70.0 CHG-045 收窄)"
   elif [[ -n "$led" ]]; then
     while IFS= read -r row; do
@@ -486,7 +486,7 @@ EOF
       bhv=$(printf '%s' "$row" | grep -oE 'BHV-[0-9]+' | head -1 || true)
       [[ -n "$bhv" ]] || continue
       # chain behavior = referenced anywhere in 01-spec OUTSIDE the ledger section
-      if awk '/^#{1,6} /{f=($0 ~ /拆除\/豁免登记簿/); next} !f' "$spec" | grep -q "$bhv"; then
+      if grep -q "$bhv" <(awk '/^#{1,6} /{f=($0 ~ /拆除\/豁免登记簿/); next} !f' "$spec"); then
         if ! { grep -q '00\.5' <<< "$row" && grep -q '确认' <<< "$row"; }; then
           e108="行为豁免 $bhv touches a real business chain but carries no inline 00.5 追加沟通轮确认 reference — waivers must not transit (豁免演示数据≠豁免演示所走真实链路) (standards §2.5 stage 2, v3.68.0; narrowed v3.70.0)"
           break
@@ -528,7 +528,8 @@ confirmation_gate_reason() { # <id> <dir>
     CONFIRM_REASON="missing $comm05"
     return 0
   fi
-  if grep -qE "^##[[:space:]]+${id}([[:space:]]|\$)" "$d/00-intent.md" 2>/dev/null; then
+  local intent_f; intent_f=$(dp "$d" 00-intent.md)
+  if [[ -f "$intent_f" ]] && grep -qE "^##[[:space:]]+${id}([[:space:]]|\$)" "$intent_f" 2>/dev/null; then
     # batch member (§1.1): the shared 00.5 must carry THIS change's own anchor
     # section — a sibling's confirmation never counts (fail-closed). The
     # section runs to the NEXT SIBLING ANCHOR (not the next h2): member
@@ -551,7 +552,7 @@ confirmation_gate_reason() { # <id> <dir>
       # branch fires whenever 00-intent carries the anchor, even for a
       # single-member/独立 directory; the roster-accurate wording lives in the
       # roster branch below.
-      CONFIRM_REASON="$id declares a ## $id anchor in 00-intent (batch-shaped) but its own ## $id anchor is missing in $comm05 — fail-closed: sibling/absent confirmations never count (§2.17.2d)"
+      CONFIRM_REASON="$id declares a ## $id anchor in ${intent_f##*/} (batch-shaped) but its own ## $id anchor is missing in $comm05 — fail-closed: sibling/absent confirmations never count (§2.17.2d)"
       return 0
     fi
   else
@@ -596,15 +597,15 @@ confirmation_gate_reason() { # <id> <dir>
     local a05
     for a05 in 影响范围 风险 候选方案与取舍 测试思路; do
       grep -qE "^(#{1,6}[[:space:]]*$a05([[:space:]]|\$)|[[:space:]]*[-*][[:space:]]+\*\*$a05\*\*)" <<< "$scope05" \
-        || { CONFIRM_REASON="00.5 substance: missing '$a05' anchor (five-element round-1, §2.17.2d v3.60.0)"; return 0; }
+        || { CONFIRM_REASON="${comm05##*/} substance: missing '$a05' anchor (five-element round-1, §2.17.2d v3.60.0)"; return 0; }
     done
   fi
   return 0
 }
 is_v5_core_layout() { [[ -s "$1/01-brief.md" && ! -e "$1/00-intent.md" ]]; }
-# Dual-name resolution: the v5 piece first, the legacy name as fallback. ONE
-# resolver, every call site shares it, so both layouts run the SAME check bodies
-# and the same violation blocks with the same code (no second copy of a lane).
+# Dual-name resolution by LAYOUT — the same predicate as is_v5_core_layout, so a mixed
+# dir (v5 + legacy pieces side by side) resolves to the legacy name and the create path
+# of every fix rule never writes a legacy piece into a v5 five-core dir. ONE resolver.
 dp() { # <change-dir> <legacy-name> -> resolved artifact path
   local d="$1" n="$2" v=""
   case "$n" in
@@ -614,7 +615,7 @@ dp() { # <change-dir> <legacy-name> -> resolved artifact path
     07-review-report.md) v=04-review.md ;;
     06-delivery-summary.md|06.5-deployment-config.md|09-changelog.md) v=05-delivery.md ;;
   esac
-  [[ -n "$v" && -e "$d/$v" ]] && { printf '%s' "$d/$v"; return 0; }
+  [[ -n "$v" && -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]] && { printf '%s' "$d/$v"; return 0; }
   printf '%s' "$d/$n"
 }
 # fail-closed: this file owns dp — a mixed install that dropped it must never turn
@@ -692,7 +693,7 @@ validate_artifact_content() {
   # v3.84.0 (CHG-111, REQ-1165, N4): every new write path must declare its
   # relation to existing same-family implementations (reuse + anchor, or why
   # different). Comment legends don't count — strip before grep (E93 lesson).
-  sed 's/<!--[^>]*-->//g' "$(dp "$d" 03-modification-plan.md)" 2>/dev/null | grep -q "既有范式关系" \
+  grep -q "既有范式关系" <(sed 's/<!--[^>]*-->//g' "$(dp "$d" 03-modification-plan.md)" 2>/dev/null) \
     || gate_soft GATE-E122 "$d/03-modification-plan.md missing 既有范式关系 section or declaration (standards §2.5 stage 3, v3.84.0 CHG-111)"
   grep -qE "TC-[0-9]+" "$(dp "$d" 04-test-scripts.md)" \
     || gate_soft GATE-E08 "$d/04-test-scripts.md has no TC- numbering (A-layer acceptance, standards §2.5)"
@@ -1283,13 +1284,13 @@ bug_p3_lightweight() { # <group-or-batch-dir> [<BUG-id>] -> 0 if channel applies
   re=$(printf '%s' "$gid" | sed 's/[.[\*^$]/\\&/g')
   if [[ -n "$gid" ]]; then
     [[ -s "$dir/01-diagnosis.md" ]] || return 1
-    awk -v id="$re" '
+    grep -qE '^severity:[[:space:]]*P3[[:space:]]*$' <(awk -v id="$re" '
       $0 ~ ("^##[[:space:]]+" id "([[:space:]]|$)") { on=1; next }
       on && /^##[[:space:]]/ { on=0 }
       on { print }
-    ' "$dir/01-diagnosis.md" 2>/dev/null | head -20 | grep -qE '^severity:[[:space:]]*P3[[:space:]]*$'
+    ' "$dir/01-diagnosis.md" 2>/dev/null | head -20)
   else
-    head -20 "$dir/01-diagnosis.md" 2>/dev/null | grep -qE '^severity:[[:space:]]*P3[[:space:]]*$'
+    grep -qE '^severity:[[:space:]]*P3[[:space:]]*$' <(head -20 "$dir/01-diagnosis.md" 2>/dev/null)
   fi
 }
 die_e81() { gate_soft GATE-E81 "$*"; }
@@ -1670,7 +1671,7 @@ validate_master_backfill() { # change-dir
   for p in "${masters[@]}"; do
     row=$(grep -m1 -E "^- \[[ x]\] ${p}([^0-9]|$)" "$ch" || true)
     [[ -n "$row" ]] || die "GATE-E60: cannot finish: 项目总册回填清单 missing row for $p (standards §1.3)"
-    echo "$row" | grep -qE "^- \[x\]|未命中" \
+    grep -qE "^- \[x\]|未命中" <(echo "$row") \
       || die "GATE-E61: cannot finish: 项目总册回填清单 row $p is neither '[x]' nor '未命中（理由）' (standards §1.3)"
   done
 }
@@ -1731,8 +1732,7 @@ stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 o
   stage_close_enabled || { echo "agent-gate: stage close disabled (AGENT_GUARD_STAGE_CLOSE=0)"; return 0; }
   d=$(change_dir "$id")
   reason=""
-  printf '%s\n' "$(cat "$(dp "$d" 00.5-communication.md)" 2>/dev/null)" \
-    | grep -qE '(确认状态|confirmation)[[:space:]]*(：|:)[[:space:]]*(已整体确认|confirmed)' \
+  grep -qE '(确认状态|confirmation)[[:space:]]*(：|:)[[:space:]]*(已整体确认|confirmed)' <(printf '%s\n' "$(cat "$(dp "$d" 00.5-communication.md)" 2>/dev/null)") \
     || reason="00.5 has no user-overall-confirmation record"
   if [[ -z "$reason" ]]; then
     os=$(grep -E '子 Agent 放行' "$(dp "$d" 09-changelog.md)" 2>/dev/null | grep -vc '待' || true)
@@ -1818,8 +1818,7 @@ confirm_required_check() { # <id> <code> — E129 (staged) / E130 (preflight) fo
   [[ -d "$d" ]] || return 0
   risk=$(sed -n 's/.*"risk_level":[[:space:]]*"\(L[0-3]\)".*/\1/p' "$d/00-governance.json" 2>/dev/null | head -1)
   case "$risk" in L2|L3) ;; *) return 0 ;; esac
-  printf '%s\n' "$(cat "$(dp "$d" 00.5-communication.md)" 2>/dev/null)" \
-    | grep -qE '(确认状态|confirmation)[[:space:]]*(：|:)[[:space:]]*(已整体确认|confirmed)' \
+  grep -qE '(确认状态|confirmation)[[:space:]]*(：|:)[[:space:]]*(已整体确认|confirmed)' <(printf '%s\n' "$(cat "$(dp "$d" 00.5-communication.md)" 2>/dev/null)") \
     && return 0
   if [[ "$code" == "E129" ]]; then
     die "GATE-E129: $id is $risk but 00.5 has no user-overall-confirmation — expected: '确认状态：已整体确认' before code evidence enters the staged face; allowed: record the user's overall confirmation; fix: present the communication draft and record it, then re-run; ref: CHG-125 P2-3 / standards §2.17.2d"

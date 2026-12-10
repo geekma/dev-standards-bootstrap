@@ -1974,6 +1974,18 @@ EOT
     "$([[ $(grep -cE 'cp -c -pR|cp --reflink=auto' "$ROOT/tests/run-tests.sh") -ge 1 ]] && echo 1 || echo 0)"
   report "T87 TC-10088 audit-standards-src defines run_audit_rules engine" 1 \
     "$(grep -c '^run_audit_rules()' "$ROOT/tests/audit-standards-src.sh")"
+  # CHG-180 REQ-1823：gate lib 管道谓词清零 + 进程替换形态命中/未命中各 20 次恒定
+  report "T87 TC-1862 zero piped grep -q predicates remain in the gate libs" 0 \
+    "$(awk '{n=gsub(/[^|]\|[[:space:]]*grep -q/,"&"); s+=n} END{print s+0}' "$ROOT"/resources/templates/agent-gate.sh "$ROOT"/resources/templates/lib-gate-*.sh)"
+  _t87_180f=$(mktemp "${TMPDIR:-/tmp}/t87-180.XXXXXX"); printf '<!-- 既有范式关系 -->\n## 既有范式关系\n- 未命中\n' > "$_t87_180f"
+  _t87_180ok=0; _t87_180no=0
+  for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    ( set -euo pipefail; grep -q '既有范式关系' <(sed 's/<!--[^>]*-->//g' "$_t87_180f" 2>/dev/null) ) && _t87_180ok=$((_t87_180ok+1))
+    ( set -euo pipefail; grep -q 'ZZZ_不存在的模式_ZZZ' <(sed 's/<!--[^>]*-->//g' "$_t87_180f" 2>/dev/null) ) || _t87_180no=$((_t87_180no+1))
+  done
+  rm -f "$_t87_180f"
+  report "T87 TC-1862 the process-substitution hit side is 20/20 deterministic" 20 "$_t87_180ok"
+  report "T87 TC-1862 the process-substitution miss side is 20/20 deterministic" 20 "$_t87_180no"
 }
 
 section_T88() {
@@ -2231,6 +2243,38 @@ section_T88() {
   rm -rf "$_t88_cc"
   bash "$ROOT/resources/templates/uninstall-standards.sh" --help >/dev/null 2>&1; report "T88 CHG-175 uninstall-standards --help exits 0" 0 $?
   bash "$ROOT/scripts/release.sh" --help >/dev/null 2>&1; report "T88 CHG-175 release.sh --help exits 0" 0 $?
+  # ---- CHG-180 (v5.2.0): REQ-1814 release.sh 逐载体校验 + REQ-1819 快照标注 + REQ-1821 ----
+  _t88_180a=$(seed_release_tree ds-ahead)
+  _t88_o=$( cd "$_t88_180a" && bash scripts/release.sh bump 9.9.9 2>&1 ); _t88_rc=$?
+  report "T88 TC-1851 bump no longer early-exits when only the DS footer is ahead" "0:0:6" \
+    "$_t88_rc:$(grep -c 'already at' <<< "$_t88_o"):$(for _m in "$_t88_180a"/resources/methodologies/*.md; do grep -q '规范版本：v9.9.9' "$_m" && echo 1; done | wc -l | tr -d ' ')"
+  _t88_180b=$(seed_release_tree at-target)
+  _t88_180h1=$( cd "$_t88_180b" && find . -type f | sort | xargs cksum 2>/dev/null | cksum )
+  _t88_o=$( cd "$_t88_180b" && bash scripts/release.sh bump 9.9.9 2>&1 ); _t88_rc=$?
+  _t88_180h2=$( cd "$_t88_180b" && find . -type f | sort | xargs cksum 2>/dev/null | cksum )
+  report "T88 TC-1852 bump exits 0 with already-at and rewrites nothing when every carrier is at target" "0:1:0" \
+    "$_t88_rc:$(grep -c 'already at v9.9.9' <<< "$_t88_o"):$([[ "$_t88_180h1" == "$_t88_180h2" ]] && echo 0 || echo 1)"
+  _t88_180c=$(seed_release_tree inconsistent)
+  _t88_180h1=$( cd "$_t88_180c" && find . -type f | sort | xargs cksum 2>/dev/null | cksum )
+  _t88_o=$( cd "$_t88_180c" && bash scripts/release.sh bump 9.9.9 2>&1 ); _t88_rc=$?
+  _t88_180h2=$( cd "$_t88_180c" && find . -type f | sort | xargs cksum 2>/dev/null | cksum )
+  report "T88 TC-1853 inconsistent carriers exit 2, name the carriers and rewrite nothing" "2:1:0" \
+    "$_t88_rc:$(grep -c 'SKILL.md = v5.0.9' <<< "$_t88_o"):$([[ "$_t88_180h1" == "$_t88_180h2" ]] && echo 0 || echo 1)"
+  rm -rf "$_t88_180a" "$_t88_180b" "$_t88_180c"
+  _t88_180hg="$ROOT/docs/changes/CHG-179/hard-gate-set.md"
+  if [[ -s "$_t88_180hg" ]]; then
+    report "T88 TC-1858 the snapshot banner, the authority pointer and the original figures are all in place" "1:1:6" \
+      "$(grep -c 'W6-b 时点快照，非活文档' "$_t88_180hg"):$(grep -c 'policy --hard-codes' "$_t88_180hg"):$(grep -oE '\b(159|157|92|39|120|25)\b' "$_t88_180hg" | sort -u | wc -l | tr -d ' ')"
+  else
+    echo "SKIP TC-1858: hard-gate-set.md absent (docs/ is gitignored — fresh-clone safe)"
+  fi
+  # 自带最小 corpus：mutation-check 的夹具副本没有 gitignored 的 docs/，缺 corpus 时脚本在
+  # `--reviews` 守卫之前就 exit 2，断言会恒绿（反例无法翻转）。
+  _t88_180corp=$(mktemp -d "${TMPDIR:-/tmp}/t88-180corp.XXXXXX"); mkdir -p "$_t88_180corp/bugs/BUG-1"; printf '# diag\n' > "$_t88_180corp/bugs/BUG-1/01-diagnosis.md"
+  bash "$ROOT/scripts/dev/defect-replay.sh" --corpus "$_t88_180corp" --reviews "$ROOT/docs/changes/CHG-NOPE" --no-mutation --no-baseline --json >/dev/null 2>&1
+  report "T88 TC-1860 an explicit missing --reviews path fails closed" 2 $?
+  rm -rf "$_t88_180corp"
+  report "T88 TC-1860 scripts/dev still holds the A78 18-script set" 18 "$(ls "$ROOT/scripts/dev"/*.sh | wc -l | tr -d ' ')"
   cd "$ROOT"
 }
 

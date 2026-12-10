@@ -33,8 +33,9 @@
 - **测试思路**：<TC 清单与期望>
 
 ## 需求追溯（RTVM）
-| REQ | DES | T | TC |
-|---|---|---|---|
-| <REQ-xxx> | <DES-xxx> | <T-xxx> | <TC-xxx> |
+| REQ | DES | T | TC | 行为类 |
+|---|---|---|---|---|
+| <REQ-xxx> | <DES-xxx> | <T-xxx> | <TC-xxx> |  |
 
 > 四维占位不算编号：填写后须为 `REQ-<数字>` / `DES-<数字>` / `T-<数字>` / `TC-<数字>`。
+> `行为类` 只填 `true` 或 `false`（机器按表头读该列生成 `rtvm.json` 的 `behavior`）；未填（含本模板占位行）→ `rtvm import` fail-closed 报错，不得视为已通过。

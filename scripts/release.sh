@@ -116,12 +116,78 @@ check() {
   [[ "$fail" -eq 0 ]]
 }
 
+# REQ-1814 (CHG-180): the declared carrier sites — the same sites check()
+# asserts and bump() rewrites. Each site reports the version it actually
+# carries, so one hand-edited carrier can no longer make bump() early-exit
+# while the rest of the version chain silently drifts. A file that exists but
+# carries no version at a declared site reports an empty version, so bump
+# refuses instead of guessing an `old`. A missing file emits nothing (check()
+# reports it at the end, exactly as before).
+_site() { # <file> <sed -E script> -> "<file><TAB><version>"
+  local f="$1" expr="$2" v
+  [[ -f "$f" ]] || return 0
+  v=$(sed -nE "$expr" "$f" 2>/dev/null | head -1)
+  printf '%s\t%s\n' "$f" "$v"
+}
+
+carrier_sites() { # -> one "<file><TAB><version>" line per declared site
+  local f
+  _site SKILL.md 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p'
+  _site SKILL.md 's/.*当前携带规范版本 v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site SKILL.md 's/.*当前携带版本：v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site SKILL.md 's/.*当前携带版本 v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site README.md 's|.*badge/Standards-v([0-9]+\.[0-9]+\.[0-9]+)-green\.svg.*|\1|p'
+  _site README.md 's/.*Full standards document v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site README.md 's/.*\*\*Standards Version:\*\* v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site README.zh-CN.md 's|.*badge/规范版本-v([0-9]+\.[0-9]+\.[0-9]+)-green\.svg.*|\1|p'
+  _site README.zh-CN.md 's/.*完整规范文档 v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site README.zh-CN.md 's/.*\*\*规范版本：\*\* v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site resources/AGENTS.md 's/.*当前对应规范版本：v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site resources/DEVELOPMENT_STANDARDS.md 's/.*规范版本：v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  _site resources/METHODOLOGY.md 's/.*规范版本：v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  for f in resources/methodologies/*.md; do
+    [[ -e "$f" ]] || continue
+    _site "$f" 's/.*规范版本：v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p'
+  done
+  for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json; do
+    _site "$f" 's/.*"version": "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p'
+  done
+  # QUICK-REFERENCE.md states the current version only, so EVERY literal in it
+  # is a carrier site (bump rewrites them all) — report each one.
+  if [[ -f QUICK-REFERENCE.md ]]; then
+    local n=0 v
+    while IFS= read -r v; do
+      n=$((n+1)); printf 'QUICK-REFERENCE.md\t%s\n' "$v"
+    done < <(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' QUICK-REFERENCE.md 2>/dev/null | sed 's/^v//')
+    [[ "$n" -gt 0 ]] || printf 'QUICK-REFERENCE.md\t\n'
+  fi
+}
+
 bump() {
   local old new; new="${1:-}"
   [[ "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: release.sh bump <X.Y.Z>" >&2; exit 2; }
-  old=$(footer_version resources/DEVELOPMENT_STANDARDS.md)
-  [[ -n "$old" ]] || { echo "release: cannot read DS footer version" >&2; exit 2; }
-  [[ "$old" != "$new" ]] || { echo "release: already at v$new" >&2; exit 0; }
+  # `old` comes from the carriers themselves, not from the DS footer alone: a
+  # hand-edited DS footer used to satisfy the early-exit and leave every other
+  # carrier on the previous version (check() was never reached).
+  local _f _v _sites=0 _stale=0 _distinct=0 _seen=" " _report=""
+  while IFS=$'\t' read -r _f _v; do
+    _sites=$((_sites+1))
+    if [[ -z "$_v" ]]; then
+      echo "release: cannot read a version from carrier $_f" >&2; exit 2
+    fi
+    if [[ "$_v" == "$new" ]]; then continue; fi
+    _stale=$((_stale+1))
+    case "$_report" in *"  $_f = v$_v"$'\n'*) ;; *) _report="${_report}  $_f = v$_v"$'\n' ;; esac
+    case "$_seen" in *" $_v "*) ;; *) _seen="$_seen$_v "; _distinct=$((_distinct+1)) ;; esac
+  done < <(carrier_sites)
+  [[ "$_sites" -gt 0 ]] || { echo "release: no carrier sites found — refusing to rewrite" >&2; exit 2; }
+  if [[ "$_stale" -eq 0 ]]; then echo "release: already at v$new" >&2; exit 0; fi
+  if [[ "$_distinct" -gt 1 ]]; then
+    echo "release: carriers disagree on the current version — refusing to rewrite:" >&2
+    printf '%s' "$_report" >&2
+    exit 2
+  fi
+  old="${_seen# }"; old="${old% }"
   # The changelog row is authored, not generated. Require it before touching carriers.
   if ! grep -qE "^\| v${new//./\\.} " resources/STANDARDS_CHANGELOG.md; then
     echo "release: add the v$new row to resources/STANDARDS_CHANGELOG.md first (prose is human-authored)" >&2

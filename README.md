@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/Standards-v5.1.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/Standards-v5.2.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -248,7 +248,7 @@ dev-standards-bootstrap/
 └── resources/
     ├── AGENTS.md                           # Entry point for AI agents (copied to target repo root)
     ├── CLAUSE_REGISTRY.md                  # Clause registry: machine index of standards clauses (Rxx id + filename::anchor + type vocab); DS stays the sole prose authority; feeds reading-pack generator (v3.46.0)
-    ├── DEVELOPMENT_STANDARDS.md             # Full standards document v5.1.0 (copied to docs/)
+    ├── DEVELOPMENT_STANDARDS.md             # Full standards document v5.2.0 (copied to docs/)
     ├── STANDARDS_CHANGELOG.md              # Standards upgrade history (sole home of §2.14 upgrade log, v3.8.0; copied to docs/)
     ├── METHODOLOGY.md                       # Methodology selection guide: M0-M3 levels + stage x methodology x applicable / not-applicable table (copied to docs/)
     ├── STAGE_PLAYBOOK.md                    # Stage playbook: operational detail carried over from DS §2.5 / §2.16.6 (clause authority stays in DS; copied to docs/)
@@ -326,7 +326,7 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 | Job | Command & Role |
 |---|---|
 | **Standards self-audit** | Verifies version chain, keyword matrices, and consistency invariants (assertions: 843) |
-| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2709 golden-case assertions, bash + git only) |
+| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2738 golden-case assertions, bash + git only) |
 
 ```bash
 bash tests/run-tests.sh -j 4         # run full golden-case suite in parallel
@@ -344,7 +344,7 @@ Licensed under the [MIT License](LICENSE).
 
 <div align="center">
 
-**Standards Version:** v5.1.0 | **Last Updated:** 2026-12-10 | **Maintainer:** [geekma](https://x.com/geekma) | **Email:** geekma@gmail.com
+**Standards Version:** v5.2.0 | **Last Updated:** 2026-12-10 | **Maintainer:** [geekma](https://x.com/geekma) | **Email:** geekma@gmail.com
 
 [Report Bug](../../issues) | [Request Feature](../../issues) | [Read the Standards](resources/DEVELOPMENT_STANDARDS.md) | [Changelog](resources/STANDARDS_CHANGELOG.md)
 

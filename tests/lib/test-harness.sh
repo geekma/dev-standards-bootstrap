@@ -176,16 +176,46 @@ EOF
 - T-001: do something（依赖: 无；里程碑: M1）
 - 评审输入: 变更文件清单 + 待核对产物 + 行号锚点（§2.2 输入契约）
 EOF
-  cat > "$d/04-test-scripts.md" <<'EOF'
+  # CHG-180 REQ-1812：04 每条 TC 须恰好一条映射声明（file:line 存在 + 该行首词 report/check_output
+  # + 首个字符串参数逐字等于声明的断言名）。夹具自带断言文件与声明，使经 seed_artifacts 建的
+  # 夹具默认合规；缺声明 / 名不符 / 行号越界仍由门禁转红（执法强度不变）。
+  cat > "$d/04-test-scripts.md" <<EOF
 # tests
 > 交付触发点：testplan 阶段交付；下游输入：开发与 05/07
 > 背景输入：02 业务影响 + 03 的 DES-001 + 01.5 的 DES/T 行
 - TC-001: sample case
+  由既有断言 docs/changes/$id/04-assertions.sh:1 承担（断言名：seed fixture sample case is seeded）
 ## 用例矩阵
 覆盖维度: 正常流 / 边界 / 异常
 ## 业务场景清单
 - SC-001: sample scenario（覆盖: TC-001）
 EOF
+  printf 'report "seed fixture sample case is seeded" 1 "$(grep -c "^- TC-001" docs/changes/%s/04-test-scripts.md)"\n' "$id" > "$d/04-assertions.sh"
+}
+
+# CHG-180 REQ-1812：夹具覆写 04 后补齐 TC→断言映射声明（seed_artifacts 的声明随覆写丢失）。
+# _tc_map_check 三要件：文件在位 / 行号 ≤ 行数 / 该行首词 report|check_output / 首个字符串参数逐字
+# 等于声明的断言名；每条 TC 恰好一条（叠加成 2 条会被机检拒收）。块归属判据与门禁 awk 同源：
+# 声明行自带 TC 编号 → 归入该 TC 自己的块；块内已有声明的 TC 跳过，断言文件只追加（行号从现长起算）。
+seed_tc_map() { # <04-file>
+  local f="$1" af tc n=0 add=""
+  [[ -s "$f" ]] || return 0
+  af="$(dirname "$f")/04-assertions.sh"
+  [[ -f "$af" ]] && n=$(wc -l < "$af" | tr -d '[:space:]')
+  while IFS= read -r tc; do
+    n=$(( n + 1 ))
+    printf 'report "fixture %s is covered" 1 1\n' "$tc" >> "$af"
+    add="${add}- ${tc}: 由既有断言 ${af}:${n} 承担（断言名：fixture ${tc} is covered）
+"
+  done < <(awk '
+    { d = ($0 ~ /由既有断言[[:space:]]*[^[:space:]]+:[0-9]+[[:space:]]*承担（断言名：[^）]*）|新增断言[[:space:]]*[^[:space:]]+/)
+      if (match($0, /TC-[0-9]+/)) { id = substr($0, RSTART, RLENGTH); if (!(id in seen)) { ord[++cnt] = id; seen[id] = 1 }
+        if (d) has[id] = 1; cur = id; next }
+      if ($0 ~ /^#+ /) { cur = ""; next }
+      if (cur != "" && d) has[cur] = 1 }
+    END { for (i = 1; i <= cnt; i++) if (!(ord[i] in has)) print ord[i] }' "$f")
+  [[ -n "$add" ]] || return 0
+  printf '\n## TC 断言映射\n%s' "$add" >> "$f"
 }
 
 commit_all() { # message
@@ -393,6 +423,34 @@ t_install_session_gate() { # -> sandbox scripts/session-gate.sh (target-repo-rea
 
 t_tc_landing() { # <04-file> <test-file> — append the TC 落点清单 face to a seeded 04
   printf '\n## TC 落点清单\n\n- TC-001: %s（类型：自动化）\n' "$2" >> "$1"
+}
+
+# CHG-180：gate lib 单进程运行态入口（行为类断言用）。source 三件套后 eval <body>，cwd 保持 $ROOT。
+g180_libs() { # <body> -> stdout+stderr of the body
+  bash -c 'R="$1"; shift; . "$R/resources/templates/lib-json.sh"; . "$R/resources/templates/lib-gate-docs.sh"; . "$R/resources/templates/lib-gate-evidence.sh"; eval "$1"' _ "$ROOT" "$1" 2>&1
+}
+
+# CHG-180 REQ-1814：release.sh 逐载体校验三态临时树（仓外、无 git、不污染源仓）。
+# 载体面直接取自 $ROOT，故 check() 的 15 项全部生效；changelog 顶部插 v9.9.9 行满足 bump 前置。
+seed_release_tree() { # <ds-ahead|at-target|inconsistent> -> 打印临时树根
+  local t m="${1:-at-target}"
+  t=$(mktemp -d "${TMPDIR:-/tmp}/rel-tree.XXXXXX") || return 1
+  # 临时树若落在某个 git 仓内（mutation-check 把 TMPDIR 指进夹具副本），check() 的「载体被 git 跟踪」
+  # 项会误红——换到仓外重建，保持「无 git → 该项跳过」的既有语义。
+  git -C "$t" rev-parse --git-dir >/dev/null 2>&1 && { rm -rf "$t"; t=$(mktemp -d "/tmp/rel-tree.XXXXXX") || return 1; }
+  rsync -a --exclude '.git' --exclude 'docs' --exclude 'tests' --exclude '.agent-state' --exclude '.tmp' --exclude 'rel-tree.*' "$ROOT/" "$t/" >/dev/null 2>&1 || return 1
+  awk '/^\| v[0-9]/{ if (!d) { print "| v9.9.9 | fixture | x |"; d=1 } } { print }' \
+    "$t/resources/STANDARDS_CHANGELOG.md" > "$t/resources/STANDARDS_CHANGELOG.md.t" \
+    && mv "$t/resources/STANDARDS_CHANGELOG.md.t" "$t/resources/STANDARDS_CHANGELOG.md"
+  case "$m" in
+    ds-ahead) sedi 's/规范版本：v[0-9.]*/规范版本：v9.9.9/' "$t/resources/DEVELOPMENT_STANDARDS.md" ;;
+    at-target) ( cd "$t" && bash scripts/release.sh bump 9.9.9 >/dev/null 2>&1 ) ;;
+    inconsistent)
+      ( cd "$t" && bash scripts/release.sh bump 9.9.9 >/dev/null 2>&1 )
+      sedi 's/^version: [0-9.]*$/version: 5.0.9/' "$t/SKILL.md"
+      sedi 's|badge/Standards-v[0-9.]*-green|badge/Standards-v5.1.0-green|' "$t/README.md" ;;
+  esac
+  printf '%s' "$t"
 }
 
 

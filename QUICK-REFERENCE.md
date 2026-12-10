@@ -1,6 +1,6 @@
 # Quick Reference — 常用门禁速查卡
 
-> v5.1.0 增量：v5 五核布局为**默认**（L0/L1 三件 / L2/L3 六件）；Tier 三分级经 `gate_soft` 接管运行时；`reopen`/`policy --hard-codes`/`static_checks`/metrics 4 指标见文末「v5 布局与遥测速查」与「Tier 三分级运行时速查」。
+> v5.2.0 增量：行为类改由 `rtvm.json` 行内显式 `behavior` 权威判定（语义通道仅辅助）；RTVM 解析按全表头名映射、缺 `行为类` 列 fail-closed；`dp` 双名按布局统一判定；gate lib 管道谓词清零改进程替换。v5 五核布局仍为**默认**（L0/L1 三件 / L2/L3 六件），Tier 三分级经 `gate_soft` 接管运行时；要点见文末三节。
 
 > 适用于任意 Agent 客户端与 macOS / Linux / Windows Git Bash 环境；核心原则：**先立项建档 → 再改源码 → 用真命令拿实测输出**。
 
@@ -41,7 +41,7 @@
 | `AGENT_GUARD_ALLOW_CAUSAL_SKIP` | L2/L3 DAG 因果序应急豁免 | `1` / `0` |
 | `AGENT_GUARD_FORCE_OS` | 覆盖平台检测（跨平台测试/兼容用） | `Darwin` / `Linux` / `MINGW64_NT` |
 
-## v5 布局与遥测速查（v5.1.0）
+## v5 布局与遥测速查（v5.2.0）
 
 - `scripts/new-change <CHG> --risk L0|L1|L2|L3`：v5 五核为**默认布局**——L0/L1 生成 `00-governance.json`/`01-brief`/`03-verify` + `rtvm.json`，L2/L3 再加 `02-design`/`04-review`/`05-delivery`；`--legacy-layout` 退回 14 件旧路径（与 `--v5`/`--core-layout` 互斥，`NC-E03`；`.agent-governance.yml` 显式 `layout: legacy` 同效）。
 - `scripts/agent-gate reopen <CHG> [--reason <text>]`：显式重开已闭环变更（须重跑验证与独立评审）。
@@ -52,9 +52,19 @@
 - v5 布局的 `risk_level` 为**作者自述**；敏感面由 `check_staged_diff_guard`（E28）自动升档并与自述交叉校验；v5 与 legacy 在 E49/E85/E50/E51/E44/E46/E59/E82/E19 **同码同判**（`dp` 双名解析）。
 - 版本锚：派生链 `docs/DEVELOPMENT_STANDARDS.md` 页脚 → 源仓 `resources/DEVELOPMENT_STANDARDS.md` → `SKILL.md` → `AGENT_GUARD_STANDARDS_VERSION=<x.y.z>`；全不可得时写 `0.0.0`（= 未知锚）：冷 holistic 校验按**武装**处理（fail-closed），其余版本锚定规则按存量豁免。
 
-## Tier 三分级运行时速查（v5.1.0）
+## Tier 三分级运行时速查（v5.2.0）
 
-- 四档账本：`Tier0-Usage`（14 码，纯 CLI 参数校验，运行时仍硬阻断但排除出硬门三口径）/ `Tier1-AutoFix`（50 码，账本标可修，运行时仍硬阻断）/ `Tier2-HardBlock`（39 码）/ `Tier3-Retire`（59 码，站点降级为 WARN）。
+- 四档账本：`Tier0-Usage`（15 码，纯 CLI 参数校验，运行时仍硬阻断但排除出硬门三口径）/ `Tier1-AutoFix`（50 码，账本标可修，运行时仍硬阻断）/ `Tier2-HardBlock`（39 码）/ `Tier3-Retire`（58 码，站点降级为 WARN）。
 - `gate_soft <code> <msg> [<site>]` 判据顺序：① denylist（`<code>` 或 `<code>@<site>`）→ 硬阻断；② `gate-policy.tsv` 第 11 列 tier；③ `Tier3-Retire` → WARN + `.agent-state/gate-friction.tsv`（kind=WARN）；④ 其它/未知 tier → 硬阻断（fail-closed）。
 - 站点键 = 调用栈**首个非包装帧**（`die_eNN`/`e17_refuse`/`stage_gate_fail` 等包装不把多个调用点塌缩成同一键）；denylist 支持 `code@site` 细粒度加固。
 - `scripts/agent-gate policy --hard-codes [--json]`：三口径硬门计数 `tier2_plus_denylist` / `unique_codes_with_die_site` / `physical_throw_sites`（均排除 `Tier0-Usage`）。
+- `GATE-E01`（非 Git 仓库）归 `Tier0-Usage`：消除 `severity=hard` × `Tier3-Retire` 组合——纯 CLI 参数校验不再与降级档并存。
+
+## 行为类与解析速查（v5.2.0）
+
+- **行为类权威通道**：`rtvm.json` 行内显式 `behavior`（`true` / `false`）；语义通道降级为仅对无 `rtvm` 行的 REQ 生效；缺字段、非法取值与防低报一律 fail-closed；`rtvm import` 往返保 `behavior`。
+- **RTVM 解析按全表头名定位**（`REQ` / `DES` / `TASK` 或 `T` / `TC` / `验证状态` 或 `状态` / `行为类` 或 `behavior` 或 `行为`），不按列序；v5、legacy、entry 三形态统一可解析；表头缺 `行为类` 列 → `rtvm import` / `check` fail-closed（旧 5 列表须补列）。
+- **TC→断言映射机检**：`04` 的每条 TC 须带 `cmd:` + 期望断言 + 实跑记录三要件；`rtvm.json` 的 `status` 由机器回填；「计划声明了不存在的 TC」为机器可检。
+- **双名唯一权威 `dp`**：按布局判定——v5 名仅在 `01-brief.md` 非空且 `00-intent.md` 不存在时命中；混合目录（v5 与 legacy 件并存）取 legacy 名（fail-closed）；`_ui_dp` 委托 `dp`，缺失即致命退出而非静默空转。
+- **空 / 歧义变更目录**跑 `agent-gate fix` 直接 `rc=2` 拒绝（不再静默落 legacy 骨架），须先 `scripts/new-change`。
+- **谓词写法**：gate lib 一律用进程替换 `<(…)`，不再用「生产者接管道再 `grep -q`」（管道形态实测 33/40 竞态失败，进程替换 0/40）。

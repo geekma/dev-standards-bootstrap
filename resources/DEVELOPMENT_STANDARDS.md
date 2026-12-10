@@ -63,7 +63,7 @@
 
 ### 1.2 独立 RTVM 矩阵文件与编号顺序规范
 
-各类编号（REQ/DES/TASK/CHG/TC/SC/BUG/CFG/DB/FU）连续递增、不跳号重号，历史不重排；唯一形状=`templates/entry/01.5-rtvm-matrix.md`（`rtvm.json`）。
+各类编号（REQ/DES/TASK/CHG/TC/SC/BUG/CFG/DB/FU）连续递增、不跳号重号，历史不重排；唯一形状（含 `行为类` 列）=`templates/entry/01.5-rtvm-matrix.md`（`rtvm.json`）。
 
 | 维度（连续递增、不跳号、不重号） |
 |---|
@@ -217,4 +217,4 @@ P0 可先修，24h 内补全 `09`/RTVM/`06.5` 与复盘。
 | 覆盖历史 / 改已闭合 CHG / 降级风险 | 🔴 | §2.15/§0.5 拦截 |
 | 缺 01.5 / 缺总册 / 摘要代逐项勾选 | 🔴 | 门禁 4/§2.16.6 拦截 |
 
-*规范版本：v5.1.0 | 更新时间：2026-12-10 | 全局维护责任人：geekma (geekma@gmail.com)*
+*规范版本：v5.2.0 | 更新时间：2026-12-10 | 全局维护责任人：geekma (geekma@gmail.com)*

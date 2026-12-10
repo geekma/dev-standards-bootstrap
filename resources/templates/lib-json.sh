@@ -177,36 +177,64 @@ rtvm_json_has() { # <rtvm.json> <REQ|DES|T|TC>
   esac
 }
 
-rtvm_json_unverified() { # <rtvm.json> -> space-separated req ids not verified/waived
+rtvm_json_unverified() { # <rtvm.json> -> space-separated UNIQUE req ids not verified/waived (REQ-1822: sort -u; 空集仍为空)
   local f="${1:-}"
   [[ -s "$f" ]] || return 0
   _rtvm_row_check_awk rows "$f" 2>/dev/null \
-    | awk -F'\t' '$5!="verified" && $5!="waived" { out = (out=="" ? $1 : out " " $1) } END{ if(out!="") print out }'
+    | awk -F'\t' '$5!="verified" && $5!="waived" { print $1 }' | sort -u | tr '\n' ' ' | sed -e 's/[[:space:]]*$//'
 }
 
-rtvm_json_render_md() { # <rtvm.json>
+rtvm_json_render_md() { # <rtvm.json> -> md 表（6 列，含 行为类；逐 row 对象作用域解析，往返保 behavior — REQ-1811 判据 6）
   local f="${1:-}" cid
   rtvm_json_validate "$f" || return 1
   cid=$(sed -nE 's/.*"change_id"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$f" | head -n 1)
-  printf '# %s 需求追踪验证矩阵（RTVM）\n\n| REQ | DES | TASK | TC | 验证状态 |\n|---|---|---|---|---|\n' "${cid:-CHG}"
-  _rtvm_row_check_awk rows "$f" | awk -F'\t' '{
-    st="[ ] 待验证"; if($5=="verified") st="✅ 已验证"; else if($5=="waived") st="豁免"; else if($5=="failed") st="❌ 失败";
-    printf "| `%s` | `%s` | `%s` | `%s` | %s |\n", $1, $2, $3, $4, st
-  }'
+  printf '# %s 需求追踪验证矩阵（RTVM）\n\n| REQ | DES | TASK | TC | 验证状态 | 行为类 |\n|---|---|---|---|---|---|\n' "${cid:-CHG}"
+  awk '
+    function jf(s, k,   re, m) {
+      re = "\"" k "\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""
+      if (match(s, re)) { m = substr(s, RSTART, RLENGTH); sub("^\"" k "\"[[:space:]]*:[[:space:]]*\"", "", m); sub("\"$", "", m); return m }
+      return ""
+    }
+    { s=$0
+      while ((i = index(s, "}")) > 0) { seg = substr(s, 1, i); s = substr(s, i + 1)
+        if (!match(seg, /"req"[[:space:]]*:[[:space:]]*"[^"]*"/)) continue
+        st = jf(seg, "status"); bh = jf(seg, "behavior")
+        lbl = "[ ] 待验证"; if (st == "verified") lbl = "✅ 已验证"; else if (st == "waived") lbl = "豁免"; else if (st == "failed") lbl = "❌ 失败"
+        printf "| `%s` | `%s` | `%s` | `%s` | %s | %s |\n", jf(seg, "req"), jf(seg, "des"), jf(seg, "task"), jf(seg, "tc"), lbl, (bh == "" ? "-" : bh)
+      } }' "$f"
 }
 
-rtvm_md_to_json() { # <01.5-rtvm-matrix.md> <change-id>
+rtvm_md_to_json() { # <01.5-rtvm-matrix.md> <change-id> — 全列按表头名定位（REQ/DES/TASK|T/TC/验证状态|状态/行为类|behavior|行为），不按列序；往返保 behavior；表头缺列 / 取值非法 → fail-closed（REQ-1811 判据 6 / REQ-1816 判据 3）
   local f="${1:-}" cid="${2:-}"
   [[ -s "$f" ]] || { echo "rtvm_md_to_json: missing file '$f'" >&2; return 1; }
   awk -F'|' -v cid="$cid" '
     function trim(s) { gsub(/`/, "", s); gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
     function jesc(s) { gsub(/\\/,"\\\\",s); gsub(/"/,"\\\"",s); return s }
-    BEGIN { n=0; bad=0 }
+    BEGIN { n=0; bad=0; hdr=0; reqcol=0; descol=0; tcol=0; tccol=0; stcol=0; bcol=0 }
     { gsub(/\r/, "") }
     /^[[:space:]]*\|/ {
-      c1=trim($2); c2=trim($3); c3=trim($4); c4=trim($5); c5=trim($6)
+      if (!hdr) { hdr=1
+        for (i=2; i<=NF; i++) {
+          t=trim($i)
+          if (t=="行为类" || t=="behavior" || t=="行为") bcol=i
+          else if (t=="REQ") reqcol=i
+          else if (t=="DES") descol=i
+          else if ((t=="TASK" || t=="T") && tcol==0) tcol=i
+          else if (t=="TC") tccol=i
+          else if ((t=="验证状态" || t=="状态") && stcol==0) stcol=i
+        }
+        if (bcol==0) { printf "rtvm_md_to_json: %s: RTVM 表头缺 行为类/behavior 列 — 补该列后重跑（fail-closed：不写缺字段 json、不静默填 false）\n", FILENAME > "/dev/stderr"; bad++; exit 1 }
+        miss=""
+        if (reqcol==0) miss=miss " REQ"
+        if (descol==0) miss=miss " DES"
+        if (tcol==0) miss=miss " TASK|T"
+        if (tccol==0) miss=miss " TC"
+        if (miss!="") { printf "rtvm_md_to_json: %s: RTVM 表头缺%s 列 — 补该列后重跑（fail-closed：不写缺字段 json、不静默填 false）\n", FILENAME, miss > "/dev/stderr"; bad++; exit 1 }
+        next
+      }
+      c1=trim($reqcol); c2=trim($descol); c3=trim($tcol); c4=trim($tccol); c5=(stcol>0 ? trim($stcol) : "")
       if (c1=="REQ" || c1 ~ /^-+$/) next
-      if (NF < 7 || c1 !~ /^REQ-[0-9]+$/ || c2=="" || c3=="" || (c4!="-" && c4 !~ /^TC-[0-9]+([, ]+TC-[0-9]+)*$/)) {
+      if (c1 !~ /^REQ-[0-9]+$/ || c2=="" || c3=="" || (c4!="-" && c4 !~ /^TC-[0-9]+([, ]+TC-[0-9]+)*$/)) {
         printf "rtvm_md_to_json: %s:%d unparsed RTVM row\n", FILENAME, NR > "/dev/stderr"
         bad++; next
       }
@@ -214,7 +242,11 @@ rtvm_md_to_json() { # <01.5-rtvm-matrix.md> <change-id>
       if (c5 ~ /✅|PASS|Pass|pass|已验|通过/) st="verified"
       else if (c5 ~ /豁免|waive/) st="waived"
       else if (c5 ~ /❌|FAIL|fail|失败/) st="failed"
-      rows[++n]=sprintf("  {\"req\":\"%s\",\"des\":\"%s\",\"task\":\"%s\",\"tc\":\"%s\",\"status\":\"%s\"}", jesc(c1), jesc(c2), jesc(c3), jesc(c4), st)
+      bv=""; cb=tolower(trim($bcol))
+      if (cb=="true" || cb=="是" || cb=="yes" || cb=="y" || cb=="1") bv="true"
+      else if (cb=="false" || cb=="否" || cb=="no" || cb=="n" || cb=="0") bv="false"
+      if (bv=="") { printf "rtvm_md_to_json: %s:%d 行为类 列取值非法（须 true|false）\n", FILENAME, NR > "/dev/stderr"; bad++; next }
+      rows[++n]=sprintf("  {\"req\":\"%s\",\"des\":\"%s\",\"task\":\"%s\",\"tc\":\"%s\",\"status\":\"%s\",\"behavior\":\"%s\"}", jesc(c1), jesc(c2), jesc(c3), jesc(c4), st, bv)
     }
     END {
       if (bad > 0) exit 1
@@ -222,6 +254,24 @@ rtvm_md_to_json() { # <01.5-rtvm-matrix.md> <change-id>
       for (i=1; i<=n; i++) printf "%s%s\n", rows[i], (i<n ? "," : "")
       print "]}"
     }' "$f"
+}
+
+rtvm_json_backfill_status() { # <rtvm.json> <tc> [tc...] — 机器回填：tc 字段命中任一 TC 的 row 对象 status 写 verified（不新增键，REQ-1812 判据 4）
+  local f="${1:-}" tmp tcs; shift || true
+  [[ -s "$f" && $# -gt 0 ]] || return 1
+  tcs=$(printf '%s\n' "$@" | sort -u | tr '\n' ' ')
+  tmp="${f}.ag.$$"
+  awk -v tcs=" $tcs" 'BEGIN { n=split(tcs, arr, " ") }
+    { out=""; s=$0
+      while ((i = index(s, "}")) > 0) { seg = substr(s, 1, i); s = substr(s, i + 1)
+        if (match(seg, /"tc"[[:space:]]*:[[:space:]]*"[^"]*"/)) {
+          t = substr(seg, RSTART, RLENGTH); hit = 0
+          for (k=1; k<=n; k++) if (arr[k] != "" && index(t, "\"" arr[k] "\"") > 0) hit = 1
+          if (hit) sub(/"status"[[:space:]]*:[[:space:]]*"[^"]*"/, "\"status\":\"verified\"", seg)
+        }
+        out = out seg }
+      print out s }' "$f" > "$tmp" || { rm -f "$tmp"; return 1; }
+  mv "$tmp" "$f"
 }
 
 rtvm_stats_json() { # <rtvm.json|01.5-rtvm-matrix.md> <change-id>
@@ -234,12 +284,25 @@ rtvm_stats_json() { # <rtvm.json|01.5-rtvm-matrix.md> <change-id>
   else
     read -r tot ok bad < <(awk -F'|' '
       function trim(s) { gsub(/`/, "", s); gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+      function issep(s,   t) { t=s; gsub(/[|[:space:]:-]/, "", t); return (t == "") }
+      BEGIN { hdr=0; reqcol=0; descol=0; tcol=0; tccol=0; tot=0; ok=0; bad=0 }
       { gsub(/\r/, "") }
       /^[[:space:]]*\|/ {
-        c1=trim($2); c2=trim($3); c3=trim($4); c4=trim($5)
+        if (!hdr) { hdr=1
+          for (i=2; i<=NF; i++) {
+            t=trim($i)
+            if (t=="REQ") reqcol=i
+            else if (t=="DES") descol=i
+            else if ((t=="TASK" || t=="T") && tcol==0) tcol=i
+            else if (t=="TC") tccol=i
+          }
+          next
+        }
+        if (reqcol==0) { if (issep($0)) next; tot++; bad++; next }
+        c1=trim($reqcol); c2=trim($descol); c3=trim($tcol); c4=trim($tccol)
         if (c1=="REQ" || c1 ~ /^-+$/) next
         tot++
-        if (NF>=7 && c1~/^REQ-[0-9]+$/ && c2!="" && c3!="" && (c4=="-" || c4~/^TC-[0-9]+([, ]+TC-[0-9]+)*$/)) ok++; else bad++
+        if (descol>0 && tcol>0 && tccol>0 && c1~/^REQ-[0-9]+$/ && c2!="" && c3!="" && (c4=="-" || c4~/^TC-[0-9]+([, ]+TC-[0-9]+)*$/)) ok++; else bad++
       }
       END { printf "%d\t%d\t%d\n", tot+0, ok+0, bad+0 }' "$f")
   fi
