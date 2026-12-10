@@ -104,7 +104,7 @@ assert_finding_disposition() { # <dir> <report-file>
     fi
   fi
   if [[ -n "$e115" ]]; then
-    die "GATE-E115: $d/07-review-report.md $e115 — every finding must be fixed or dismissed with a reason (standards §2.5 stage 8, v3.74.0 CHG-098)"
+    die "GATE-E115: $f $e115 — every finding must be fixed or dismissed with a reason (standards §2.5 stage 8, v3.74.0 CHG-098)"
   fi
   grep -qE "$dhead" "$f" || return 0
   # Stage 2 — assertion (E114) by column position: an empty / 待处置
@@ -224,10 +224,8 @@ review_plan_json() { # <id> -> one-line plan JSON; no writes, never exits 2
   [[ -n "$fam" ]] || fam="unknown"
   cfg=$(review_models_file)
   local _rp_files _rp_loc
-  _rp_files=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
-  [[ -n "$_rp_files" ]] || _rp_files=$(git diff --name-only --diff-filter=ACMR 2>/dev/null || true)
-  _rp_loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1} END{print s+0}')
-  [[ "${_rp_loc:-0}" -gt 0 ]] || _rp_loc=$(git diff --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1} END{print s+0}')
+  _rp_files=$(git diff --cached --name-only 2>/dev/null || true)
+  _rp_loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')   # added+deleted lines (churn)
   if has_real_python3; then
     python3 - "$cfg" "$(printf '%s' "$roles" | tr ' ' ',')" "$id" "$rt" "$fam" "$clients" "$layers" "${_rp_loc:-0}" "$(printf '%s' "$_rp_files" | tr '
 ' ',')" <<'PY'
@@ -309,9 +307,10 @@ out = {
 print(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 PY
   else
-    printf '{"change":"%s","created_at":"%s","runtime":"%s","runtime_family":"%s","runtime_clients":[],"effective_layers":"","scheme":"blocked-no-independent-executor","roles":%s,"models":[],"selected":{},"tier":"economy","approval_required":false,"approved":false,"approved_by":"","approved_at":"","role_evidence":%s}\n' \
+    printf '{"change":"%s","created_at":"%s","runtime":"%s","runtime_family":"%s","runtime_clients":[],"effective_layers":"","scheme":"blocked-no-independent-executor","roles":%s,"models":[],"selected":{},"tier":"economy","approval_required":false,"approved":false,"approved_by":"","approved_at":"","staged_files":%d,"staged_loc":%d,"sharded_review":false,"shards":[],"role_evidence":%s}\n' \
       "$id" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$rt" "$fam" \
       "$(printf '%s' "$roles" | awk '{printf "["; for(i=1;i<=NF;i++) printf "%s\"%s\"", (i>1?",":""), $i; printf "]"}')" \
+      "$(printf '%s\n' "$_rp_files" | awk 'NF{n++} END{print n+0}')" "${_rp_loc:-0}" \
       "$(printf '%s' "$roles" | awk 'BEGIN{m["code"]="git diff + 05 test evidence";m["handoff"]="handoffs/stage-*.brief.md ack";m["architecture"]="02 affected_files + 03 pre-mortem";m["business"]="01-spec + P12 context";m["ui"]="evidence/ui-probe.json";m["bug"]="record-red/record-green receipts"} {printf "{"; for(i=1;i<=NF;i++) printf "%s\"%s\":\"%s\"", (i>1?",":""), $i, (m[$i]?m[$i]:""); printf "}"}')"
   fi
 }

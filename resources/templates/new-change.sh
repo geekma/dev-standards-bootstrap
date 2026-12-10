@@ -104,10 +104,14 @@ fill() { # <src> -> stdout with placeholders replaced
     CHG-[0-9]*) cuid="CHG-$(date -u +%Y%m%d)-${id#CHG-}" ;;
     *) cuid="$id-$(date -u +%Y%m%d)" ;;
   esac
-  if [[ -s "$docs_dir/DEVELOPMENT_STANDARDS.md" ]]; then
-    sver=$(sed -nE 's/.*规范版本：v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$docs_dir/DEVELOPMENT_STANDARDS.md" 2>/dev/null | head -1)
-  fi
-  [[ -n "$sver" ]] || sver="4.18.1"
+  local _root; _root=$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$_NC_SELF_DIR/..")
+  for _svf in "$docs_dir/DEVELOPMENT_STANDARDS.md" "$_root/resources/DEVELOPMENT_STANDARDS.md" "$_root/SKILL.md"; do
+    [[ -s "$_svf" ]] || continue
+    sver=$(sed -nE 's/.*(规范版本：v|version:[[:space:]]*)([0-9]+\.[0-9]+\.[0-9]+).*/\2/p' "$_svf" 2>/dev/null | head -1)
+    [[ -n "$sver" ]] && break
+  done
+  [[ -n "$sver" ]] || sver="${AGENT_GUARD_STANDARDS_VERSION:-}"
+  [[ "$sver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || sver="0.0.0"   # no anchor available: 0.0.0 = unknown (holistic stays armed, v5.0.1)
   sed -e "s/__CHANGE_ID__/$id/g" -e "s/__CHANGE_UID__/$cuid/g" \
       -e "s/__RISK__/$risk/g" -e "s/__DATE__/$(date -u +%Y-%m-%d)/g" \
       -e "s/__STANDARDS_VERSION__/$sver/g" \
@@ -145,15 +149,12 @@ if [[ -z "$v5_layout" ]] && [[ -f ".agent-governance.yml" ]] && grep -qE '^[[:sp
   v5_layout=1
 fi
 if [[ "${v5_layout:-0}" == "1" ]]; then
+  [[ "$risk" == "L0" || "$risk" == "L1" ]] || die "NC-E13: v5 core layout is L0/L1-only (L2/L3 gate parity is anchored to the legacy 14-file layout) — re-run with --legacy-layout for $risk"
   d="$change_root/$id"
   [[ ! -e "$d" ]] || die "NC-E08: $d already exists — open a new change id"
   mkdir -p "$d" 2>/dev/null || write_fail "$d"
   created_dir="$d"
-  if [[ "$risk" == "L0" || "$risk" == "L1" ]]; then
-    v5_docs=(00-governance.json 01-brief.md 03-verify.md)
-  else
-    v5_docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md 04-review.md)
-  fi
+  v5_docs=(00-governance.json 01-brief.md 03-verify.md)
   for doc in "${v5_docs[@]}"; do
     [[ -s "$tmpl_dir/$doc" ]] && { fill "$tmpl_dir/$doc" > "$d/$doc" || write_fail "$d/$doc"; }
   done

@@ -1,5 +1,7 @@
 # Quick Reference — 常用门禁速查卡
 
+> v5.0.1 增量：v5 五核布局**仅 L0/L1**；`reopen`/`policy --tier`/`static_checks`/metrics 4 指标见文末「v5 布局与遥测速查」。
+
 > 适用于任意 Agent 客户端与 macOS / Linux / Windows Git Bash 环境；核心原则：**先立项建档 → 再改源码 → 用真命令拿实测输出**。
 
 ## 1. 高频门禁拦截 Top-15 与一步修复
@@ -38,3 +40,14 @@
 | `AGENT_GUARD_ALLOW_NO_SHIFT` | 同会话继续交付豁免（需在 09 登记） | `1` / `0` |
 | `AGENT_GUARD_ALLOW_CAUSAL_SKIP` | L2/L3 DAG 因果序应急豁免 | `1` / `0` |
 | `AGENT_GUARD_FORCE_OS` | 覆盖平台检测（跨平台测试/兼容用） | `Darwin` / `Linux` / `MINGW64_NT` |
+
+## v5 布局与遥测速查（v5.0.1）
+
+- `scripts/new-change <CHG> --risk L0|L1 --v5`：5 核精简布局（`01-brief`/`02-design`/`03-verify`/`04-review`/`05-delivery`）；**L2/L3 被拒绝**（门禁对等锚定 14 件），改用 `--legacy-layout`。
+- `scripts/agent-gate reopen <CHG> [--reason <text>]`：显式重开已闭环变更（须重跑验证与独立评审）。
+- `scripts/agent-gate policy --tier Tier2-HardBlock` / `--code <GATE-E>`：三分级为**迁移目录（目标态）**，当前不改变阻断行为。
+- `.agent-governance.yml` `static_checks`：秒级静态检查；失败回显命令输出；`on_staged: false` 不支持（fail-closed 拒绝）。
+- E142 规模熔断的 `staged_loc` = **added + deleted 行数（churn）**，默认阈值 `AGENT_GUARD_MAX_STAGED_LOC=1500`、文件数 `AGENT_GUARD_MAX_STAGED_FILES=15`；超限须分批提交或 `scripts/agent-gate review-plan <CHG> --write` 生成绑定当前 CHG 与当前暂存 diff 的切片深审计划（无 python3 时不可用）。
+- `scripts/agent-gate metrics --summary [--json] [--report md|html]`：`doc_overhead_ratio`（活跃变更文档行数 ÷ 非 change_root 变更行数，无上界）/`engineering_finding_ratio`/`behavior_tc_ratio`/`escaped_defect_to_rule_rate` 为**按活跃变更的 proxy**（无数据时 `null`）。
+- v5 布局的 `risk_level` 为**作者自述**；敏感面由 `check_staged_diff_guard`（E28）自动升档；声明 L2/L3 的 v5 目录在收尾会被 **E49 拒收**（v5 仅 L0/L1）。
+- 版本锚：派生链 `docs/DEVELOPMENT_STANDARDS.md` 页脚 → 源仓 `resources/DEVELOPMENT_STANDARDS.md` → `SKILL.md` → `AGENT_GUARD_STANDARDS_VERSION=<x.y.z>`；全不可得时写 `0.0.0`（= 未知锚）：冷 holistic 校验按**武装**处理（fail-closed），其余版本锚定规则按存量豁免。

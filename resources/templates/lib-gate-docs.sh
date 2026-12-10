@@ -278,6 +278,7 @@ holistic_gate_check() { # <id> — Batch G (v4.17.0): arm the cold verifier only
   if [[ "$sv" =~ ^([0-9]+)\.([0-9]+)\. ]]; then
     if [[ "${BASH_REMATCH[1]}" -gt 4 ]] || [[ "${BASH_REMATCH[1]}" -eq 4 && "${BASH_REMATCH[2]}" -ge 17 ]]; then _act=1; fi
   fi
+  if [[ "$sv" == "0.0.0" ]]; then _act=1; fi   # sentinel for "version undeterminable": arm the cold verifier (fail-closed); an EMPTY anchor stays a legacy exemption
   if ls "$d"/handoffs/stage-*.brief.md >/dev/null 2>&1 \
      || _hol_no_comments "$d/07-review-report.md" | grep -E '锚定评分卡|dispatch_id[:：][[:space:]]*[A-Za-z0-9._-]+' >/dev/null 2>&1 \
      || _hol_no_comments "$d/02-code-impact-analysis.md" | grep -E 'affected_files:' >/dev/null 2>&1; then
@@ -826,6 +827,7 @@ validate_provenance() { # file
 validate_governance_state() {
   local id="$1" file risk implementation test_owner review_owner declared_id d rec
   d=$(change_dir "$id")
+  [[ -d "$change_root/$id" ]] || { [[ "$(git diff --cached --name-status -- "$change_root/$id" 2>/dev/null | head -1 | cut -f1)" == D ]] && d="$change_root/$id"; }   # own dir deleted in this commit: no batch fallback (else E24 is under-reported)
   file="$d/00-governance.json"
   [[ -s "$file" ]] || die "GATE-E24: missing required artifact: $file"
   # CHG-121 (batch 0): structural validation. 12/12 batch rosters failed an
@@ -1122,7 +1124,7 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
   [[ -n "$rec" ]] && risk=$(json_field "$rec" risk_level)
   if is_v5_core_layout "$d"; then
     [[ -s "$d/03-verify.md" ]] || die_e48 "cannot finish: missing $d/03-verify.md (v5 layout)"
-    [[ "$risk" == "L0" || "$risk" == "L1" || -s "$d/05-delivery.md" ]] || die_e49 "cannot finish: missing $d/05-delivery.md (v5 L2/L3 layout)"
+    [[ "$risk" == "L0" || "$risk" == "L1" ]] || die_e49 "cannot finish: v5 core layout is L0/L1-only but this change declares $risk — migrate it to the legacy 14-file layout (v5 L2/L3 delivery artifacts are not accepted; standards §1.1 v5.0.1)"
     return 0
   fi
   is_l1_spec_delta "$d" "$id" && l1sd=1

@@ -117,3 +117,9 @@
 
 - **唯一声明式真源**：[`resources/templates/gate-policy.tsv`](templates/gate-policy.tsv)（共 162 条 `GATE-E` 规则、12 个顶层域族；`scripts/agent-gate policy` 可按 `--code`/`--family`/`--json` 查询），`lib-gate-{docs,evidence,review,ui,staged,cold}.sh` 与 `agent-gate.sh` 中的 `die "GATE-Exx:` 为运行时唯一执法点。
 - **不再双写 162 行明细表**：自 `P2-1` 起由 `gate-policy.tsv` 自动生成 `gate_hint()` 与审计清单，`A39`/`A60` 强制校验 `gate-policy.tsv` 与模板 `die` 码 1:1 互锁无重码。
+
+## v5.0.1 条款增量（CHG-178）
+
+- v5 五核布局限 L0/L1（`--v5` 拒绝 L2/L3；L2/L3 走 14 件）。
+- `static_checks` 失败回显输出；`on_staged: false` fail-closed 拒绝。
+- `metrics` 4 项预算占比为按活跃变更的 proxy；`gate-policy.tsv` 三分级为迁移目录，非运行时执法。

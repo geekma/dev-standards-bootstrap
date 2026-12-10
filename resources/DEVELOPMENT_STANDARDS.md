@@ -58,7 +58,7 @@
 | **遗留项** | `FU-xxx` | `06-delivery-summary.md` |
 | **项目总册** | `P00`–`P12` | `docs/project/` |
 
-- **5 核精简布局（v5.0）与 L0/L1 双文件**：5 核 `01-brief`~`05-delivery`（≤12KB，L0/L1 双文件 `01-brief`+`03-verify` ≤4KB，`--legacy-layout` 兼容 14 件；L0 最小不可占位集=`01`/`09`/RTVM；L1=`01`/`04.5`/`05`/`09`/RTVM）；**当天 L0/L1 变更/缺陷首个即建** `BATCH-YYYYMMDD/`，L2/L3 独立目录（E86）。
+- **5 核精简布局（v5.0，限 L0/L1）**：5 核 `01-brief`~`05-delivery` 仅 L0/L1 轻量通道（≤12KB；双文件 `01-brief`+`03-verify` ≤4KB）；**L2/L3 仍用 14 件**（门禁对等锚定旧件，`--v5` 拒绝 L2/L3）；L0 最小不可占位集=`01`/`09`/RTVM；L1=`01`/`04.5`/`05`/`09`/RTVM；**当天 L0/L1 变更/缺陷首个即建** `BATCH-YYYYMMDD/`，L2/L3 独立目录（E86）。
 - **路径根可配置**（`docs/`/`scripts/`/`tests/`/`.githooks/` 经 `paths:` 改写）与**不可配置项**（`.github/` 及 `AGENTS.md`/`scripts/agent-gate`/15 件契约名）；**规范升级日志的归属**=`STANDARDS_CHANGELOG.md`；**Agent 自进化与派生资产**（`derived_from: dev-standards-bootstrap`，升级 `derived (skip)`）。
 
 ### 1.2 独立 RTVM 矩阵文件与编号顺序规范
@@ -217,4 +217,4 @@ P0 可先修，24h 内补全 `09`/RTVM/`06.5` 与复盘。
 | 覆盖历史 / 改已闭合 CHG / 降级风险 | 🔴 | §2.15/§0.5 拦截 |
 | 缺 01.5 / 缺总册 / 摘要代逐项勾选 | 🔴 | 门禁 4/§2.16.6 拦截 |
 
-*规范版本：v5.0.0 | 更新时间：2026-12-07 | 全局维护责任人：geekma (geekma@gmail.com)*
+*规范版本：v5.0.1 | 更新时间：2026-12-08 | 全局维护责任人：geekma (geekma@gmail.com)*

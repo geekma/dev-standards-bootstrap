@@ -117,7 +117,11 @@ if [[ "$fix_mode" -eq 1 ]]; then
       if [[ -x "$ROOT/scripts/stamp-provenance.sh" ]]; then
         ( cd "$ROOT" && scripts/stamp-provenance.sh --all "$_cid" >/dev/null 2>&1 ) && echo "audit --fix: stamped provenance for $_cid"
       fi
-      _p10="$ROOT/docs/project/P10-change-ledger.md"
+      _cr="${AGENT_GUARD_CHANGE_ROOT:-$(sed -nE 's/^[[:space:]]*change_root:[[:space:]]*([^#]*).*$/\1/p' "$ROOT/.agent-governance.yml" 2>/dev/null | head -1 | tr -d '[:space:]"')}"
+      [[ -n "$_cr" ]] || _cr="docs/changes"; _cr="${_cr%"${_cr##*[!/]}"}"   # strip every trailing slash
+      [[ "$_cr" == /* ]] || _cr="$ROOT/$_cr"
+      _p10="${_cr%/changes}/project/P10-change-ledger.md"
+      [[ -s "$_p10" ]] || echo "audit --fix: ledger $_p10 not found — create it or fix change_root (no row appended)" >&2
       if [[ -s "$_p10" ]] && ! grep -qF "| $_cid |" "$_p10" 2>/dev/null; then
         printf '| %s | %s | auto-recorded | - |\n' "$_cid" "$(date -u +%Y-%m-%d 2>/dev/null || echo unknown)" >> "$_p10" 2>/dev/null && echo "audit --fix: appended $_cid to P10-change-ledger.md"
       fi

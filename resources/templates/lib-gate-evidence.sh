@@ -1194,7 +1194,6 @@ core_changed_files() { # -> newline list of core files in worktree/index/last co
     git -C "$repo_root" diff --name-only HEAD~1 2>/dev/null; } \
     | awk 'NF' | sort -u | grep -E "$(gate_core_paths)" 2>/dev/null || true
 }
-die_e150() { die_e150 "$*"; }
 tracked_tree_sha() { # -> content hash of the tracked working tree (receipt freshness)
   ( cd "$repo_root" && git ls-files -z | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}' )
 }
