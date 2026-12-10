@@ -3,19 +3,12 @@
 if [[ "${_LIB_GATE_COLD_LOADED:-0}" != "1" ]]; then
 _LIB_GATE_COLD_LOADED=1
 # CHG-179: a v5 five-core dir must never receive legacy-named pieces. cold resolves by
-# LAYOUT and keeps its own map: dp() (lib-gate-docs.sh) hands back the legacy name
-# exactly when the v5 piece is missing — the create path of every fix rule — and cold
-# may load without the docs lib at all.
-_cdp() { # <change-dir> <legacy-name> -> resolved artifact path
-  local d="$1" v=""
-  case "$2" in
-    00-intent.md|00.5-communication.md|01-spec.md|01.5-rtvm-matrix.md) v=01-brief.md ;;
-    02-code-impact-analysis.md|03-modification-plan.md|03.5-tasks.md) v=02-design.md ;;
-    04-test-scripts.md|04.5-coding-record.md|05-test-results.md) v=03-verify.md ;;
-    07-review-report.md) v=04-review.md ;;
-    06-delivery-summary.md|06.5-deployment-config.md|09-changelog.md) v=05-delivery.md ;;
-  esac
-  if [[ -n "$v" && -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]]; then printf '%s' "$d/$v"; else printf '%s' "$d/$2"; fi
+# LAYOUT through dp() (lib-gate-docs.sh, the ONE resolver), which hands back the legacy
+# name exactly when the v5 piece is missing — the create path of every fix rule. cold owns
+# no map: a mixed install that dropped lib-gate-docs.sh fails closed, never a silent no-op.
+_cdp() { # <change-dir> <legacy-name> -> resolved artifact path (delegates to dp)
+  declare -F dp >/dev/null 2>&1 || { echo "agent-gate: FATAL — dp() dual-name resolver missing from lib-gate-docs.sh" >&2; exit 2; }
+  dp "$1" "$2"
 }
 _cdp_list() { # <change-dir> <legacy-name...> -> resolved paths, one per line, first occurrence only
   local d="$1" n p; shift; local -a seen=()
@@ -405,7 +398,7 @@ advance_cmd() { # [chg] — ITEM-26
   fi
 }
 next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
-  local id="" jmode=0 cur_ac rf cur_stage="none" next_cmd_str="" d _blk_raw="" _ln
+  local id="" jmode=0 cur_ac rf cur_stage="none" next_cmd_str="" d _blk_raw="" _ln _nr _v5light=0 _v5deliv
   local -a blockers
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -441,6 +434,10 @@ next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
       blockers+=("missing change directory $d")
     else
       rf=$(stage_receipt_file "$id")
+      # v5 L0/L1 skeletons carry no 05-delivery (the v5 name of 09-changelog), so the delivery leg would never be satisfied there.
+      _nr=$(sed -n 's/.*"risk_level"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$d/00-governance.json" 2>/dev/null | head -1)
+      _v5light=0; is_v5_core_layout "$d" && [[ "$_nr" == "L0" || "$_nr" == "L1" ]] && _v5light=1
+      _v5deliv=$(_cdp "$d" 09-changelog.md); (( _v5light )) && _v5deliv=$(_cdp "$d" 05-test-results.md)
       if [[ "$cur_ac" != "$id" || ! -s "$rf" ]] || ! grep -qE $'\tbegin\t' "$rf" 2>/dev/null; then
         cur_stage="entry"
         next_cmd_str="scripts/agent-gate begin $id"
@@ -453,7 +450,7 @@ next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
       elif ! grep -qE $'\ttestplan\t' "$rf" 2>/dev/null; then
         cur_stage="testplan"
         next_cmd_str="scripts/agent-gate --stage testplan"
-      elif [[ ! -s "$(_cdp "$d" 05-test-results.md)" || ! -s "$(_cdp "$d" 09-changelog.md)" ]]; then
+      elif [[ ! -s "$(_cdp "$d" 05-test-results.md)" || ! -s "$_v5deliv" ]]; then
         cur_stage="implementation"
         next_cmd_str="scripts/agent-gate --stage staged"
       else
@@ -536,7 +533,9 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
     planned_text="${planned_text}  plan [$r] $f: $act"$'\n'
   }
   # CHG-179: v5 targets come from _cdp; the skeleton title follows the resolved piece.
-  _v5=0; [[ -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]] && _v5=1
+  _v5=0; is_v5_core_layout "$d" && _v5=1
+  # An empty / ambiguous dir has no layout to resolve against — a full legacy skeleton here would invent pieces nobody asked for.
+  [[ -s "$d/01-brief.md" || -e "$d/00-intent.md" ]] || { echo "agent-gate: fix cannot infer a layout for $d (neither 01-brief.md nor 00-intent.md present) — run scripts/new-change $id first, or create the layout piece explicitly" >&2; exit 2; }
   # CHG-179（REQ-1794）：v5 L0/L1 轻通道骨架只有 3 件（00-governance.json / 01-brief / 03-verify
   # + rtvm.json）。masters / deploy_miss / dispatch_labels 的目标件（05-delivery / 02-design）属
   # L2/L3 五核，在轻通道凭空创建会违反骨架契约。legacy 布局与 v5 L2/L3 不受影响。
@@ -3037,9 +3036,7 @@ policy_cmd() { # [--code <GATE-E>|--family <name>|--json|--check [--file <path>]
       awk -F'\t' 'NR>1{gsub(/\r/,""); tot[$2]++; if($3=="hard") h[$2]++; else g[$2]++} END{for(k in tot) printf "%s\t%d\t%d\t%d\n",k,tot[k],h[k]+0,g[k]+0}' "$pf" | LC_ALL=C sort ;;
   esac
 }
-_rtvm_md_default() { # <dir> -> legacy 01.5 matrix when present, else the v5 brief, else the legacy name (message parity)
-  if [[ -f "$1/01.5-rtvm-matrix.md" || ! -f "$1/01-brief.md" ]]; then printf '%s' "$1/01.5-rtvm-matrix.md"; else printf '%s' "$1/01-brief.md"; fi
-}
+_rtvm_md_default() { _cdp "$1" 01.5-rtvm-matrix.md; } # <dir> -> the RTVM matrix piece, resolved by layout
 _rtvm_v5_call() { # <fn> <md> <change-id> — legacy whole-file parser vs the v5 brief's 4-column 需求追溯 section
   local t rc=0
   [[ "${2##*/}" == "01-brief.md" ]] || { "$1" "$2" "$3"; return; }

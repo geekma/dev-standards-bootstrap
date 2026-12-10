@@ -325,6 +325,25 @@ if [[ -s "$GATE44_SRC" ]]; then
   report "T44 check-confirm exits 1 when unconfirmed" 1 $?
   scripts/agent-gate check-confirm 2>/dev/null
   report "T44 check-confirm missing id exits 2 (non-die shape)" 2 $?
+  # CHG-180 REQ-1813：confirmation_gate_reason 双名化（v5 / legacy / v5 锚点退化 fail-closed）
+  # seed_entry_templates 只铺 legacy 九件，v5 脚手架要 01-brief/03-verify 等模板才不落 NC-E12。
+  cp "$ROOT"/resources/templates/entry/* docs/templates/entry/ 2>/dev/null
+  scripts/new-change CHG-916 --risk L1 >/dev/null 2>&1
+  printf '## 影响范围\ns\n## 风险\nr\n## 候选方案与取舍\no\n## 测试思路\nt\n## 用户整体确认记录\n- 确认状态：已整体确认\n' >> docs/changes/CHG-916/01-brief.md
+  out=$(scripts/agent-gate check-confirm CHG-916 2>&1); rc=$?
+  report "T44 TC-1848 v5 check-confirm confirms without stderr noise" "0:0" "$rc:$(grep -ci 'No such file or directory' <<< "$out")"
+  report "T44 TC-1848 no bare 00-intent.md read remains in confirmation_gate_reason" 0 \
+    "$(sed -n '/^confirmation_gate_reason()/,/^}/p' "$ROOT/resources/templates/lib-gate-docs.sh" | grep -c '"\$d/00-intent\.md"')"
+  scripts/new-change CHG-917 --legacy-layout --risk L1 >/dev/null 2>&1
+  printf -- '- 确认状态：已整体确认\n' >> docs/changes/CHG-917/00.5-communication.md
+  scripts/agent-gate check-confirm CHG-917 >/dev/null 2>&1; report "T44 TC-1849 legacy check-confirm still confirms" 0 $?
+  report "T44 TC-1849 legacy dp resolves 00-intent.md" "docs/changes/CHG-917/00-intent.md" \
+    "$(bash -c '. scripts/lib-gate-docs.sh; dp docs/changes/CHG-917 00-intent.md')"
+  scripts/new-change CHG-919 --risk L1 >/dev/null 2>&1
+  printf '## 影响范围\ns\n## 风险\nr\n## 候选方案与取舍\no\n## 测试思路\nt\n## 用户整体确认记录\n- 确认状态：已整体确认\n## CHG-919\n## 影响范围\ns\n## 风险\nr\n## 候选方案与取舍\no\n## 测试思路\nt\n' >> docs/changes/CHG-919/01-brief.md
+  out=$(scripts/agent-gate check-confirm CHG-919 2>&1); rc=$?
+  report "T44 TC-1850 v5 anchor narrowing refuses and the message names the resolved piece only" "1:0:0" \
+    "$rc:$(grep -c '00-intent' <<< "$out"):$(grep -cE '(^|[^0-9.-])00\.5([^0-9.]|$)' <<< "$out")"
 else
   echo "SKIP T44: agent-gate absent — 跳过历史相似检索机校 golden cases"
 fi
@@ -489,12 +508,12 @@ check_output "T48 CHG-170 invalid profile falls back to strict" 'enforcement_mod
 mkdir -p docs/changes/CHG-1710 .agent-state
 printf '# CHG-1710\n## 变更定位卡\n- 价值与目标判据：<待填>\n' > docs/changes/CHG-1710/00-intent.md
 printf 'TC-1\n' > docs/changes/CHG-1710/04-test-scripts.md
-out=$(bash -c 'friction_append() { printf "%s\t%s\t%s\n" "$1" "$2" "$3" >> .agent-state/gate-friction.tsv; }; . scripts/lib-gate-cold.sh; repo_root="$PWD"; _cold_hol_g1 docs/changes/CHG-1710 CHG-1710 L2 0' 2>&1); rc=$?
+out=$(bash -c 'friction_append() { printf "%s\t%s\t%s\n" "$1" "$2" "$3" >> .agent-state/gate-friction.tsv; }; . scripts/lib-gate-docs.sh; . scripts/lib-gate-cold.sh; repo_root="$PWD"; _cold_hol_g1 docs/changes/CHG-1710 CHG-1710 L2 0' 2>&1); rc=$?
 report "T48 P1-4 value-gate missing/placeholder is advisory rc0" 0 "$rc"
 check_output "T48 P1-4 value-gate emits ADVISORY" 'ADVISORY \[value-gate\]' "$out"
 report "T48 P1-4 logs VALUE-GATE to gate-friction.tsv" 1 "$(grep -c '^VALUE-GATE' .agent-state/gate-friction.tsv || true)"
 printf '%s\n' '# CHG-1710' '## 变更定位卡' '- 价值与目标判据：reduce latency 50%' '- 为什么现在做：blocking P1' '- 替代或不做（No-op）评估：kept manual' > docs/changes/CHG-1710/00-intent.md
-out=$(bash -c 'friction_append() { :; }; . scripts/lib-gate-cold.sh; repo_root="$PWD"; _cold_hol_g1 docs/changes/CHG-1710 CHG-1710 L2 0' 2>&1)
+out=$(bash -c 'friction_append() { :; }; . scripts/lib-gate-docs.sh; . scripts/lib-gate-cold.sh; repo_root="$PWD"; _cold_hol_g1 docs/changes/CHG-1710 CHG-1710 L2 0' 2>&1)
 report "T48 P1-4 filled value-gate emits no ADVISORY" 0 "$(grep -c 'ADVISORY \[value-gate\]' <<< "$out" || true)"
 printf '%s\n' '| 任务 | 类型 | 依赖 | 里程碑 | 状态 | 预估(h) | 实耗(h) |' '|---|---|---|---|---|---|---|' '| T-1 | BE | 无 | M1 | 已完成 | 2 | 3 |' '| T-2 | BE | T-1 | M1 | 待办 | 4 | 6 |' > docs/changes/CHG-1710/03.5-tasks.md
 out=$(scripts/agent-gate plan-check CHG-1710 --json 2>&1); rc=$?
@@ -527,7 +546,7 @@ report "T48 P2-2 frontmatter ui_change true" 0 "$(bash -c '. scripts/lib-json.sh
 report "T48 P2-2 frontmatter spec_decl chain_change" "true" "$(bash -c '. scripts/lib-json.sh; . scripts/lib-gate-staged.sh; spec_decl docs/changes/CHG-1722/01-spec.md chain_change')"
 printf '%s\n' '---' 'ui_change: false' '---' '- **ui_change**: true' > docs/changes/CHG-1722/01-spec.md
 report "T48 P2-2 frontmatter ui_change false overrides bullet" 1 "$(bash -c '. scripts/lib-json.sh; . scripts/lib-gate-staged.sh; ui_change_true docs/changes/CHG-1722/01-spec.md' && echo 0 || echo 1)"
-printf '%s\n' '| REQ | DES | TASK | TC | 验证状态 |' '|---|---|---|---|---|' '| `REQ-1722` | `DES-1722` | `T2` | `TC-1722` | ✅ 已验证 |' > docs/changes/CHG-1722/01.5-rtvm-matrix.md
+printf '%s\n' '| REQ | DES | TASK | TC | 验证状态 | 行为类 |' '|---|---|---|---|---|---|' '| `REQ-1722` | `DES-1722` | `T2` | `TC-1722` | ✅ 已验证 | false |' > docs/changes/CHG-1722/01.5-rtvm-matrix.md
 scripts/agent-gate rtvm import CHG-1722 >/dev/null 2>&1; report "T48 P2-2 rtvm import exits 0" 0 $?
 scripts/agent-gate rtvm check CHG-1722 >/dev/null 2>&1; report "T48 P2-2 rtvm check exits 0" 0 $?
 check_output "T48 P2-2 rtvm stats reports 1.00 rate" '"unparsed":0,"tc_parse_rate":1\.00' "$(scripts/agent-gate rtvm stats CHG-1722 --json 2>&1)"
@@ -759,6 +778,43 @@ printf 'v\n' > src/debt9312.py; git add -A >/dev/null 2>&1; git commit -qm "CHG-
 _v5act CHG-9301
 printf 'u\n' > src/unrel9312.py; git add src/unrel9312.py >/dev/null 2>&1
 report "T48 TC-1796 legacy: an unclosed legacy L2 debt still blocks an unrelated commit" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage staged 2>&1 | grep -c 'open high-risk debt')"
+
+# ---- CHG-180 (v5.2.0): REQ-1811/1812/1815..1820/1822 gate-lib 行为回归 ----
+cd "$ROOT"
+report "T48 TC-1841 explicit behavior is authoritative over the semantic channel" "A0:B1" \
+  "$(g180_libs 'rows=$(printf "%s\n" "{\"req\":\"REQ-A\",\"behavior\":\"true\"}" "{\"req\":\"REQ-B\",\"behavior\":\"false\"}" | _rtvm_behavior_rows); meta=$(printf "### REQ-A\n纯文档措辞\n### REQ-B\n行为 状态变更 权限\n"); _is_behavior_req "$meta" REQ-A "$rows" && a=0 || a=1; _is_behavior_req "$meta" REQ-B "$rows" && b=0 || b=1; printf "A%s:B%s" "$a" "$b"')"
+report "T48 TC-1842 a minified single-line rtvm.json yields the same per-row behavior as its multi-line twin" "REQ-9001:false REQ-9002:true" \
+  "$(g180_libs 'a=$(printf "%s" "{\"rows\":[{\"req\":\"REQ-9001\",\"behavior\":\"false\"},{\"req\":\"REQ-9002\",\"behavior\":\"true\"}]}" | _rtvm_behavior_rows); b=$(printf "%s\n" "{\"req\":\"REQ-9001\",\"behavior\":\"false\"}" "{\"req\":\"REQ-9002\",\"behavior\":\"true\"}" | _rtvm_behavior_rows); [[ "$a" == "$b" ]] && printf "%s" "$a" | tr "\t" ":" | tr "\n" " " | sed "s/ $//" || printf DRIFT')"
+report "T48 TC-1843 a runtime keyword in the criteria section refuses a behavior:false declaration" "REQ-9131(判据段含运行态关键词却声明 behavior:false)" \
+  "$(g180_libs 'd=$(mktemp -d); printf "### REQ-9131\n判据：退出码与拦截\n- **落点**：x\n### REQ-9132\n判据：文档措辞\n- **验收**：状态 执行\n" > "$d/01-spec.md"; rows=$(printf "%s\n" "{\"req\":\"REQ-9131\",\"behavior\":\"false\"}" "{\"req\":\"REQ-9132\",\"behavior\":\"false\"}" | _rtvm_behavior_rows); _behavior_gate_errors "$d" "$rows" | sed "s/^ //"')"
+report "T48 TC-1844 the render/import round-trip keeps behavior and a missing field stays MISSING" "1:1:MISSING" \
+  "$(g180_libs 'f=$(mktemp); printf "%s" "{\"schema_version\":1,\"change_id\":\"CHG-X\",\"rows\":[{\"req\":\"REQ-1\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-1\",\"status\":\"pending\",\"behavior\":\"true\"}]}" > "$f"; rtvm_json_render_md "$f" > "$f.md" 2>/dev/null; a=$(rtvm_md_to_json "$f.md" CHG-X 2>/dev/null | grep -c "\"behavior\":\"true\""); b=$(grep -c "行为类" "$f.md"); c=$(printf "%s" "{\"schema_version\":1,\"change_id\":\"CHG-X\",\"rows\":[{\"req\":\"REQ-1\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-1\",\"status\":\"pending\"}]}" | _rtvm_behavior_rows | cut -f2); printf "%s:%s:%s" "$a" "$b" "$c"')"
+report "T48 TC-1845 a valid mapping backfills status to verified without inventing a verified key" "0:1:0" \
+  "$(g180_libs 'd=$(mktemp -d); printf "%s\n" "## TC 落点清单" "- TC-9151: 由既有断言 tests/suites/suite-01-core.sh:10 承担（断言名：begin rejects missing 00-intent.md）" > "$d/04-test-scripts.md"; printf "%s" "{\"schema_version\":1,\"change_id\":\"CHG-915\",\"rows\":[{\"req\":\"REQ-9151\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-9151\",\"status\":\"pending\",\"behavior\":\"true\"}]}" > "$d/rtvm.json"; rtvm_tc_map_backfill "$d" >/dev/null 2>&1; printf "%s:%s:%s" "$?" "$(grep -c "\"status\":\"verified\"" "$d/rtvm.json")" "$(grep -c "\"verified\":" "$d/rtvm.json")"')"
+report "T48 TC-1846 weak mappings (absent file / out-of-range line / wrong name / file-only) are all refused and status stays pending" "4:1" \
+  "$(g180_libs 'd=$(mktemp -d); n=0; for m in "tests/suites/suite-99-nonexistent.sh:1 承担（断言名：X）" "tests/suites/suite-01-core.sh:999999 承担（断言名：X）" "tests/suites/suite-01-core.sh:10 承担（断言名：WRONG NAME）" "tests/suites/suite-01-core.sh（类型：自动化）"; do printf "%s\n" "## TC 落点清单" "- TC-9151: 由既有断言 $m" > "$d/04-test-scripts.md"; e=$(_tc_map_check "$d/04-test-scripts.md"); [[ -n "${e// /}" ]] && n=$((n+1)); done; printf "%s" "{\"schema_version\":1,\"change_id\":\"CHG-915\",\"rows\":[{\"req\":\"REQ-9151\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-9151\",\"status\":\"pending\",\"behavior\":\"true\"}]}" > "$d/rtvm.json"; rtvm_tc_map_backfill "$d" >/dev/null 2>&1; printf "%s:%s" "$n" "$(grep -c "\"status\":\"pending\"" "$d/rtvm.json")"')"
+report "T48 TC-1847 a backfilled twin empties the unverified list while the pending twin still lists its REQ" "0:1" \
+  "$(g180_libs 'a=$(mktemp); printf "%s" "{\"schema_version\":1,\"change_id\":\"X\",\"rows\":[{\"req\":\"REQ-1\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-1\",\"status\":\"pending\",\"behavior\":\"true\"}]}" > "$a"; b=$(mktemp); sed "s/\"status\":\"pending\"/\"status\":\"verified\"/" "$a" > "$b"; printf "%s:%s" "$(rtvm_json_unverified "$b" | wc -c | tr -d " ")" "$(rtvm_json_unverified "$a" | wc -w | tr -d " ")"')"
+report "T48 TC-1854 dp resolves v5/legacy/mixed by layout and only one dual-name map remains" "v5=01-brief.md lg=00-intent.md mx=00-intent.md map=1" \
+  "$(g180_libs 'd=$(mktemp -d); for k in v5 lg mx; do mkdir -p "$d/$k"; done; printf "x\n" > "$d/v5/01-brief.md"; printf "x\n" > "$d/lg/00-intent.md"; printf "x\n" > "$d/mx/01-brief.md"; printf "x\n" > "$d/mx/00-intent.md"; for k in v5 lg mx; do printf "%s=%s " "$k" "$(dp "$d/$k" 00-intent.md | sed "s|.*/||")"; done; printf "map=%s" "$(cat "$R"/resources/templates/lib-gate-*.sh | grep -c "v=01-brief\.md")"')"
+bash -c '. resources/templates/lib-gate-cold.sh; _cdp docs/changes/X 01-spec.md' >/dev/null 2>&1
+report "T48 TC-1854 a bare lib-gate-cold load without dp fails closed" 2 $?
+report "T48 TC-1855 RTVM md columns resolve by header name and a header without 行为类 fails closed" "0:1:1" \
+  "$(g180_libs 'a=$(mktemp); printf "%s\n" "| REQ | 需求简述 | DES | 核心设计方案 | TASK | CHG/位置 | TC | 测试方法 | 验证状态 | 行为类 |" "|---|---|---|---|---|---|---|---|---|---|" "| \`REQ-1\` | r | \`DES-1\` | d | T-1 | C / f:1 | \`TC-1\` | cmd | ✅ 已验证 | true |" > "$a"; rtvm_md_to_json "$a" CHG-X >/dev/null 2>&1; r1=$?; k=$(rtvm_md_to_json "$a" CHG-X 2>/dev/null | grep -c "\"behavior\":\"true\""); b=$(mktemp); printf "%s\n" "| REQ | DES | TASK | TC | 验证状态 |" "|---|---|---|---|---|" "| \`REQ-1\` | \`DES-1\` | \`T-1\` | \`TC-1\` | ✅ 已验证 |" > "$b"; rtvm_md_to_json "$b" CHG-X >/dev/null 2>&1; printf "%s:%s:%s" "$r1" "$k" "$?"')"
+report "T48 TC-1856 no hard x Tier3-Retire row remains and every env-cli code is Tier0-Usage" "0:13:162" \
+  "$(awk -F'\t' 'NR>1 && $3=="hard" && $11=="Tier3-Retire"{a++} NR>1 && $2=="env-cli" && $11=="Tier0-Usage"{b++} NR>1 && $1~/^GATE-E/{c++} END{printf "%d:%d:%d", a+0, b+0, c+0}' "$ROOT/resources/templates/gate-policy.tsv")"
+_180_ng=$(mktemp -d); out=$(cd "$_180_ng" && bash "$ROOT/resources/templates/agent-gate.sh" --help 2>&1); rc=$?
+report "T48 TC-1856 E01 still hard-blocks outside a git repo" 2 "$rc"
+check_output "T48 TC-1856 the E01 refusal message is unchanged" 'GATE-E01: run inside a Git repository' "$out"
+rm -rf "$_180_ng"
+new_repo; copy_gate_to scripts agent-gate; mkdir -p docs/changes/CHG-923
+scripts/agent-gate fix CHG-923 >/dev/null 2>&1; report "T48 TC-1857 fix on an empty dir fails explicitly" 2 $?
+report "T48 TC-1857 the refused fix created no legacy skeleton" 0 "$(ls docs/changes/CHG-923/*.md 2>/dev/null | wc -l | tr -d ' ')"
+report "T48 TC-1859 the pairing stays a same-line cartesian product in all four shapes" "4:2:2:1" \
+  "$(g180_libs 'printf "%s\n" "{\"rows\":[{\"req\":\"REQ-1\",\"tc\":\"TC-1\"},{\"req\":\"REQ-2\",\"tc\":\"TC-2\"}]}" | _tc_req_map | wc -l | tr -d " \n"; printf ":"; printf "%s\n" "{\"req\":\"REQ-1\",\"tc\":\"TC-1\"}" "{\"req\":\"REQ-2\",\"tc\":\"TC-2\"}" | _tc_req_map | wc -l | tr -d " \n"; printf ":"; printf "%s\n" "{\"req\":\"REQ-1\",\"tc\":\"TC-1, TC-2\"}" | _tc_req_map | wc -l | tr -d " \n"; printf ":"; printf "%s\n" "TC-9 验收 REQ-9" | _tc_req_map | wc -l | tr -d " \n" ')"
+report "T48 TC-1861 the unverified list is deduplicated into one space-separated line" "1:0:0:0" \
+  "$(g180_libs 'f=$(mktemp); printf "%s\n" "{\"schema_version\":1,\"change_id\":\"X\",\"rows\":[" "  {\"req\":\"REQ-1\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-1\",\"status\":\"pending\",\"behavior\":\"true\"}," "  {\"req\":\"REQ-1\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-2\",\"status\":\"pending\",\"behavior\":\"true\"}," "  {\"req\":\"REQ-2\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-3\",\"status\":\"verified\",\"behavior\":\"true\"}" "]}" > "$f"; g=$(mktemp); sed "s/\"status\":\"pending\"/\"status\":\"verified\"/g" "$f" > "$g"; o=$(rtvm_json_unverified "$f"); printf "%s:%s:%s:%s" "$(printf "%s" "$o" | wc -w | tr -d " ")" "$(printf "%s" "$o" | tr " " "\n" | sort | uniq -d | wc -l | tr -d " ")" "$(rtvm_json_unverified "$f" | wc -l | tr -d " ")" "$(rtvm_json_unverified "$g" | wc -c | tr -d " ")"')"
+cd "$ROOT"
 }
 
 

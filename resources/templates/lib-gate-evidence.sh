@@ -1777,7 +1777,7 @@ validate_stop() {
       _vlg="$repo_root/.agent-state/cost-ledger.tsv"
       _vrk="$(id -un 2>/dev/null || echo user)@$(hostname 2>/dev/null || echo host)/$(basename "$repo_root")"
       # v3.91.0 (CHG-127, G1): in-place migration of the historical 8-column rows.
-      if [[ -s "$_vlg" ]] && ! head -1 "$_vlg" | grep -q 'asserts'; then
+      if [[ -s "$_vlg" ]] && ! grep -q 'asserts' <(head -1 "$_vlg"); then
         awk -F'\t' -v rk="$_vrk" 'BEGIN{OFS="\t"}
           NR==1 {print "ts","kind","id","suite_key","cost_s","setup_s","cache","exit","asserts","rc","outcome","repo_key","model_id","ctx_window"; next}
           { o=($8=="0"?"green":"red"); if ($6=="0" && $8=="0") o="wasted"; print $0,"-1",$8,o,rk,"","" }' \
@@ -1836,10 +1836,10 @@ validate_stop() {
   fi
 }
 
-# v5.1.0 (CHG-179, REQ-1798 / DES-1796)：反伪测试由关键词级升级为**逐 TC 机校**。关键词
-# （L1|L2|运行态|E2E）不再构成证据：每条 TC 须携带 `cmd:` + 期望断言、命令非静态（grep /
-# 存在性 / 字符串匹配 判 L0）、且在实跑面（05 或本文件实跑记录）有对应记录，否则判 L0；行为类
-# REQ（显式 `behavior: true` ∪ 语义关键词，双通道）关联的每一条 TC 判 L0 → 复用既有 E150 站点。
+# v5.1.0 (CHG-179, REQ-1798)：反伪测试由关键词级升级为**逐 TC 机校** —— 每条 TC 须带 `cmd:` +
+# 期望断言、命令非静态、且在实跑面有记录，否则判 L0；行为类 REQ 的每条 TC 判 L0 → 复用既有 E150
+# 站点。v5.2.0 (CHG-180)：行为类改由 rtvm.json 行内显式 `behavior` 权威判定（语义通道仅对无 rtvm
+# 行的 REQ 生效）+ 缺字段/非法取值/防低报 fail-closed + 04 的 TC→断言映射机检（REQ-1811/1812）。
 _tc_req_map() { # stdin: rtvm.json / 01.5-rtvm-matrix.md 行 -> "TC-x<TAB>REQ-y"（同行 REQ×TC 全配对；两趟独立扫描，REQ 不因扫描顺序丢失）
   awk '{ rest=$0; nr=0; while (match(rest, /REQ-[0-9]+/)) { rq[++nr]=substr(rest, RSTART, RLENGTH); rest=substr(rest, RSTART+RLENGTH) }
     rest=$0; nt=0; while (match(rest, /TC-[0-9]+/)) { tc[++nt]=substr(rest, RSTART, RLENGTH); rest=substr(rest, RSTART+RLENGTH) }
@@ -1853,50 +1853,133 @@ _tc_blocks() { # <tc-file> -> "TC-x<TAB>扁平块"（TC 行起至下一条 TC/�
         if (cur != "") buf[cur]=buf[cur] " " $0 }
     END { for (i=1; i<=n; i++) print order[i] "\t" buf[order[i]] }' "$1" 2>/dev/null
 }
-_is_behavior_req() { # <meta> <req-id> — 双通道：显式 behavior: true ∪ 语义关键词
-  local meta="$1" req="$2" line
-  grep -qE "$req.*behavior\"?[[:space:]]*:[[:space:]]*true" <<< "$meta" && return 0
+_rtvm_behavior_rows() { # stdin: rtvm.json 文本 -> "REQ-x<TAB>true|false|MISSING|INVALID"（逐 row 对象作用域，不跨对象配对）
+  awk '{ s=$0
+    while ((i = index(s, "}")) > 0) { seg = substr(s, 1, i); s = substr(s, i + 1)
+      if (!match(seg, /"req"[[:space:]]*:[[:space:]]*"[^"]*"/)) continue
+      r = substr(seg, RSTART, RLENGTH); sub(/^"req"[[:space:]]*:[[:space:]]*"/, "", r); sub(/"$/, "", r)
+      b = "MISSING"
+      if (match(seg, /"behavior"[[:space:]]*:[[:space:]]*"[^"]*"/)) { b = substr(seg, RSTART, RLENGTH); sub(/^"behavior"[[:space:]]*:[[:space:]]*"/, "", b); sub(/"$/, "", b) }
+      else if (match(seg, /"behavior"[[:space:]]*:[[:space:]]*[^,}[:space:]]+/)) b = "INVALID"
+      if (b != "true" && b != "false" && b != "MISSING") b = "INVALID"
+      print r "\t" b } }' 2>/dev/null
+}
+_is_behavior_req() { # <meta> <req-id> [rtvm-rows] — 有 rtvm 行的 REQ 只认显式 behavior（权威）；无行回退语义通道（辅助）
+  local meta="$1" req="$2" rows="${3:-}" v="" line=""
+  if [[ -n "$rows" ]]; then
+    v=$(awk -F'\t' -v r="$req" '$1 == r { print $2; exit }' <<< "$rows")
+    [[ "$v" == "true" ]] && return 0
+    [[ -n "$v" ]] && return 1
+  fi
   line=$(printf '%s\n' "$meta" | grep -m1 -E "^#+.*$req([^0-9]|$)" || true)
   [[ -n "$line" ]] || line=$(printf '%s\n' "$meta" | grep -m1 -E "$req" || true)
   [[ -n "$line" ]] && grep -qE '行为|状态变更|权限|缓存失效|计算口径|接口返回|持久化' <<< "$line"
 }
-validate_anti_fake_tests() { # <change-dir> — 逐 TC 机校（REQ-1798）：行为类 REQ 的每条 TC 须有 L1/L2 执行证据
-  local d="$1" tf="" meta="" map="" tc blk layer cmd assoc hits n bad="" breqs="" req
-  local runf="$(dp "$d" 05-test-results.md)"
-  if [[ -s "$d/03-verify.md" ]]; then tf="$d/03-verify.md"
-  elif [[ -s "$d/04-test-scripts.md" ]]; then tf="$d/04-test-scripts.md"
-  else return 0; fi
-  grep -qE 'TC-[0-9]+' "$tf" 2>/dev/null || return 0
-  meta=$(cat "$(dp "$d" 01-spec.md)" "$d/rtvm.json" "$tf" 2>/dev/null || true)
-  map=$(cat "$d/rtvm.json" "$(dp "$d" 01.5-rtvm-matrix.md)" 2>/dev/null | _tc_req_map || true)
-  for req in $( { printf '%s\n' "$map" | grep -oE 'REQ-[0-9]+'; grep -oE 'REQ-[0-9]+' "$tf" 2>/dev/null; } | sort -u || true); do
-    _is_behavior_req "$meta" "$req" && breqs="$breqs $req"
-  done
-  [[ -n "${breqs// /}" ]] || return 0
+_spec_criteria() { # <01-spec> <req-id> -> 该 REQ 的判据段（### 标题起，至下一 ### 或 落点/验收/预算约束 子项止）
+  awk -v r="$2" '$0 ~ "^###[[:space:]]*" r "([[:space:]]|$)" { f=1; next }
+    f && /^###[[:space:]]/ { f=0 }
+    f && /^-[[:space:]]*\*\*[^*]*(落点|验收|预算约束)/ { f=0 }
+    f { print }' "$1" 2>/dev/null
+}
+_behavior_gate_errors() { # <change-dir> <rtvm-rows> -> 拒收理由（缺 behavior / 非法取值 / 防低报 fail-closed）
+  local d="$1" rows="$2" spec out="" req v
+  spec=$(dp "$d" 01-spec.md)
+  [[ -n "$rows" ]] || return 0
+  while IFS=$'\t' read -r req v; do
+    [[ -n "$req" ]] || continue
+    case "$v" in true|false) ;; *) out="$out $req(behavior=$v)" ;; esac
+    if [[ "$v" == "false" && -s "$spec" ]] && grep -qE '执行|退出码|台账|并发|状态|拦截|阻断' <(_spec_criteria "$spec" "$req"); then
+      out="$out $req(判据段含运行态关键词却声明 behavior:false)"
+    fi
+  done <<< "$rows"
+  printf '%s' "$out"
+}
+_tc_map_check() { # <04-test-scripts.md> -> 空（全成立）或 "TC-x(理由) ..."（恰好一条声明 + 存在性三要件；REQ-1812）
+  local f="$1" root="${repo_root:-$PWD}" tc blk decl n rest loc file ln name src first arg out=""
+  [[ -s "$f" ]] || return 0
   while IFS=$'\t' read -r tc blk; do
     [[ -n "$tc" ]] || continue
-    assoc=$( { printf '%s' "$blk" | grep -oE 'REQ-[0-9]+'; printf '%s\n' "$map" | awk -F'\t' -v t="$tc" '$1==t{print $2}'; } | sort -u || true)
-    hits=""
-    for req in $breqs; do grep -qx -- "$req" <<< "$assoc" && hits="$hits $req"; done
-    [[ -n "${hits// /}" ]] || continue
-    # 显式环境豁免须同时写明原因与 owner（REQ-1798 判据 4）
-    if grep -qE 'L0豁免|静态检查豁免' <<< "$blk" && grep -qE '原因|理由|reason' <<< "$blk" \
-       && grep -qE 'owner|负责人|责任人' <<< "$blk"; then continue; fi
-    cmd=$(printf '%s' "$blk" | grep -oE 'cmd:[^`|]*' | head -1 | sed -E 's/^cmd:[[:space:]]*//' || true)
-    layer="L0"
-    if [[ -n "$cmd" ]] && grep -qE 'expect:|rc0|rc=0|-> FAIL|退出码' <<< "$blk" \
-       && ! grep -qE '^[[:space:]]*(grep|rg|egrep|fgrep|test -[fed]|ls|wc|diff|find|true|false|:)([[:space:]]|$)|存在性|字符串匹配|bash[[:space:]]+-c.*(grep|rg|egrep|fgrep|test -[fed]|ls|wc|diff|find)' <<< "$cmd"; then
-      n=$(grep -cF -- "$cmd" "$tf" 2>/dev/null || true); n=${n:-0}
-      # CHG-179（评审 B F-B02）：v5 下 dp 把 05-test-results.md 解析为 03-verify.md，与 tf 同一文件，
-      # 「TC id 出现在 runf」因此恒真。runf == tf 时该分支必须失效，改由块内实跑关键词或 cmd 复现承担。
-      if { [[ -s "$runf" ]] && [[ "$runf" != "$tf" ]] && grep -qF -- "$tc" "$runf" 2>/dev/null; } \
-         || grep -qE '实跑|原始输出|输出片段|实际输出' <<< "$blk" \
-         || [[ "$n" -ge 2 ]]; then
-        layer="L1"; grep -qE 'L2|跨边界' <<< "$blk" && layer="L2"
+    decl=$(grep -oE '由既有断言[[:space:]]*[^[:space:]]+:[0-9]+[[:space:]]*承担（断言名：[^）]*）|新增断言[[:space:]]*[^[:space:]]+' <<< "$blk" || true)
+    n=$(printf '%s\n' "$decl" | awk 'NF { c++ } END { print c + 0 }')
+    if [[ "$n" != "1" ]]; then out="$out $tc(映射声明 $n 条，须恰好 1 条)"; continue; fi
+    if [[ "$decl" == 由既有断言* ]]; then
+      rest=${decl#由既有断言 }; loc=${rest%% *}; ln=${loc##*:}; file=${loc%:*}
+      name=${rest#*（断言名：}; name=${name%）}
+      if [[ ! -f "$root/$file" ]]; then out="$out $tc(文件不存在 $file)"
+      elif [[ ! "$ln" =~ ^[0-9]+$ ]] || [[ "$ln" -gt "$(wc -l < "$root/$file")" ]]; then out="$out $tc(行号越界 $file:$ln)"
+      else
+        src=$(sed -n "${ln}p" "$root/$file"); first=$(awk '{ print $1 }' <<< "$src")
+        arg=$(awk '{ if (match($0, /"[^"]*"/)) print substr($0, RSTART + 1, RLENGTH - 2) }' <<< "$src")
+        if [[ "$first" != "report" && "$first" != "check_output" ]]; then out="$out $tc($file:$ln 非 report/check_output 断言调用)"
+        elif [[ "$arg" != "$name" ]]; then out="$out $tc(断言名不逐字命中 $file:$ln)"; fi
       fi
+    else
+      file=${decl#新增断言 }
+      [[ -s "$root/$file" ]] || out="$out $tc(新增断言文件不存在或为空 $file)"
     fi
-    [[ "$layer" == "L0" ]] && bad="$bad $tc(L0;$hits)"
-  done < <(_tc_blocks "$tf")
-  [[ -z "${bad// /}" ]] && return 0
-  die_e150 "anti-fake-test gate — $tf: behavior-class REQ TC items judged L0 (no cmd:+expect: executable assertion, a static grep/existence command, or no run record):$bad — add a runtime assertion (cmd: + expect: + run record) or register an explicit L0豁免 with reason and owner; standards §2.5 stage 7"
+  done < <(awk '
+    { d = ($0 ~ /由既有断言[[:space:]]*[^[:space:]]+:[0-9]+[[:space:]]*承担（断言名：[^）]*）|新增断言[[:space:]]*[^[:space:]]+/)
+      # v5.2.0 (CHG-180)：含声明的行不再跳过编号登记——「编号与声明同行」曾让该 TC 整条
+      # 逃逸机检（fail-open）。声明行自带编号时同样登记并归入该编号自己的块。
+      if (match($0, /TC-[0-9]+/)) { id = substr($0, RSTART, RLENGTH); if (!(id in seen)) { order[++n] = id; seen[id] = 1 }
+        if (d) buf[id] = buf[id] " " $0
+        cur = id; next }
+      if ($0 ~ /^#+ /) { cur = ""; next }
+      if (cur != "") buf[cur] = buf[cur] " " $0 }
+    END { for (i = 1; i <= n; i++) print order[i] "\t" buf[order[i]] }' "$f" 2>/dev/null)
+  printf '%s' "$out"
+}
+rtvm_tc_map_backfill() { # <change-dir> — 映射机检全绿后把 rtvm.json 命中行 status 机器回填 verified（不新增键）
+  local d="$1" err tcs f
+  f=$(dp "$d" 04-test-scripts.md); err=$(_tc_map_check "$f")
+  if [[ -n "${err// /}" ]]; then printf 'agent-gate: tc-map backfill refused —%s\n' "$err" >&2; return 1; fi
+  declare -F rtvm_json_backfill_status >/dev/null 2>&1 || { echo "agent-gate: rtvm_json_backfill_status missing (source lib-json.sh)" >&2; return 2; }
+  tcs=$(grep -oE 'TC-[0-9]+' "$f" 2>/dev/null | sort -u | tr '\n' ' ')
+  [[ -n "${tcs// /}" && -s "$d/rtvm.json" ]] || return 0
+  rtvm_json_backfill_status "$d/rtvm.json" $tcs
+}
+validate_anti_fake_tests() { # <change-dir> — 逐 TC 机校（REQ-1798）+ behavior 权威/防低报（REQ-1811）+ TC→断言映射（REQ-1812）
+  local d="$1" tf="" meta="" map="" tc blk layer cmd assoc hits n bad="" breqs="" req rows="" err="" hint=""
+  local runf="$(dp "$d" 05-test-results.md)"
+  if [[ -s "$d/rtvm.json" ]]; then rows=$(_rtvm_behavior_rows < "$d/rtvm.json"); fi
+  err="$(_behavior_gate_errors "$d" "$rows")$(_tc_map_check "$(dp "$d" 04-test-scripts.md)")"
+  if [[ -s "$d/03-verify.md" ]]; then tf="$d/03-verify.md"
+  elif [[ -s "$d/04-test-scripts.md" ]]; then tf="$d/04-test-scripts.md"; fi
+  if [[ -n "$tf" ]] && grep -qE 'TC-[0-9]+' "$tf" 2>/dev/null; then
+    meta=$(cat "$(dp "$d" 01-spec.md)" "$d/rtvm.json" "$tf" 2>/dev/null || true)
+    map=$(cat "$d/rtvm.json" "$(dp "$d" 01.5-rtvm-matrix.md)" 2>/dev/null | _tc_req_map || true)
+    for req in $( { printf '%s\n' "$map" | grep -oE 'REQ-[0-9]+'; grep -oE 'REQ-[0-9]+' "$tf" 2>/dev/null; } | sort -u || true); do
+      _is_behavior_req "$meta" "$req" "$rows" && breqs="$breqs $req"
+    done
+    while IFS=$'\t' read -r tc blk; do
+      [[ -n "$tc" ]] || continue
+      assoc=$( { printf '%s' "$blk" | grep -oE 'REQ-[0-9]+'; printf '%s\n' "$map" | awk -F'\t' -v t="$tc" '$1==t{print $2}'; } | sort -u || true)
+      hits=""
+      for req in $breqs; do grep -qx -- "$req" <<< "$assoc" && hits="$hits $req"; done
+      [[ -n "${hits// /}" ]] || continue
+      # 显式环境豁免须同时写明原因与 owner（REQ-1798 判据 4）
+      if grep -qE 'L0豁免|静态检查豁免' <<< "$blk" && grep -qE '原因|理由|reason' <<< "$blk" \
+         && grep -qE 'owner|负责人|责任人' <<< "$blk"; then continue; fi
+      cmd=$(printf '%s' "$blk" | grep -oE 'cmd:[^`|]*' | head -1 | sed -E 's/^cmd:[[:space:]]*//' || true)
+      layer="L0"
+      if [[ -n "$cmd" ]] && grep -qE 'expect:|rc0|rc=0|-> FAIL|退出码' <<< "$blk" \
+         && ! grep -qE '^[[:space:]]*(grep|rg|egrep|fgrep|test -[fed]|ls|wc|diff|find|true|false|:)([[:space:]]|$)|存在性|字符串匹配|bash[[:space:]]+-c.*(grep|rg|egrep|fgrep|test -[fed]|ls|wc|diff|find)' <<< "$cmd"; then
+        n=$(grep -cF -- "$cmd" "$tf" 2>/dev/null || true); n=${n:-0}
+        # CHG-179（评审 B F-B02）：v5 下 dp 把 05-test-results.md 解析为 03-verify.md，与 tf 同一文件，
+        # 「TC id 出现在 runf」因此恒真。runf == tf 时该分支必须失效，改由块内实跑关键词或 cmd 复现承担。
+        if { [[ -s "$runf" ]] && [[ "$runf" != "$tf" ]] && grep -qF -- "$tc" "$runf" 2>/dev/null; } \
+           || grep -qE '实跑|原始输出|输出片段|实际输出' <<< "$blk" \
+           || [[ "$n" -ge 2 ]]; then
+          layer="L1"; grep -qE 'L2|跨边界' <<< "$blk" && layer="L2"
+        fi
+      fi
+      [[ "$layer" == "L0" ]] && bad="$bad $tc(L0;$hits)"
+    done < <(_tc_blocks "$tf")
+  fi
+  [[ -z "${bad// /}${err// /}" ]] && return 0
+  # REQ-1820：单行多组只补可诊断性提示，配对语义不变。
+  if [[ -s "$d/rtvm.json" ]] && [[ "$(awk '{ n = gsub(/"req"[[:space:]]*:/, "&"); if (n >= 2) c++ } END { print c + 0 }' "$d/rtvm.json" 2>/dev/null || echo 0)" -gt 0 ]]; then
+    hint="；提示：rtvm.json 为单行多组，建议 scripts/agent-gate rtvm import <CHG> 重写为一行一 row"
+  fi
+  die_e150 "anti-fake-test gate — ${tf:-$d}: behavior-class REQ TC items judged L0 (no cmd:+expect: executable assertion, a static grep/existence command, or no run record):$bad$err$hint — add a runtime assertion (cmd: + expect: + run record) or register an explicit L0豁免 with reason and owner; 拒收项修法：rtvm.json 该行补 \"behavior\":\"true\"|\"false\"；判据段含运行态关键词则改声明为 true 并补运行态断言，或把判据改写为不含运行态关键词；04 每条 TC 补恰好一条 由既有断言 <file:line> 承担（断言名：<逐字原文>）或 新增断言 <file>；standards §2.5 stage 7"
 }

@@ -70,6 +70,8 @@ copy_tree() { # dest
   # CHG-159: core.quotepath=false, otherwise non-ASCII names (能力对比分析.md) come back as quoted
   # octal escapes, fail the -f test below and are silently left out of the fixture copy.
   paths=$( { git -c core.quotepath=false -C "$ROOT" ls-files 2>/dev/null; git -c core.quotepath=false -C "$ROOT" status --porcelain 2>/dev/null | sed -e 's/^...//' -e 's/^.* -> //'; } | sort -u )
+  # CHG-180 M-1858: the snapshot banner's target is gitignored, so git ls-files cannot see it.
+  [ -f "$ROOT/docs/changes/CHG-179/hard-gate-set.md" ] && paths=$(printf '%s\ndocs/changes/CHG-179/hard-gate-set.md' "$paths")
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     [ -f "$ROOT/$p" ] || continue
@@ -213,6 +215,14 @@ control_run control-before || FAILED=1
 # T48 assertion to flip from green to red, so no new assertion can stay vacuous
 # (CHG-178 F-66/F-67). Source-layer only; the live tree is never written.
 REPLAY_MUTS="bug-003-nc-e08 bug-005-bug-groups f-02-fastpath-args f-03-on-staged-scope f-07-v5-narrowing f-08-p10-single-slash f-20-loc-source f-28-review-plan-write f-36-ci-deletion tier3-warn-silent tier3-tier-check-dropped f-p01-v5-begin f-p02-v5-lock f-p02c-anchor-re f-p03-v5-confirm f-p04-v5-debt f-p02-legacy-lock f-p02-legacy-begin f-p03-legacy-confirm f-p04-debt-miss"
+# CHG-180: one counter-example per TC-1841..TC-1862 assertion face. Each entry reverts ONE
+# production fix, so the paired assertion must flip green -> red (never vacuous, CHG-178 F-66/F-67).
+REPLAY_MUTS="$REPLAY_MUTS m-1841-behavior-authority m-1842-row-scope m-1843-underreport m-1844-roundtrip-behavior m-1845-backfill-status m-1846-map-three-proofs m-1847-unverified-status m-1848-v5-comm05 m-1849-dp-layout m-1850-v5-skip m-1851-bump-early-exit m-1852-bump-idempotent m-1853-carrier-disagree m-1854-dp-existence m-1855-md-header-cols m-1856-e01-hard m-1856-e01-tier m-1857-fix-empty-guard m-1859-nearest-pair m-1860-reviews-failclosed m-1861-dedup m-1862-piped-predicate"
+# M-1858's target lives under gitignored docs/ (source-repo working tree only): it joins the
+# replay set only when the file is present, and copy_tree carries it into the fixture copy.
+if [ -s "$ROOT/docs/changes/CHG-179/hard-gate-set.md" ]; then
+  REPLAY_MUTS="$REPLAY_MUTS m-1858-snapshot-banner"
+fi
 
 replay_spec() { # <name> -> "<file>\t<exact from>\t<exact to>"
   case "$1" in
@@ -242,6 +252,30 @@ replay_spec() { # <name> -> "<file>\t<exact from>\t<exact to>"
     f-p02-legacy-begin)    printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' 'elif [[ -e "$d/09-changelog.md" || -L "$d/09-changelog.md" ]]' 'elif false' ;;
     f-p03-legacy-confirm)  printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' '  validate_entry_confirmation "$id" "$d"' '  :' ;;
     f-p04-debt-miss)       printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-staged.sh' ']] || miss=1' ']] || miss=0' ;;
+    # ---- CHG-180 counter-examples (TC-1841..TC-1862) ----
+    m-1841-behavior-authority) printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-evidence.sh' '  if [[ -n "$rows" ]]; then' '  if false; then' ;;
+    m-1842-row-scope)      printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-evidence.sh' 'seg = substr(s, 1, i); s = substr(s, i + 1)' 'seg = s; s = ""' ;;
+    m-1843-underreport)    printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-evidence.sh' 'grep -qE '"'"'执行|退出码|台账|并发|状态|拦截|阻断'"'"' <(_spec_criteria "$spec" "$req")' 'false' ;;
+    m-1844-roundtrip-behavior) printf '%s\t%s\t%s\n' 'resources/templates/lib-json.sh' 'st = jf(seg, "status"); bh = jf(seg, "behavior")' 'st = jf(seg, "status"); bh = ""' ;;
+    m-1845-backfill-status) printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-evidence.sh' 'rtvm_json_backfill_status "$d/rtvm.json" $tcs' ':' ;;
+    m-1846-map-three-proofs) printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-evidence.sh' 'elif [[ "$arg" != "$name" ]]; then out="$out $tc(断言名不逐字命中 $file:$ln)"; fi' 'elif false; then :; fi' ;;
+    m-1847-unverified-status) printf '%s\t%s\t%s\n' 'resources/templates/lib-json.sh' '$5!="verified" && $5!="waived" { print $1 }' '{ print $1 }' ;;
+    m-1848-v5-comm05)      printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' 'local comm05="$d/00.5-communication.md" scope05; is_v5_core_layout "$d" && comm05="$d/01-brief.md"' 'local comm05="$d/00.5-communication.md" scope05' ;;
+    m-1849-dp-layout)      printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' '[[ -n "$v" && -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]] && { printf '"'"'%s'"'"' "$d/$v"; return 0; }' '[[ -n "$v" ]] && { printf '"'"'%s'"'"' "$d/$v"; return 0; }' ;;
+    m-1850-v5-skip)        printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' '  local intent_f; intent_f=$(dp "$d" 00-intent.md)' '  local intent_f; intent_f=$(dp "$d" 00-intent.md); is_v5_core_layout "$d" && return 0' ;;
+    m-1851-bump-early-exit) printf '%s\t%s\t%s\n' 'scripts/release.sh' '  if [[ "$_stale" -eq 0 ]]; then echo "release: already at v$new" >&2; exit 0; fi' '  if [[ "$(footer_version resources/DEVELOPMENT_STANDARDS.md)" == "$new" ]]; then echo "release: already at v$new" >&2; exit 0; fi' ;;
+    m-1852-bump-idempotent) printf '%s\t%s\t%s\n' 'scripts/release.sh' '  if [[ "$_stale" -eq 0 ]]; then echo "release: already at v$new" >&2; exit 0; fi' '  if false; then echo "release: already at v$new" >&2; exit 0; fi' ;;
+    m-1853-carrier-disagree) printf '%s\t%s\t%s\n' 'scripts/release.sh' '  if [[ "$_distinct" -gt 1 ]]; then' '  if false; then' ;;
+    m-1854-dp-existence)   printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' '[[ -n "$v" && -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]] && { printf '"'"'%s'"'"' "$d/$v"; return 0; }' '[[ -n "$v" && -e "$d/$v" ]] && { printf '"'"'%s'"'"' "$d/$v"; return 0; }' ;;
+    m-1855-md-header-cols) printf '%s\t%s\t%s\n' 'resources/templates/lib-json.sh' 'c1=trim($reqcol); c2=trim($descol); c3=trim($tcol); c4=trim($tccol); c5=(stcol>0 ? trim($stcol) : "")' 'c1=trim($2); c2=trim($3); c3=trim($4); c4=trim($5); c5=trim($6)' ;;
+    m-1856-e01-hard)       printf '%s\t%s\t%s\n' 'resources/templates/agent-gate.sh' '_ag_git_info=$(git rev-parse --show-toplevel --git-path agent-governance/active-change 2>/dev/null) || die "GATE-E01: run inside a Git repository"' '_ag_git_info=$(git rev-parse --show-toplevel --git-path agent-governance/active-change 2>/dev/null) || true' ;;
+    m-1856-e01-tier)       printf '%s\t%s\t%s\n' 'resources/templates/gate-policy.tsv' $'cd to your git repository root (or run git init) and re-run\tstandards §2.17.1\tTier0-Usage' $'cd to your git repository root (or run git init) and re-run\tstandards §2.17.1\tTier3-Retire' ;;
+    m-1857-fix-empty-guard) printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-cold.sh' '[[ -s "$d/01-brief.md" || -e "$d/00-intent.md" ]] || { echo "agent-gate: fix cannot infer a layout for $d' 'true || { echo "agent-gate: fix cannot infer a layout for $d' ;;
+    m-1858-snapshot-banner) printf '%s\t%s\t%s\n' 'docs/changes/CHG-179/hard-gate-set.md' 'W6-b 时点快照，非活文档' 'W6-b 快照' ;;
+    m-1859-nearest-pair)   printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-evidence.sh' 'for (i=1; i<=nt; i++) for (j=1; j<=nr; j++) print tc[i] "\t" rq[j] }' 'for (i=1; i<=nt; i++) { j=1; print tc[i] "\t" rq[j] } }' ;;
+    m-1860-reviews-failclosed) printf '%s\t%s\t%s\n' 'scripts/dev/defect-replay.sh' '[[ "$REVIEWS_EXPLICIT" -eq 0 ]] || { echo "defect-replay: no non-empty 07-review-report.md under $REVIEWS" >&2; exit 2; }' '[[ "$REVIEWS_EXPLICIT" -eq 0 ]] || REVIEWS_MISSING=1' ;;
+    m-1861-dedup)          printf '%s\t%s\t%s\n' 'resources/templates/lib-json.sh' '| sort -u | tr '"'"'\n'"'"' '"'"' '"'"' | sed -e '"'"'s/[[:space:]]*$//'"'"'' '| tr '"'"'\n'"'"' '"'"' '"'"' | sed -e '"'"'s/[[:space:]]*$//'"'"'' ;;
+    m-1862-piped-predicate) printf '%s\t%s\t%s\n' 'resources/templates/lib-gate-docs.sh' 'grep -q "既有范式关系" <(sed '"'"'s/<!--[^>]*-->//g'"'"' "$(dp "$d" 03-modification-plan.md)" 2>/dev/null)' 'sed '"'"'s/<!--[^>]*-->//g'"'"' "$(dp "$d" 03-modification-plan.md)" 2>/dev/null | grep -q "既有范式关系"' ;;
     *) return 1 ;;
   esac
 }
@@ -268,6 +302,29 @@ replay_assertion() { # <name> -> the assertion that must turn red
     f-p02-legacy-begin)    printf 'T48 TC-1796 legacy: the same legacy dir cannot be begun again (E72)\n' ;;
     f-p03-legacy-confirm)  printf 'T48 TC-1796 legacy: an unconfirmed 00.5 is still blocked by E83\n' ;;
     f-p04-debt-miss)       printf 'T48 TC-1796 legacy: an unclosed legacy L2 debt still blocks an unrelated commit\n' ;;
+    m-1841-behavior-authority) printf 'T48 TC-1841 explicit behavior is authoritative over the semantic channel\n' ;;
+    m-1842-row-scope)      printf 'T48 TC-1842 a minified single-line rtvm.json yields the same per-row behavior as its multi-line twin\n' ;;
+    m-1843-underreport)    printf 'T48 TC-1843 a runtime keyword in the criteria section refuses a behavior:false declaration\n' ;;
+    m-1844-roundtrip-behavior) printf 'T48 TC-1844 the render/import round-trip keeps behavior and a missing field stays MISSING\n' ;;
+    m-1845-backfill-status) printf 'T48 TC-1845 a valid mapping backfills status to verified without inventing a verified key\n' ;;
+    m-1846-map-three-proofs) printf 'T48 TC-1846 weak mappings (absent file / out-of-range line / wrong name / file-only) are all refused and status stays pending\n' ;;
+    m-1847-unverified-status) printf 'T48 TC-1847 a backfilled twin empties the unverified list while the pending twin still lists its REQ\n' ;;
+    m-1848-v5-comm05)      printf 'T44 TC-1848 v5 check-confirm confirms without stderr noise\n' ;;
+    m-1849-dp-layout)      printf 'T44 TC-1849 legacy dp resolves 00-intent.md\n' ;;
+    m-1850-v5-skip)        printf 'T44 TC-1850 v5 anchor narrowing refuses and the message names the resolved piece only\n' ;;
+    m-1851-bump-early-exit) printf 'T88 TC-1851 bump no longer early-exits when only the DS footer is ahead\n' ;;
+    m-1852-bump-idempotent) printf 'T88 TC-1852 bump exits 0 with already-at and rewrites nothing when every carrier is at target\n' ;;
+    m-1853-carrier-disagree) printf 'T88 TC-1853 inconsistent carriers exit 2, name the carriers and rewrite nothing\n' ;;
+    m-1854-dp-existence)   printf 'T48 TC-1854 dp resolves v5/legacy/mixed by layout and only one dual-name map remains\n' ;;
+    m-1855-md-header-cols) printf 'T48 TC-1855 RTVM md columns resolve by header name and a header without 行为类 fails closed\n' ;;
+    m-1856-e01-hard)       printf 'T48 TC-1856 E01 still hard-blocks outside a git repo\n' ;;
+    m-1856-e01-tier)       printf 'T48 TC-1856 no hard x Tier3-Retire row remains and every env-cli code is Tier0-Usage\n' ;;
+    m-1857-fix-empty-guard) printf 'T48 TC-1857 fix on an empty dir fails explicitly\n' ;;
+    m-1858-snapshot-banner) printf 'T88 TC-1858 the snapshot banner, the authority pointer and the original figures are all in place\n' ;;
+    m-1859-nearest-pair)   printf 'T48 TC-1859 the pairing stays a same-line cartesian product in all four shapes\n' ;;
+    m-1860-reviews-failclosed) printf 'T88 TC-1860 an explicit missing --reviews path fails closed\n' ;;
+    m-1861-dedup)          printf 'T48 TC-1861 the unverified list is deduplicated into one space-separated line\n' ;;
+    m-1862-piped-predicate) printf 'T87 TC-1862 zero piped grep -q predicates remain in the gate libs\n' ;;
     *) return 1 ;;
   esac
 }
@@ -277,6 +334,11 @@ replay_assertion() { # <name> -> the assertion that must turn red
 replay_section() { # <name> <fallback>
   case "$1" in
     tier3-warn-silent|tier3-tier-check-dropped) printf 'T52\n' ;;
+    # CHG-180: each counter-example runs the section its paired assertion lives in.
+    m-1848-v5-comm05|m-1849-dp-layout|m-1850-v5-skip) printf 'T44\n' ;;
+    m-1851-bump-early-exit|m-1852-bump-idempotent|m-1853-carrier-disagree|m-1858-snapshot-banner|m-1860-reviews-failclosed) printf 'T88\n' ;;
+    m-1862-piped-predicate) printf 'T87\n' ;;
+    m-18*) printf 'T48\n' ;;
     *) printf '%s\n' "$2" ;;
   esac
 }

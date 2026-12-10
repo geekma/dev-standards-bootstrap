@@ -582,6 +582,7 @@ cat > docs/changes/CHG-1040/04-test-scripts.md <<'EOF'
 覆盖维度: 正常流 / 边界 / 异常
 - SC-001: 记录列表主流程（覆盖: TC-001）
 EOF
+seed_tc_map docs/changes/CHG-1040/04-test-scripts.md
 cat > docs/changes/CHG-1040/07-review-report.md <<'EOF'
 # review
 ## 用户可用性验收
@@ -649,6 +650,7 @@ cat > docs/changes/CHG-1060/04-test-scripts.md <<'EOF'
 覆盖维度: 正常流 / 边界 / 异常
 - SC-001: 演示页主流程（覆盖: TC-001）
 EOF
+seed_tc_map docs/changes/CHG-1060/04-test-scripts.md
 cat > docs/changes/CHG-1060/07-review-report.md <<'EOF'
 # review
 ## 用户可用性验收
@@ -901,6 +903,7 @@ cat > docs/changes/CHG-1052/04-test-scripts.md <<'EOF'
 覆盖维度: 正常流 / 边界 / 异常
 - SC-001: KV 主流程（覆盖: TC-001）
 EOF
+seed_tc_map docs/changes/CHG-1052/04-test-scripts.md
 scripts/agent-gate begin CHG-1052 >/dev/null 2>&1
 report "T53 TC-10048 begin CHG-1052 succeeds" 0 $?
 seed_t53_delivery CHG-1052
@@ -1795,6 +1798,7 @@ EOF
 - 1000条列表：已声明 tests/test_ui_app.sh
 - 文案膨胀30%：已声明 tests/test_ui_app.sh
 EOF
+  seed_tc_map "docs/changes/${_c}/04-test-scripts.md"
   scripts/agent-gate begin "$_c" >/dev/null 2>&1
   seed_t53_delivery "$_c"
   printf '# coding record\n- file: src/app.sh\n' > "docs/changes/${_c}/04.5-coding-record.md"
@@ -2092,6 +2096,7 @@ EOF
 - TC-002: tests/test_app.sh（类型：自动化）
 - TC-003: tests/test_app.sh（类型：自动化）
 EOF
+  seed_tc_map "docs/changes/${_c}/04-test-scripts.md"
   scripts/agent-gate begin "$_c" >/dev/null 2>&1
   seed_t53_delivery "$_c"
   printf '# coding record\n- file: src/app.js\n' > "docs/changes/${_c}/04.5-coding-record.md"
@@ -2684,6 +2689,7 @@ printf '# spec\n- **ui_change**：true\n## 用户任务\n### UJ-001\n- **入口*
 printf '# ui\n## 显示名↔主键映射\n- 记录显示名 → record_id\n' > docs/changes/CHG-1070/03.6-ui-spec.md
 printf '# tasks\n| 任务 | 类型 | 依赖 | 里程碑 | 说明 |\n|---|---|---|---|---|\n| T1 | UX | 无 | M1 | 设计 |\n- 评审输入: x\n' > docs/changes/CHG-1070/03.5-tasks.md
 printf '# tests\n- TC-001 用户旅程 E2E（真人入口）\n覆盖维度: 正常流\n- SC-001 用户旅程 E2E（覆盖: TC-001）\n' > docs/changes/CHG-1070/04-test-scripts.md
+seed_tc_map docs/changes/CHG-1070/04-test-scripts.md
 scripts/agent-gate begin CHG-1070 >/dev/null 2>&1
 printf '<!-- provenance\nauthor: fixture\nemail: fixture@test\ngenerated_at: 2026-01-01T00:00:00Z\ngenerated_by: stamp-provenance.sh\n-->\n# 编码记录\ncr\n' > docs/changes/CHG-1070/04.5-coding-record.md
 printf '# 05 测试结果\n- UJ-001 HTTP 200 响应体 {"ok":true} @2026-10-14T00:00:00Z\n' > docs/changes/CHG-1070/05-test-results.md
@@ -2741,6 +2747,7 @@ printf '# 06.5 部署/配置/DB 记录\n未命中，不适用：无配置。\n' 
 printf '# 06-delivery-summary\n## 遗留事项（FU 台账）\n| 编号 | 说明 | 负责人 | 期限 |\n|---|---|---|---|\n| FU-902 | 样例 | claude/s-1 | 2026-10-01 |\n' > docs/changes/CHG-1071/06-delivery-summary.md
 stamp_all docs/changes/CHG-1071
 printf '\n## TC 落点清单\n- TC-9001: tests/missing.test.js（类型：自动化）\n' >> docs/changes/CHG-1071/04-test-scripts.md
+seed_tc_map docs/changes/CHG-1071/04-test-scripts.md
 echo z > src/c.go
 scripts/agent-gate --stage stop >/dev/null 2>&1
 rc_e113=$?

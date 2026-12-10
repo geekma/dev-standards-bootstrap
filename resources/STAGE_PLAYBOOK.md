@@ -127,3 +127,11 @@
 - v5 五核布局为默认：L0/L1 三件（`00-governance.json`/`01-brief`/`03-verify`）+`rtvm.json`，L2/L3 六件（再加 `02-design`/`04-review`/`05-delivery`）+`rtvm.json`；`--legacy-layout` 退回 14 件（与 `--v5` 互斥，`NC-E03`）。
 - `static_checks` 失败回显输出；`on_staged: false` fail-closed 拒绝。
 - `metrics` 4 项预算占比：`doc_overhead_ratio` 改字节精确，其余仍为按活跃变更的 proxy；`gate-policy.tsv` 三分级经 `gate_soft` 接管运行时（`Tier0-Usage`/`Tier1-AutoFix`/`Tier2-HardBlock`/`Tier3-Retire`），`policy --hard-codes` 输出三口径硬门计数。
+
+## v5.2.0 条款增量（CHG-180）
+
+- 行为类权威化：`rtvm.json` 行内显式 `behavior`（`true` / `false`）为唯一权威通道，语义通道仅对无 `rtvm` 行的 REQ 生效；缺字段 / 非法取值 / 防低报 fail-closed。
+- RTVM 表须含 `行为类` 列：解析按全表头名定位（不按列序），表头缺列时 `rtvm import` / `check` fail-closed，旧 5 列表须补列。
+- `04` 的 TC 编号→断言映射三要件机检（`cmd:` + 期望断言 + 实跑记录），`rtvm.json` `status` 由机器回填。
+- 双名判定统一由 `dp` 按布局裁定（混合目录取 legacy 名）；v5 L0/L1 阶段解析不再恒 `implementation`；空 / 歧义目录 `fix` 拒绝执行（须先 `scripts/new-change`）。
+- `GATE-E01` 归 `Tier0-Usage`；gate lib 谓词统一改进程替换 `<(…)`，不再用「生产者接管道再 `grep -q`」的形态。

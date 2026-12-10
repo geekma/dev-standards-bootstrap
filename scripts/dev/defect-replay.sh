@@ -34,35 +34,59 @@
 #
 # Usage: scripts/dev/defect-replay.sh [--base <rev>] [--only <id[,id]]] [--no-baseline]
 #                                     [--no-mutation] [--work <dir>] [--keep] [--json]
+#                                     [--corpus <dir>] [--reviews <dir>]
+#   --corpus <dir>   defect corpus root (default $ROOT/docs)
+#   --reviews <dir>  directory holding 07-review-report.md (default <corpus>/changes/CHG-178);
+#                    an explicitly named directory whose report is missing/empty is a hard error,
+#                    while the default path keeps the historical behaviour and only flags the
+#                    drift in the JSON output (reviews_missing)
 # Exit:  0 = ran (read the JSON / table); 2 = usage / input missing
 set -uo pipefail
 export LC_ALL=C
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 BASE_REV="${AGENT_GUARD_REPLAY_BASE:-31c84aa}"
-WORK="${TMPDIR:-/tmp}/chg179-defect-replay"
+WORK=""; WORK_EXPLICIT=0; DOCS=""; REVIEWS=""; REVIEWS_EXPLICIT=0
 ONLY=""; DO_BASE=1; DO_MUT=1; KEEP=0; JSON=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --base)        shift; [[ $# -gt 0 ]] || { echo "defect-replay: --base needs a rev" >&2; exit 2; }; BASE_REV="$1" ;;
     --only)        shift; [[ $# -gt 0 ]] || { echo "defect-replay: --only needs an id list" >&2; exit 2; }; ONLY="$1" ;;
-    --work)        shift; [[ $# -gt 0 ]] || { echo "defect-replay: --work needs a dir" >&2; exit 2; }; WORK="$1" ;;
+    --work)        shift; [[ $# -gt 0 && -n "$1" ]] || { echo "defect-replay: --work needs a dir" >&2; exit 2; }; WORK="$1"; WORK_EXPLICIT=1 ;;
+    --corpus)      shift; [[ $# -gt 0 && -n "$1" ]] || { echo "defect-replay: --corpus needs a dir" >&2; exit 2; }; DOCS="$1" ;;
+    --reviews)     shift; [[ $# -gt 0 && -n "$1" ]] || { echo "defect-replay: --reviews needs a dir" >&2; exit 2; }; REVIEWS="$1"; REVIEWS_EXPLICIT=1 ;;
     --no-baseline) DO_BASE=0 ;;
     --no-mutation) DO_MUT=0 ;;
     --keep)        KEEP=1 ;;
     --json)        JSON=1 ;;
-    -h|--help)     sed -n '2,42p' "$0"; exit 0 ;;
+    -h|--help)     sed -n '2,43p' "$0"; exit 0 ;;
     *) echo "defect-replay: unknown option '$1'" >&2; exit 2 ;;
   esac
   shift
 done
 
-DOCS="$ROOT/docs"
-REPORT="$DOCS/changes/CHG-178/07-review-report.md"
+[[ -n "$DOCS" ]] || DOCS="$ROOT/docs"
+[[ -n "$REVIEWS" ]] || REVIEWS="$DOCS/changes/CHG-178"
+REPORT="$REVIEWS/07-review-report.md"
 [[ -d "$DOCS/bugs" || -s "$DOCS/bugfix-log.md" ]] || { echo "defect-replay: no defect source under $DOCS" >&2; exit 2; }
+# A missing review report silently dropped 17 F rows (cases_total 36 -> 19) and
+# moved the recall denominator with nobody noticing. An explicitly named
+# --reviews is therefore a hard error; the default path keeps its behaviour and
+# only makes the drift visible in the JSON output.
+REVIEWS_MISSING=0
+if [[ ! -s "$REPORT" ]]; then
+  [[ "$REVIEWS_EXPLICIT" -eq 0 ]] || { echo "defect-replay: no non-empty 07-review-report.md under $REVIEWS" >&2; exit 2; }
+  REVIEWS_MISSING=1
+fi
 
-rm -rf "$WORK"; mkdir -p "$WORK"
+# Concurrent runs used to share one fixed work dir and destroy each other's
+# scratch state; --work still means "this exact dir" for existing callers.
+if [[ "$WORK_EXPLICIT" -eq 1 ]]; then
+  rm -rf "$WORK"; mkdir -p "$WORK"
+else
+  WORK=$(mktemp -d "${TMPDIR:-/tmp}/defect-replay.XXXXXX") || { echo "defect-replay: cannot create a work dir" >&2; exit 2; }
+fi
 DEFECTS="$WORK/defects.tsv"   # id <TAB> key <TAB> source
 : > "$DEFECTS"
 
@@ -182,9 +206,9 @@ mut_spec() { # <key>
     F-65) printf 'resources/templates/audit-docs-consistency.sh%s_cr="${_cr%%"${_cr##*[!/]}"}"%s_cr="${_cr%%/}"\n' "$T" "$T" ;;
     F-45|F-54) printf 'resources/templates/lib-gate-staged.sh%selse seen_ids="$seen_ids $dir_id"; continue; fi%selse continue; fi\n' "$T" "$T" ;;
     F-35) printf 'resources/templates/lib-gate-staged.sh%selse seen_ids="$seen_ids $dir_id"; continue; fi%selse validate_governance_state "$dir_id"; fi\n' "$T" "$T" ;;
-    F-51) printf 'resources/templates/lib-gate-staged.sh%s || { git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null && { git show "HEAD:$d/05-delivery.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")" || [[ "$(basename "$d")" == "$cid" ]]; }; }%s\n' "$T" "$T" ;;
-    F-52) printf 'resources/templates/lib-gate-staged.sh%s || { [[ "$dir_id" == BATCH-* ]] && [[ -n "$(active_change_quiet)" ]] && git show "HEAD:$(dirname "$f")/00-governance.json" 2>/dev/null | grep -qF "\\"$(active_change_quiet)\\""; }%s\n' "$T" "$T" ;;
-    F-58) printf 'resources/templates/lib-gate-staged.sh%s[[ "$dir_id" == BATCH-* ]] && [[ -n "$(active_change_quiet)" ]] && git show%s[[ "$dir_id" == BATCH-* ]] && git show\n' "$T" "$T" ;;
+    F-51) printf 'resources/templates/lib-gate-staged.sh%s || { git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null && { grep -qE "$(anchor_re "$cid")" <(git show "HEAD:$d/05-delivery.md" 2>/dev/null) || [[ "$(basename "$d")" == "$cid" ]]; }; }%s\n' "$T" "$T" ;;
+    F-52) printf 'resources/templates/lib-gate-staged.sh%s || { [[ "$dir_id" == BATCH-* ]] && [[ -n "$(active_change_quiet)" ]] && grep -qF "\\"$(active_change_quiet)\\"" <(git show "HEAD:$(dirname "$f")/00-governance.json" 2>/dev/null); }%s\n' "$T" "$T" ;;
+    F-58) printf 'resources/templates/lib-gate-staged.sh%s[[ "$dir_id" == BATCH-* ]] && [[ -n "$(active_change_quiet)" ]] && grep -qF%s[[ "$dir_id" == BATCH-* ]] && grep -qF\n' "$T" "$T" ;;
     F-41|F-63|F-64|F-66) printf 'resources/templates/lib-gate-staged.sh%sthen validate_governance_state "$dir_id"; else seen_ids="$seen_ids $dir_id"; continue; fi%sthen seen_ids="$seen_ids $dir_id"; continue; fi\n' "$T" "$T" ;;
     F-05) printf 'resources/templates/lib-gate-staged.sh%sif(c=="#"&&q==""&&o~/[[:space:]]$/)break;%sif(c=="#")break;\n' "$T" "$T" ;;
     F-67) printf 'resources/templates/lib-gate-staged.sh%sout=$(timeout "$tsec" bash -c "$cmd" 2>&1) || rc=$?%sout=$(timeout "$tsec" bash -c "$cmd" >/dev/null 2>&1) || rc=$?\n' "$T" "$T" ;;
@@ -428,10 +452,24 @@ run_tree() { # <tree> <outfile>  -> id <TAB> key <TAB> src <TAB> class <TAB> not
 }
 
 # ---------------------------------------------------------------- counter-example pass
-mut_apply() { # <file> <from> <to>
-  local f="$1" from="$2" to="$3" c
+# CHG-180：一个 from 串在生产代码里 0 命中 = 反例不可应用 = 该缺陷静默掉出 recall（不报错，只掉分）。
+# 匹配条件一点不放宽；只是把失配从「静默」变成「每次运行每 key 一行 stderr 告警 + 一个可见计数」。
+MUT_NO_HIT=0; MUT_NO_HIT_KEYS=" "
+mut_no_hit_warn() { # <key> <target-file> — 每次运行每 key 至多一行（可 grep：mut_apply-no-hit）
+  local key="$1" mf="$2"
+  case "$MUT_NO_HIT_KEYS" in *" $key "*) return 0 ;; esac
+  MUT_NO_HIT_KEYS="$MUT_NO_HIT_KEYS$key "
+  MUT_NO_HIT=$((MUT_NO_HIT+1))
+  printf 'defect-replay: WARN mut_apply-no-hit key=%s file=%s — mut_spec from 串与生产代码文本失配，反例不可应用（判定不变：counter-example-not-applicable；recall 会静默下降）\n' "$key" "$mf" >&2
+}
+
+mut_apply() { # <file> <from> <to> [key] [reported-file] — whole-file literal substitution
+  local f="$1" from="$2" to="$3" key="${4:-}" rf="${5:-$1}" c
   c=$(cat "$f") || return 1
-  case "$c" in *"$from"*) printf '%s' "${c//"$from"/"$to"}" > "$f"; return 0 ;; *) return 1 ;; esac
+  case "$c" in
+    *"$from"*) printf '%s' "${c//"$from"/"$to"}" > "$f"; return 0 ;;
+    *) [[ -n "$key" ]] && mut_no_hit_warn "$key" "$rf"; return 1 ;;
+  esac
 }
 
 run_mutation() { # <tree> <base> <outfile>  -> id <TAB> note <TAB> class
@@ -455,7 +493,7 @@ run_mutation() { # <tree> <base> <outfile>  -> id <TAB> note <TAB> class
       mf=$(printf '%s' "$line" | cut -f1); from=$(printf '%s' "$line" | cut -f2); to=$(printf '%s' "$line" | cut -f3-)
       [[ -f "$cp/$mf" ]] || { ok=0; break; }
       cp "$tree/$mf" "$cp/$mf"
-      mut_apply "$cp/$mf" "$from" "$to" || { ok=0; break; }
+      mut_apply "$cp/$mf" "$from" "$to" "$key" "$mf" || { ok=0; break; }
     done <<< "$spec"
     if [[ "$ok" -ne 1 ]]; then
       while IFS= read -r line; do [[ -n "$line" ]] || continue; mf=$(printf '%s' "$line" | cut -f1); [[ -f "$tree/$mf" ]] && cp "$tree/$mf" "$cp/$mf"; done <<< "$spec"
@@ -524,8 +562,10 @@ if [[ -n "$FINAL_OLD" && -s "$FINAL_OLD" ]]; then
 fi
 
 if [[ "$JSON" -eq 1 ]]; then
-  printf '{"status":"ok","cases_total":%s,"recalled":%s,"gate_without_assertion":%s,"missed":%s,"recall":%s,"old_recall":%s,"target":0.85,"base_rev":"%s"}\n' \
-    "$total" "$n_rec" "$n_gwa" "$n_mis" "$recall" "$old_recall" "$BASE_REV"
+  _rs=$(printf '%s' "$REPORT" | sed 's/\\/\\\\/g; s/"/\\"/g')
+  _rm=false; [[ "$REVIEWS_MISSING" -eq 1 ]] && _rm=true
+  printf '{"status":"ok","cases_total":%s,"recalled":%s,"gate_without_assertion":%s,"missed":%s,"recall":%s,"old_recall":%s,"target":0.85,"base_rev":"%s","reviews_source":"%s","reviews_missing":%s,"mut_spec_no_hit":%s}\n' \
+    "$total" "$n_rec" "$n_gwa" "$n_mis" "$recall" "$old_recall" "$BASE_REV" "$_rs" "$_rm" "$MUT_NO_HIT"
 else
   echo "defect-replay: tree=working-tree base=$BASE_REV cases_total=$total"
   echo "--- defect set (defect_id -> registry key -> source) ---"
@@ -537,7 +577,7 @@ else
     while IFS=$'\t' read -r id key src class note; do printf '%-10s %-8s %-24s %s\n' "$id" "$key" "$class" "$note"; done < "$FINAL_OLD"
   fi
   echo "--- summary ---"
-  echo "cases_total=$total recalled=$n_rec gate_without_assertion=$n_gwa missed=$n_mis"
+  echo "cases_total=$total recalled=$n_rec gate_without_assertion=$n_gwa missed=$n_mis mut_spec_no_hit=$MUT_NO_HIT"
   echo "recall=$recall old_recall=$old_recall target=0.85"
   if [[ "$recall" != "null" ]] && awk -v r="$recall" 'BEGIN{exit !(r>=0.85)}'; then
     echo "DoD-3: MET (recall >= 0.85)"

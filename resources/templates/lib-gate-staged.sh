@@ -776,7 +776,7 @@ check_closed_chg_lock() { # <ids...> — Closed-CHG Immutability Lock (v4.22)
     d=$(change_dir "$cid" 2>/dev/null || true)
     [[ -n "$d" ]] || d="$change_root/$cid"   # a deleted change dir still resolves for the HEAD checks below
     if is_batch_dir "$d"; then
-      if { git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null && { git show "HEAD:$d/09-changelog.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")" || [[ "$(basename "$d")" == "$cid" ]]; }; } || { git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null && { git show "HEAD:$d/05-delivery.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")" || [[ "$(basename "$d")" == "$cid" ]]; }; }; then
+      if { git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null && { grep -qE "$(anchor_re "$cid")" <(git show "HEAD:$d/09-changelog.md" 2>/dev/null) || [[ "$(basename "$d")" == "$cid" ]]; }; } || { git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null && { grep -qE "$(anchor_re "$cid")" <(git show "HEAD:$d/05-delivery.md" 2>/dev/null) || [[ "$(basename "$d")" == "$cid" ]]; }; }; then
         die_e71 "closed-CHG immutability lock — $cid is already closed and committed in $d/09-changelog.md; open a new CHG or run 'scripts/agent-gate reopen $cid'"
       fi
     elif git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null \
@@ -911,7 +911,7 @@ validate_diff() {
     if [[ "$f" =~ ^${change_root_re}/([A-Za-z0-9._-]+)/[A-Za-z0-9._-]+$ ]]; then
       docs_changed=true
       dir_id="${BASH_REMATCH[1]}"
-      [[ -d "$(dirname "$f")" ]] || { [[ "$(git diff --cached --name-status -- "$f" 2>/dev/null | head -1 | cut -f1)" == D ]] && { if [[ "$dir_id" == "$(active_change_quiet)" ]] || { [[ "$dir_id" == BATCH-* ]] && [[ -n "$(active_change_quiet)" ]] && git show "HEAD:$(dirname "$f")/00-governance.json" 2>/dev/null | grep -qF "\"$(active_change_quiet)\""; }; then validate_governance_state "$dir_id"; else seen_ids="$seen_ids $dir_id"; continue; fi; }; }   # staged deletion of a non-active change dir: skip re-validation but keep the id for the closed-change lock; the ACTIVE change dir falls through to the normal validation (missing 00-governance.json -> E24)
+      [[ -d "$(dirname "$f")" ]] || { [[ "$(git diff --cached --name-status -- "$f" 2>/dev/null | head -1 | cut -f1)" == D ]] && { if [[ "$dir_id" == "$(active_change_quiet)" ]] || { [[ "$dir_id" == BATCH-* ]] && [[ -n "$(active_change_quiet)" ]] && grep -qF "\"$(active_change_quiet)\"" <(git show "HEAD:$(dirname "$f")/00-governance.json" 2>/dev/null); }; then validate_governance_state "$dir_id"; else seen_ids="$seen_ids $dir_id"; continue; fi; }; }   # staged deletion of a non-active change dir: skip re-validation but keep the id for the closed-change lock; the ACTIVE change dir falls through to the normal validation (missing 00-governance.json -> E24)
       # A batch artifact is SHARED by every bundled change, so a diff to it is
       # attributable to the whole roster. v3.19.0: read the roster from
       # 00-governance.json rather than off the `## <heading>` lines — the latter
@@ -1231,7 +1231,7 @@ gate_staged_dispatch() {
     if [[ -s "$red_report" && "${AGENT_GUARD_ALLOW_OVER_RED:-}" != "1" ]] \
        && grep -q "GATE RED" "$red_report" \
        && [[ -n "$(find "$change_root" -mindepth 2 -type f -name 09-changelog.md 2>/dev/null)" ]] \
-       && ! find "$change_root" -mindepth 2 -type f -name 09-changelog.md -newer "$red_report" 2>/dev/null | grep -q .; then
+       && ! grep -q . <(find "$change_root" -mindepth 2 -type f -name 09-changelog.md -newer "$red_report" 2>/dev/null); then
       gate_soft GATE-E75 "session audit RED unresolved ($red_report is fresher than the last delivered 09-changelog) — clear the red list (§2.14 backfill) before opening a new change, or set AGENT_GUARD_ALLOW_OVER_RED=1 with the justification recorded in 09「重要上下文」"
     fi
     mkdir -p "$(dirname "$active_file")"

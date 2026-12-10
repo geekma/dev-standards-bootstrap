@@ -8,8 +8,7 @@ _LIB_GATE_UI_LOADED=1
 ui_change_true() { # <spec-file> -> 0 when frontmatter or bullet declares ui_change: true
   local fm=""; command -v md_frontmatter_get >/dev/null 2>&1 && fm=$(md_frontmatter_get "$1" ui_change 2>/dev/null || true)
   case "$fm" in true) return 0 ;; false) return 1 ;; esac
-  sed 's/<!--[^>]*-->//g' "$1" 2>/dev/null \
-    | grep -qE '^[[:space:]]*[-*][[:space:]]*\*\*ui_change\*\*(：|:)[[:space:]]*`?true`?([[:space:]]|$|）|\))'
+  grep -qE '^[[:space:]]*[-*][[:space:]]*\*\*ui_change\*\*(：|:)[[:space:]]*`?true`?([[:space:]]|$|）|\))' <(sed 's/<!--[^>]*-->//g' "$1" 2>/dev/null)
 }
 spec_decl() { # <spec-file> <key> -> declared value or "" (frontmatter first, then bullet)
   local v=""; command -v md_frontmatter_get >/dev/null 2>&1 && v=$(md_frontmatter_get "$1" "$2" 2>/dev/null || true)
@@ -88,7 +87,7 @@ validate_ux_conditions() {
     gate_soft GATE-E97 "$d/03.6-ui-spec.md describes a bare primary-key entry as the user's main input — entities must be chosen via list/search/context (standards §2.5 stage 3, v3.67.0)"
   fi
   if [[ ! -s "$(_ui_dp "$d" 03.5-tasks.md)" ]] \
-     || ! sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 03.5-tasks.md)" 2>/dev/null | grep -qE '^\|.*\b(UX|UI)\b'; then
+     || ! grep -qE '^\|.*\b(UX|UI)\b' <(sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 03.5-tasks.md)" 2>/dev/null); then
     gate_soft GATE-E93 "ui_change: true but $(_ui_dp "$d" 03.5-tasks.md) is missing or carries no UX/UI task row — UX work was never broken out (standards §2.5 stage 3, v3.67.0)"
   fi
   case "$risk" in L0|L1) n=1 ;; *) n=3 ;; esac
@@ -100,7 +99,7 @@ validate_ux_conditions() {
   # per-item 来源物映射 section in 03.6 (audit G15 checks row closure).
   src_line=$(sed 's/<!--[^>]*-->//g' "$spec" 2>/dev/null | grep -E '^[[:space:]]*[-*][[:space:]]*\*\*外部来源物\*\*(：|:)' | head -1 || true)
   if [[ -n "$src_line" && ! "$src_line" =~ 未命中 ]]; then
-    sed 's/<!--[^>]*-->//g' "$d/03.6-ui-spec.md" 2>/dev/null | grep -q "来源物映射" \
+    grep -q "来源物映射" <(sed 's/<!--[^>]*-->//g' "$d/03.6-ui-spec.md" 2>/dev/null) \
       || gate_soft GATE-E123 "$d/03.6-ui-spec.md missing 「来源物映射」 section while 01-spec declares an external source artifact (standards §2.5 stage 3, v3.84.0 CHG-111)"
   fi
   if [[ -s "$(_ui_dp "$d" 07-review-report.md)" ]]; then
@@ -112,24 +111,15 @@ validate_ux_conditions() {
     # independent business subject with an OUT-OF-CHAIN evidence base (P12 +
     # industry experience + bugfix lessons; the change's own 01-spec/03.6 are
     # NOT admissible grounds) — the sensor that fires the existing 图纸错 lane.
-    sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 07-review-report.md)" 2>/dev/null | grep -q "业务合理性终审" \
-      && sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 07-review-report.md)" 2>/dev/null | grep -qE '业务终审主体.*(task-|ses-)' \
+    grep -q "业务合理性终审" <(sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 07-review-report.md)" 2>/dev/null) \
+      && grep -qE '业务终审主体.*(task-|ses-)' <(sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 07-review-report.md)" 2>/dev/null) \
       || gate_soft GATE-E124 "$(_ui_dp "$d" 07-review-report.md) missing 「业务合理性终审」 section or 业务终审主体 signature line carrying a task-/ses- id (standards §2.5 stage 8, v3.84.0 CHG-111)"
   fi
 }
-# cold may load without lib-gate-docs.sh, so dp() can be absent: resolve by LAYOUT
-# with the same v5 map rather than letting the lane degrade into a silent no-op.
-_ui_dp() { # <change-dir> <legacy-name> -> resolved artifact path
-  if declare -F dp >/dev/null 2>&1; then dp "$1" "$2"; return 0; fi
-  local d="$1" v=""
-  case "$2" in
-    00-intent.md|00.5-communication.md|01-spec.md|01.5-rtvm-matrix.md) v=01-brief.md ;;
-    02-code-impact-analysis.md|03-modification-plan.md|03.5-tasks.md) v=02-design.md ;;
-    04-test-scripts.md|04.5-coding-record.md|05-test-results.md) v=03-verify.md ;;
-    07-review-report.md) v=04-review.md ;;
-    06-delivery-summary.md|06.5-deployment-config.md|09-changelog.md) v=05-delivery.md ;;
-  esac
-  if [[ -n "$v" && -s "$d/01-brief.md" && ! -e "$d/00-intent.md" ]]; then printf '%s' "$d/$v"; else printf '%s' "$d/$2"; fi
+# fail-closed: this file owns no v5 map — a mixed install that dropped lib-gate-docs.sh must never turn a dual-name call into a silent no-op.
+_ui_dp() { # <change-dir> <legacy-name> -> resolved artifact path (delegates to dp)
+  declare -F dp >/dev/null 2>&1 || { echo "agent-gate: FATAL — dp() dual-name resolver missing from lib-gate-docs.sh" >&2; exit 2; }
+  dp "$1" "$2"
 }
 review_ui_change() { # <change-dir> -> 0 when 01-spec declares ui_change: true
   ui_change_true "$(_ui_dp "$1" 01-spec.md)" 2>/dev/null
