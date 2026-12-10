@@ -326,7 +326,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **规范自检** | 校验版本链、关键词矩阵与文档一致性不变量（断言：843） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2738 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2739 条 golden-case 断言，bash + git 零依赖） |
 
 ```bash
 bash tests/run-tests.sh -j 4         # 并行跑全量回归套件

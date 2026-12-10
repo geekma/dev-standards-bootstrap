@@ -326,7 +326,7 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 | Job | Command & Role |
 |---|---|
 | **Standards self-audit** | Verifies version chain, keyword matrices, and consistency invariants (assertions: 843) |
-| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2738 golden-case assertions, bash + git only) |
+| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2739 golden-case assertions, bash + git only) |
 
 ```bash
 bash tests/run-tests.sh -j 4         # run full golden-case suite in parallel
