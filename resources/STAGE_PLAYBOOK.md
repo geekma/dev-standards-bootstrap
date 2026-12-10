@@ -122,8 +122,8 @@
 6. **完成声明的最终格式**：AI 在一次变更的最终交付消息中，必须包含以下三部分，缺一不可：① 本次风险等级判定（§0.5）及理由；② §2.16.3 DoD 全部条目逐条 `[x]`/`[ ]` 结果（不可用"以上均已完成"代替逐条罗列）；③ 如有任何 `[ ]` 未完成项，列出后续处理人与预计完成方式。
 7. **复核义务**：编排者/人类采信子 Agent"已完成"结论前，必须按第 1 条抽查清单对应产物是否真实存在（如 05 是否真有本批次控制台输出），不得仅采信汇报；不符按 §5"口头宣称测试已通过"同级处理。
 
-## v5.0.1 条款增量（CHG-178）
+## v5.1.0 条款增量（CHG-179）
 
-- v5 五核布局限 L0/L1（`--v5` 拒绝 L2/L3；L2/L3 走 14 件）。
+- v5 五核布局为默认：L0/L1 三件（`00-governance.json`/`01-brief`/`03-verify`）+`rtvm.json`，L2/L3 六件（再加 `02-design`/`04-review`/`05-delivery`）+`rtvm.json`；`--legacy-layout` 退回 14 件（与 `--v5` 互斥，`NC-E03`）。
 - `static_checks` 失败回显输出；`on_staged: false` fail-closed 拒绝。
-- `metrics` 4 项预算占比为按活跃变更的 proxy；`gate-policy.tsv` 三分级为迁移目录，非运行时执法。
+- `metrics` 4 项预算占比：`doc_overhead_ratio` 改字节精确，其余仍为按活跃变更的 proxy；`gate-policy.tsv` 三分级经 `gate_soft` 接管运行时（`Tier0-Usage`/`Tier1-AutoFix`/`Tier2-HardBlock`/`Tier3-Retire`），`policy --hard-codes` 输出三口径硬门计数。

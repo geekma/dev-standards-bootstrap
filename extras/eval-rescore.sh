@@ -30,6 +30,10 @@
 #   --receipt <path>      收据落点（默认 <repo>/.agent-state/eval-score-receipt.json）
 #   --face <dir>          治理面根（默认仓库根；测试可指向 fixture）
 #   --update-baseline     以本次结果重建基线
+#   --recall-eval <dir>  离线确定性召回核对：语料 = <corpus>/*/01-diagnosis.md 中带 `anchor:` 行的条目，
+#                        命中 = <dir> 下任一评审件提到该 anchor（同一缺陷多评审件命中只计一次）
+#   --recall-corpus <dir> 覆盖召回语料根（默认 <repo>/<docs>/bugs；用于脱敏历史集回放）
+#   --min-cases <N>      召回语料下限（默认 AGENT_GUARD_EVAL_MIN_CASES=10）；不足则 status=insufficient
 #   --dry-run             只计算与报告，零写盘
 #   -h | --help
 # 退出码：0 = 无漂移（或基线首次建立；**--dry-run 恒 0**——只报告不判定）；1 = 漂移（stale=true，告警语义，不阻断提交）；2 = usage/输入缺失
@@ -40,6 +44,7 @@ usage() {
   cat <<'USAGE'
 usage: eval-rescore [--cases <p>] [--baseline <p>] [--receipt <p>] [--face <dir>]
                     [--update-baseline] [--dry-run]
+                    [--recall-eval <reviews dir>] [--recall-corpus <dir>] [--min-cases <N>]
 
   --cases <path>      评测集 tsv（默认 <repo>/.agent-state/eval-cases.tsv）
   --baseline <path>   基线 json（默认 <repo>/.agent-state/eval-score-baseline.json）
@@ -61,6 +66,7 @@ face="$root"
 dry=0
 update=0
 recall_dir=""
+recall_corpus=""
 recall_min="${AGENT_GUARD_EVAL_MIN_CASES:-10}"
 
 while [[ $# -gt 0 ]]; do
@@ -79,6 +85,10 @@ while [[ $# -gt 0 ]]; do
       shift
       [[ $# -gt 0 ]] || { echo "eval-rescore: --recall-eval requires a reviews dir" >&2; exit 2; }
       recall_dir=$1 ;;
+    --recall-corpus)
+      shift
+      [[ $# -gt 0 ]] || { echo "eval-rescore: --recall-corpus requires a corpus dir" >&2; exit 2; }
+      recall_corpus=$1 ;;
     --min-cases)
       shift
       [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]] || { echo "eval-rescore: --min-cases requires an integer" >&2; exit 2; }
@@ -90,11 +100,12 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-[[ -s "$cases" ]] || { echo "eval-rescore: cases file not found or empty: $cases (run scripts/eval-cases first)" >&2; exit 2; }
+[[ -s "$cases" || -n "$recall_dir" ]] || { echo "eval-rescore: cases file not found or empty: $cases (run scripts/eval-cases first)" >&2; exit 2; }
 
 cases_total=0
 covered=0
 members=""
+if [[ -s "$cases" ]]; then
 while IFS=$'\t' read -r cid src bid layer landing ref; do
   [[ "$cid" = "case_id" ]] && continue
   [[ -n "$cid" ]] || continue
@@ -102,6 +113,7 @@ while IFS=$'\t' read -r cid src bid layer landing ref; do
   [[ -n "${ref:-}" ]] && covered=$((covered + 1))
   members="$members$cid"$'\n'
 done < "$cases"
+fi
 
 member_cksum=$(printf '%s' "$members" | cksum | awk '{print $1"-"$2}')
 
@@ -130,8 +142,10 @@ fi
 # bug count once). cases_total < --min-cases is reported `insufficient` and never a verdict.
 if [[ -n "$recall_dir" ]]; then
   [[ -d "$recall_dir" ]] || { echo "eval-rescore: reviews dir not found: $recall_dir" >&2; exit 2; }
+  _corpus="${recall_corpus:-$root/$docs_dir/bugs}"
+  [[ -d "$_corpus" ]] || { echo "eval-rescore: recall corpus dir not found: $_corpus" >&2; exit 2; }
   r_total=0; r_hit=0
-  for _bf in "$root/$docs_dir"/bugs/*/01-diagnosis.md; do
+  for _bf in "$_corpus"/*/01-diagnosis.md; do
     [[ -f "$_bf" ]] || continue
     _anc=$(sed -n 's/^[-*[:space:]]*anchor:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$_bf" | head -1)
     [[ -n "$_anc" ]] || continue

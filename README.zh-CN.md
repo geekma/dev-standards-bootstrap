@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/规范版本-v5.0.1-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/规范版本-v5.1.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -155,7 +155,7 @@ scripts/uninstall-standards             # 正式卸载
 | **RTVM + 一次变更一组文档** | `REQ→DES→TASK→TC` 全链路闭环；每次变更新开 `docs/changes/<CHG>/`（满足**最低文档集八类映射**，含 `04.5-coding-record.md`），携带全局唯一 `change_uid` |
 | **缺陷六件套与同族推演** | `bugfix-log.md` 索引 + `docs/bugs/BATCH-YYYYMMDD/`；强制**同族推演**与互斥根因分类，未做同族扫描直接拒绝 |
 | **渐进执法与模型分级** | `enforcement.mode`（`strict\|ratchet\|advisory`）、`init --wizard`（3 问题 + 默认 7 天 `advisory` 观察期）、`model_tier`（`high\|mid\|low`——`low` 自动切 `AGENTS.lite.md` 与 ≤2 KB 单步 `next --json`）、`agent-gate fix` 6 规则、`doctor [--live] [--json]`、`metrics [--summary] [--json]` |
-| **v5 五核布局与遥测** | 5 核变更集 `01-brief`~`05-delivery` **仅 L0/L1**（L2/L3 仍用 14 件；`--v5` 拒绝 L2/L3）；已闭环 CHG 不可变锁 + `reopen`；`static_checks` 插槽（失败回显输出、拒绝 `on_staged: false`）；`metrics` 4 项预算占比（按活跃变更的行数/关键词 **proxy**）；`gate-policy.tsv` 三分级为**迁移目录**，非运行时执法 |
+| **v5 五核布局与遥测** | 5 核变更集 `01-brief`~`05-delivery` 为**默认布局**（L0/L1 三件、L2/L3 六件，均附 `rtvm.json`；`--legacy-layout` 退回 14 件）；已闭环 CHG 不可变锁 + `reopen`；`static_checks` 插槽（失败回显输出、拒绝 `on_staged: false`）；`metrics` 4 项预算占比（`doc_overhead_ratio` 改字节精确，其余按活跃变更 **proxy**）；`gate-policy.tsv` 三分级经 `gate_soft` 接管运行时 |
 | **生态分工与证据导出** | 工具链定位：`BMAD / Spec Kit`（规格/任务真源）→ `Superpowers`（执行引擎）→ `dev-standards-bootstrap`（门禁/证据/RTVM/豁免）；`install-ci-adapter --diagnose-github \| --fix-pr`（Actions/CODEOWNERS/Rulesets）；`agent-gate export --format sarif\|json\|csv`（聚合 SBOM/SAST/Secret 信号） |
 | **可观测与标准扩展** | `scripts/friction-report.sh`（摩擦趋势 + Top-3 占比）、零依赖只读 `extras/mcp-governance-server.sh`（`--extras` 安装）、`ui-probe`、`mutation-spot`、L3 `release_authorized_by` 人类授权、`commit-msg attribution gate` |
 | **方法论与跨文档审计** | `METHODOLOGY.md` + `methodologies/`（含 `state-trigger-audit` 三向遍历）；`audit-docs-consistency.sh` 运行 **G1–G16** 一致性审计 |
@@ -248,7 +248,7 @@ dev-standards-bootstrap/
 └── resources/
     ├── AGENTS.md                           # AI Agent 入口（复制到目标仓根）
     ├── CLAUSE_REGISTRY.md                  # 条款注册表：规范条款机器索引（Rxx 行号 ID + 文件名::锚点 + 类型封闭词表）；DS 仍是正文唯一权威；供阅读包生成器消费（v3.46.0）
-    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v5.0.1（复制到 docs/）
+    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v5.1.0（复制到 docs/）
     ├── STANDARDS_CHANGELOG.md              # 规范升级历史（§2.14 升级日志唯一落点，v3.8.0 起；复制到 docs/）
     ├── METHODOLOGY.md                       # 方法论选型指南：M0-M3 分级 + 阶段×方法论×适用/不适用表（复制到 docs/）
     ├── STAGE_PLAYBOOK.md                    # 阶段执行手册：DS §2.5/§2.16.6 叙事细则载体（条款权威仍在 DS，复制到 docs/）
@@ -263,7 +263,7 @@ dev-standards-bootstrap/
         ├── docs-readme.md                  # 一页文档地图（v3.37.0）：五层职责+更新时机（→ <docs>/README.md）
         ├── communication.md                 # 沟通先行门产物（v3.52.0）：Round-1 沟通稿+用户整体确认记录（→ docs/changes/<id>/00.5-communication.md）
         ├── project                           # 核心 3 册活总册（P02/P10/P11）+ 评审记录模板（v3.67.0+；全量 13 册见 --pack enterprise-masters，→ docs/templates/project/）
-        ├── entry                             # 变更入口骨架（v3.67.0+）：14 件旧集（L2/L3）+ v5 五核 01-brief~05-delivery（仅 L0/L1）+ spec-delta.md + 形状件（→ docs/templates/entry/）
+        ├── entry                             # 变更入口骨架（v3.67.0+）：v5 五核 01-brief~05-delivery（默认）+ 14 件旧集（--legacy-layout）+ spec-delta.md + 形状件（→ docs/templates/entry/）
         ├── new-change.sh                   # 变更入口脚手架（支持 --spec-delta 生成 L1 三件套，→ scripts/new-change）
         ├── CLAUDE.md                       # Claude Code 一行导入
         ├── AGENTS.lite.md                  # 极简（<3KB）与客户端无关的轻量入口模板
@@ -326,7 +326,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **规范自检** | 校验版本链、关键词矩阵与文档一致性不变量（断言：843） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2684 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2709 条 golden-case 断言，bash + git 零依赖） |
 
 ```bash
 bash tests/run-tests.sh -j 4         # 并行跑全量回归套件
@@ -344,7 +344,7 @@ bash tests/run-tests.sh -j 4         # 并行跑全量回归套件
 
 <div align="center">
 
-**规范版本：** v5.0.1 | **最后更新：** 2026-12-07 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
+**规范版本：** v5.1.0 | **最后更新：** 2026-12-10 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
 
 [报告缺陷](../../issues) | [功能建议](../../issues) | [阅读规范](resources/DEVELOPMENT_STANDARDS.md) | [更新日志](resources/STANDARDS_CHANGELOG.md)
 

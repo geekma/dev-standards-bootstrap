@@ -2119,6 +2119,40 @@ apply_path_overrides() {
 }
 apply_path_overrides
 
+# REQ-1792：v5 五核布局是默认布局。`.agent-governance.yml` 属 LIVE_SKIP（--upgrade
+# 永不覆盖），所以老目标仓里的 layout 行可能仍是注释态或根本不存在——这里就地把它
+# 变成生效行；用户显式 `layout: legacy`（回退声明）一律不覆盖。
+ensure_layout_v5() {
+  local f="$GOV_YML" tmpf add
+  [[ -f "$f" ]] || return 0
+  if grep -qE '^[[:space:]]*layout:[[:space:]]*' "$f" 2>/dev/null; then
+    grep -qE '^[[:space:]]*layout:[[:space:]]*legacy([[:space:]#]|$)' "$f" 2>/dev/null \
+      && echo "kept         layout: legacy in .agent-governance.yml (explicit opt-out; 14-file layout)"
+    return 0
+  fi
+  add=$(grep -m1 -E '^[[:space:]]*layout:[[:space:]]*v5([[:space:]#]|$)' "$SKILL_ROOT/resources/templates/agent-governance.yml" 2>/dev/null || true)
+  [[ -n "$add" ]] || add="layout: v5"
+  if [[ "$dry_run" == true ]]; then
+    echo "[dry-run] would activate layout: v5 in .agent-governance.yml"
+    return 0
+  fi
+  tmpf=$(mktemp 2>/dev/null) || return 0
+  grep -vE '^[[:space:]]*#[[:space:]]*layout:[[:space:]]*v5([[:space:]#]|$)' "$f" > "$tmpf" 2>/dev/null || true
+  if [[ -s "$tmpf" ]]; then
+    # 原文件末行可能没有换行：先补一个，保证追加行落在行首。
+    [[ -n "$(tail -c 1 "$tmpf")" ]] && printf '\n' >> "$tmpf"
+    printf '%s\n' "$add" >> "$tmpf"
+    _snap_before_write ".agent-governance.yml" "$f"
+    cat "$tmpf" > "$f" 2>/dev/null || { rm -f "$tmpf"; return 0; }
+    echo "auto-wired   layout: v5 (default 5-core layout) in .agent-governance.yml"
+    # 仅补 layout 行不算"验证通道被改写"——同步快照指纹，避免 auto_wire_guard §5 误报。
+    YML_PRE_STATE="$(file_cksum "$f" 2>/dev/null || echo unhashed)"
+  fi
+  rm -f "$tmpf"
+  return 0
+}
+ensure_layout_v5
+
 # CHG-012: guard auto-wiring — after install, wire everything that can be
 # wired without asking. Respect existing user config; never overwrite.
 auto_wire_guard() {

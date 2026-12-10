@@ -23,8 +23,8 @@ def _hesc(s):
 
 
 def cmd_metrics_summary(args):
-    if len(args) not in (11, 15):
-        sys.stderr.write("lib-fastpath: metrics-summary expects 11 or 15 args\n")
+    if len(args) not in (11, 15, 17):
+        sys.stderr.write("lib-fastpath: metrics-summary expects 11, 15 or 17 args\n")
         return 2
     jmode, rpt, cutoff_s, retire, rrecall, dbugs_s, desc_s, derate, dfps_s, dreop_s, drrate = args[:11]
     cutoff = int(cutoff_s) if cutoff_s.lstrip("-").isdigit() else 0
@@ -108,13 +108,14 @@ def cmd_metrics_summary(args):
     cfr = f"{desc / (ready + desc):.2f}" if (ready + desc) > 0 else "null"
 
     doc_overhead, eng_ratio, beh_ratio, esc_rule_rate = (args[11], args[12], args[13], args[14]) if len(args) >= 15 else ("null", "null", "null", "null")
+    doc_base, hard_codes = (args[15], args[16]) if len(args) >= 17 else ("null", "null")
     if rpt == "md":
         sys.stdout.write(
             "# Governance Metrics Report\n\n| Metric | Value |\n|---|---|\n"
             f"| Changes (Ready) | {c} ({ready}) |\n| Delivery Freq (30d) | {dfreq} |\n"
             f"| Lead Time Median / P90 (h) | {lt_med} / {lt_p90} |\n| Local Change Failure Rate | {cfr} |\n"
             f"| First Pass Rate / Recall | {fprate} / {rrecall} |\n| Top Friction | {top_code} ({top_n}, total={fr_tot}) |\n"
-            f"| Rule Retirement Candidates | {retire} |\n| doc_overhead_ratio | {doc_overhead} |\n| engineering_finding_ratio | {eng_ratio} |\n| behavior_tc_ratio | {beh_ratio} |\n| escaped_defect_to_rule_rate | {esc_rule_rate} |\n"
+            f"| Rule Retirement Candidates | {retire} |\n| doc_overhead_ratio | {doc_overhead} |\n| doc_overhead_base | {doc_base} |\n| engineering_finding_ratio | {eng_ratio} |\n| behavior_tc_ratio | {beh_ratio} |\n| escaped_defect_to_rule_rate | {esc_rule_rate} |\n| hard_gate_codes | {hard_codes} |\n"
         )
     elif rpt == "html":
         sys.stdout.write(
@@ -124,7 +125,7 @@ def cmd_metrics_summary(args):
             "<h1>Governance Metrics Report</h1><table><tr><th>Metric</th><th>Value</th></tr>"
             f"<tr><td>Changes (Ready)</td><td>{c} ({ready})</td></tr><tr><td>Delivery Freq (30d)</td><td>{dfreq}</td></tr>"
             f"<tr><td>Lead Time Median / P90 (h)</td><td>{lt_med} / {lt_p90}</td></tr><tr><td>Local Change Failure Rate</td><td>{cfr}</td></tr>"
-            f"<tr><td>Top Friction</td><td>{_hesc(top_code)} ({top_n})</td></tr><tr><td>Rule Retirement Candidates</td><td>{_hesc(retire)}</td></tr><tr><td>doc_overhead_ratio</td><td>{doc_overhead}</td></tr><tr><td>engineering_finding_ratio</td><td>{eng_ratio}</td></tr><tr><td>behavior_tc_ratio</td><td>{beh_ratio}</td></tr><tr><td>escaped_defect_to_rule_rate</td><td>{esc_rule_rate}</td></tr></table></body></html>\n"
+            f"<tr><td>Top Friction</td><td>{_hesc(top_code)} ({top_n})</td></tr><tr><td>Rule Retirement Candidates</td><td>{_hesc(retire)}</td></tr><tr><td>doc_overhead_ratio</td><td>{doc_overhead}</td></tr><tr><td>doc_overhead_base</td><td>{_hesc(doc_base)}</td></tr><tr><td>engineering_finding_ratio</td><td>{eng_ratio}</td></tr><tr><td>behavior_tc_ratio</td><td>{beh_ratio}</td></tr><tr><td>escaped_defect_to_rule_rate</td><td>{esc_rule_rate}</td></tr><tr><td>hard_gate_codes</td><td>{hard_codes}</td></tr></table></body></html>\n"
         )
     elif jmode == "1":
         sys.stdout.write(
@@ -135,7 +136,7 @@ def cmd_metrics_summary(args):
             f'"same_fp_reopen_rate":{drrate},"rework_rounds_avg":{ravg},"first_pass_rate":{fprate},'
             f'"review_recall":{rrecall},"lead_time_median_h":{lt_med},"lead_time_p90_h":{lt_p90},'
             f'"delivery_freq_30d":{dfreq},"local_change_failure_rate":{cfr},"rule_retirement_candidates":{retire},' \
-            f'"doc_overhead_ratio":{doc_overhead},"engineering_finding_ratio":{eng_ratio},"behavior_tc_ratio":{beh_ratio},"escaped_defect_to_rule_rate":{esc_rule_rate}}}\n'
+            f'"doc_overhead_ratio":{doc_overhead},"engineering_finding_ratio":{eng_ratio},"behavior_tc_ratio":{beh_ratio},"escaped_defect_to_rule_rate":{esc_rule_rate},"doc_overhead_base":"{_jesc(doc_base)}","hard_gate_codes":{hard_codes}}}\n'
         )
     else:
         sys.stdout.write(
@@ -145,7 +146,8 @@ def cmd_metrics_summary(args):
             f"metrics friction: events={fr_tot} top={top_code} ({top_n}) retirement={retire}\n"
             f"metrics review: rework_rounds_avg={ravg} first_pass_rate={fprate} review_recall={rrecall}\n"
             f"metrics defects: bugs={dbugs} escaped={desc} escape_rate={derate} fingerprints={dfps} reopened={dreop} same_fp_reopen_rate={drrate}\n"
-            f"metrics budget: doc_overhead_ratio={doc_overhead} engineering_finding_ratio={eng_ratio} behavior_tc_ratio={beh_ratio} escaped_defect_to_rule_rate={esc_rule_rate}\n"
+            f"metrics budget: doc_overhead_ratio={doc_overhead} doc_overhead_base={doc_base} engineering_finding_ratio={eng_ratio} behavior_tc_ratio={beh_ratio} escaped_defect_to_rule_rate={esc_rule_rate}\n"
+            f"metrics gates: hard_gate_codes={hard_codes} (Tier2-HardBlock UNION GATE_SOFT_DENY; target <=25)\n"
         )
     return 0
 

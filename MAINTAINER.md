@@ -109,7 +109,7 @@ bash tests/audit-standards-src.sh  # 源层：版本链 / 关键词落点 / §3�
 - **收据复用规则只有一份实现**：`sf_receipt_fresh`（同 HEAD + 同树指纹 + `failed=0` + mtime 新鲜度窗口）。`verify-all.sh` 与 `update-assertion-count.sh --check --require-receipt` 共享它（A56 末钉「verify-all shares the generator receipt-reuse rule」）——两处各写一份就会漂移，而漂移的表现是"某入口偷偷多跑 5 分钟"。
 - `--require-receipt` 是**手动 fail-closed 开关**：无新鲜收据即 rc2，绝不退化成隐式整跑。给任何新入口选证据源时，优先级恒为：入库基线 → 新鲜收据 → 显式要求调用方自己跑。
 - 版本载体、门面对称、基线数字这三类一致性由 `release.sh check` + A 组断言 + CI 硬门分担，**不要在新工具里再造第四份判定**。
-- **演进与版本钉动态化（v4.4.0–v5.0.1）**：gate 收据版本与 `A49`/`A53` 运行时从 DS 页脚派生；`release.sh` 与 `SHA256SUMS` 负责全部载体同源校验。各版本演进明细（含 `v4.15`–`v4.21` 微内核 `≤15 KB`、`gate-policy.tsv`、`rtvm.json`、`governance.manifest.json` 三路合并、`lib-fastpath.py`、`model_tier` / `init --wizard` / `export`）统一以 [`resources/STANDARDS_CHANGELOG.md`](resources/STANDARDS_CHANGELOG.md) 与 [`archive/STANDARDS_CHANGELOG_ARCHIVE.md`](archive/STANDARDS_CHANGELOG_ARCHIVE.md) 为唯一权威源，不在此处重复抄写。
+- **演进与版本钉动态化（v4.4.0–v5.1.0）**：gate 收据版本与 `A49`/`A53` 运行时从 DS 页脚派生；`release.sh` 与 `SHA256SUMS` 负责全部载体同源校验。各版本演进明细（含 `v4.15`–`v4.21` 微内核 `≤15 KB`、`gate-policy.tsv`、`rtvm.json`、`governance.manifest.json` 三路合并、`lib-fastpath.py`、`model_tier` / `init --wizard` / `export`）统一以 [`resources/STANDARDS_CHANGELOG.md`](resources/STANDARDS_CHANGELOG.md) 与 [`archive/STANDARDS_CHANGELOG_ARCHIVE.md`](archive/STANDARDS_CHANGELOG_ARCHIVE.md) 为唯一权威源，不在此处重复抄写。
 
 ### 3.1 第三道：把门禁指向**本仓自己的真实产物**（dogfooding，改门禁后必做）
 

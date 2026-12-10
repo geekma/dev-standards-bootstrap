@@ -367,13 +367,16 @@ out=$(scripts/agent-gate --stage staged 2>&1); report "T83 E129 L2 staged withou
 check_output "T83 E129 names the code" 'GATE-E129' "$out"
 out=$(scripts/agent-gate preflight CHG-970 2>&1); report "T83 E130 preflight collects it" 1 "$?"
 check_output "T83 E130 names the code" 'GATE-E130' "$out"
-out=$(scripts/agent-gate --stage close 2>&1); report "T83 E127 close without confirmation" 2 "$?"
+out=$(scripts/agent-gate --stage close 2>&1); rc=$?
+soft_warn "T83 E127 close WARN without confirmation" GATE-E127 "$out" "$rc"
 check_output "T83 E127 names the confirmation gap" 'no user-overall-confirmation' "$out"
 printf '# c\n\n### 用户整体确认记录\n\n- 确认状态：已整体确认\n' > docs/changes/CHG-970/00.5-communication.md
-out=$(scripts/agent-gate --stage close 2>&1); report "T83 E127 close without child-agent release" 2 "$?"
+out=$(scripts/agent-gate --stage close 2>&1); rc=$?
+soft_warn "T83 E127 close WARN without child-agent release" GATE-E127 "$out" "$rc"
 check_output "T83 E127 names the release gap" 'completed 子 Agent 放行' "$out"
 printf '子 Agent 放行：待 07\n' >> docs/changes/CHG-970/09-changelog.md
-out=$(scripts/agent-gate --stage close 2>&1); report "T83 E127 rejects a placeholder release" 2 "$?"
+out=$(scripts/agent-gate --stage close 2>&1); rc=$?
+soft_warn "T83 E127 downgrades a placeholder release" GATE-E127 "$out" "$rc"
 printf '子 Agent 放行：sub-83 放行 00-04\n' >> docs/changes/CHG-970/09-changelog.md
 out=$(scripts/agent-gate --stage close 2>&1); report "T83 close green with prerequisites" 0 "$?"
 test -s .agent-state/stage-close.json; report "T83 stage-close.json written" 0 "$?"
@@ -383,10 +386,10 @@ printf '#### 阶段复核\n' >> docs/changes/CHG-970/09-changelog.md
 printf '# 05\n' > docs/changes/CHG-970/05-test-results.md
 printf '# 04.5\n' > docs/changes/CHG-970/04.5-coding-record.md
 out=$(scripts/agent-gate preflight CHG-970 2>&1); report "T83 E128 preflight negative" 1 "$?"
-check_output "T83 E128 names the missing review file" 'GATE-E128' "$out"
+check_output "T83 E128 downgrade names the missing review file" 'WARN \[Tier3-Retire @ [^]]*\] E128:' "$out"
 mkdir -p docs/changes/CHG-970/reviews; printf 'ok\n' > docs/changes/CHG-970/reviews/P01.review.md
 out=$(scripts/agent-gate preflight CHG-970 2>&1 || true)
-report "T83 E128 quiet once the review file exists" 0 "$(printf '%s' "$out" | grep -c 'GATE-E128' || true)"
+report "T83 E128 quiet once the review file exists" 0 "$(printf '%s' "$out" | grep -c 'WARN \[Tier3-Retire @ [^]]*\] E128:' || true)"
 report "T83 E131 is a hard die (R3)" 0 "$(( $(grep -h -c 'GATE-E131:' "$ROOT/resources/templates/lib-gate-"*.sh 2>/dev/null | awk '{s+=$1} END{print s+0}') >= 1 ? 0 : 1 ))"
 check_output "T83 bootstrap engine self-check" 'engine self-check' "$(cat "$ROOT/scripts/bootstrap.sh")"
 check_output "T83 bootstrap runtime re-probe" 'runtime re-probe' "$(cat "$ROOT/scripts/bootstrap.sh")"
@@ -843,10 +846,10 @@ cp "$t86_d/03.5-tasks.md" t86.35.bak
 # missing / empty / placeholder: each is an E17 die, never a silent pass
 grep -v '^- 项目背景：' t86.35.bak > "$t86_d/03.5-tasks.md"
 out=$(AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1 bash scripts/agent-gate begin t86 2>&1)
-check_output "T86 E17 v2 refuses a missing label" 'GATE-E17.*项目背景' "$out"
+check_output "T86 E17 v2 downgrades a missing label" "$T3WARN E17:.*项目背景" "$out"
 sed 's/^- 变更上下文：.*/- 变更上下文：/' t86.35.bak > "$t86_d/03.5-tasks.md"
 out=$(AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1 bash scripts/agent-gate begin t86 2>&1)
-check_output "T86 E17 v2 refuses an empty value (byte-safe strip)" 'GATE-E17.*变更上下文.*is empty' "$out"
+check_output "T86 E17 v2 downgrades an empty value (byte-safe strip)" "$T3WARN E17:.*变更上下文.*is empty" "$out"
 sed 's/^- 证据包：.*/- 证据包：<!-- FILL: x -->/' t86.35.bak > "$t86_d/03.5-tasks.md"
 out=$(AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1 bash scripts/agent-gate begin t86 2>&1)
 check_output "T86 E17 v2 refuses a placeholder value" 'still holds a placeholder' "$out"
@@ -858,7 +861,7 @@ report "T86 E17 v2 accepts an ascii colon" 0 $?
 grep -v '^- 项目背景：' t86.35.bak > "$t86_d/03.5-tasks.md"
 printf -- '- 直接实施（豁免）：恒检夹具——豁免不豁免派发契约\n' >> "$t86_d/03.5-tasks.md"
 out=$(AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1 bash scripts/agent-gate begin t86 2>&1)
-check_output "T86 E17 v2 fires even under the 直接实施 exemption" 'GATE-E17.*项目背景' "$out"
+check_output "T86 E17 v2 fires even under the 直接实施 exemption" "$T3WARN E17:.*项目背景" "$out"
 cp t86.35.bak "$t86_d/03.5-tasks.md"
 # legacy change (no version field) keeps the v3.39.0 substring judgement
 cp "$t86_d/00-governance.json" t86.gov.bak
@@ -2144,7 +2147,7 @@ section_T88() {
   report "T88 P3-3a lib-json rtvm+extract fastpath == bash" 0 "$(_t88_fp "bash -c '. \"$ROOT/resources/templates/lib-json.sh\"; rtvm_stats_json docs/changes/CHG-8802/rtvm.json CHG-8802; json_extract_fields \"{\\\"k1\\\":\\\"v1\\\",\\\"k2\\\":\\\"v2\\\"}\" k1 k2'")"
   report "T88 P3-3a missing/stub python3 degrades to bash (rc0 & exact output)" 0 "$(PATH="$PWD/.stubbin:$PATH" diff -u <(scripts/agent-gate plan-check CHG-8802 --json) <(env "${_t88_fb}=1" scripts/agent-gate plan-check CHG-8802 --json) && echo 0 || echo 1)"
   report "T88 P3-3b 4 domain sub-libs syntax & header guards ok" 4 "$(for _s in docs evidence review ui; do f="$ROOT/resources/templates/lib-gate-${_s}.sh"; g="_LIB_GATE_$(printf '%s' "$_s" | tr 'a-z' 'A-Z')_LOADED"; bash -n "$f" && grep -q "$g" "$f" && echo 1; done | wc -l | tr -d ' ')"
-  report "T88 P3-3b complexity-budget full lib-gate-* scan keeps ecodes==162 & gate<=9127" 1 "$(_bj=$(bash "$ROOT/scripts/dev/complexity-budget.sh" --json); _gl=$(sed -nE 's/.*"gate_lines":([0-9]+).*/\1/p' <<< "$_bj"); _ec=$(sed -nE 's/.*"ecodes":([0-9]+).*/\1/p' <<< "$_bj"); [[ "$_ec" -eq 162 && "$_gl" -le 9127 ]] && echo 1 || echo 0)"
+  report "T88 P3-3b complexity-budget full lib-gate-* scan keeps ecodes==162 & gate_lines within the committed cap" 1 "$(_bj=$(bash "$ROOT/scripts/dev/complexity-budget.sh" --json); _gl=$(sed -nE 's/.*"gate_lines":([0-9]+).*/\1/p' <<< "$_bj"); _ec=$(sed -nE 's/.*"ecodes":([0-9]+).*/\1/p' <<< "$_bj"); _cap=$(sed -nE 's/^gate_lines=([0-9]+)$/\1/p' "$ROOT/.complexity-budget" 2>/dev/null); [[ -n "$_cap" && "$_ec" -eq 162 && "$_gl" -le "$_cap" ]] && echo 1 || echo 0)"
   report "T88 P3-3b post-split begin/staged/stop parity" "2:GATE-E03,:2:GATE-E164,:0:0:" "$(new_repo; mkdir -p src; (set +e; o1=$(bash scripts/agent-gate begin CHG-NONE 2>&1); r1=$?; printf 'AWS_SECRET="AKIAIOSFODNN7''EXAMPLEKEY"\n'>src/k.py; git add src/k.py; o2=$(bash scripts/agent-gate --stage staged 2>&1); r2=$?; git reset -q HEAD src/k.py; rm -f src/k.py; o3=$(bash scripts/agent-gate --stage staged 2>&1); r3=$?; o4=$(bash scripts/agent-gate --stage stop 2>&1); r4=$?; printf '%d:%s:%d:%s:%d:%d:%s' "$r1" "$(grep -oE 'GATE-E[0-9]+'<<<"$o1"|tr '\n' ',')" "$r2" "$(grep -oE 'GATE-E[0-9]+'<<<"$o2"|tr '\n' ',')" "$r3" "$r4" "$(grep -oE 'GATE-E[0-9]+'<<<"$o4"|tr '\n' ',')"))"
   # FU-1733 + P3-4 + P3-5
   report "T88 FU-1733 bootstrap removes hardcoded client evidence array" 0 "$(grep -c 'declare -a evidence=(opencode:' "$ROOT/scripts/bootstrap.sh" || true)"

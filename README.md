@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/Standards-v5.0.1-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/Standards-v5.1.0-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -155,7 +155,7 @@ scripts/uninstall-standards             # uninstall
 | **RTVM + One Change, One Document Set (一次变更一组文档)** | Full `REQ→DES→TASK→TC` matrix; every change opens `docs/changes/<CHG>/` meeting the **eight-category** minimum (including `04.5-coding-record.md`) with unique `change_uid` |
 | **Bug Log & Same-Family Scan** | `bugfix-log.md` + `docs/bugs/BATCH-YYYYMMDD/`; mandatory **same-family** scan & mutually-exclusive root cause — fixes without family scan are rejected |
 | **Gradual Rollout & Model Tiers** | `enforcement.mode` (`strict\|ratchet\|advisory`), `init --wizard` (3 questions + 7-day advisory window), `model_tier` (`high\|mid\|low` — `low` switches to `AGENTS.lite.md` & ≤2 KB single-step `next --json`), `agent-gate fix` (6 rules), `doctor [--live] [--json]`, `metrics [--summary] [--json]` |
-| **v5 Core Layout & Telemetry** | 5-core change set `01-brief`~`05-delivery` for **L0/L1 only** (L2/L3 keep the 14-file set; `--v5` rejects L2/L3); closed-CHG immutability lock + `reopen`; `static_checks` slot (echoes failing output, rejects `on_staged: false`); `metrics` 4 budget ratios (per-active-change line/keyword **proxy**); `gate-policy.tsv` tiers are a **migration catalog**, not runtime enforcement |
+| **v5 Core Layout & Telemetry** | 5-core change set `01-brief`~`05-delivery` is the **default layout** (L0/L1 three files, L2/L3 six files, both with `rtvm.json`; `--legacy-layout` falls back to the 14-file set); closed-CHG immutability lock + `reopen`; `static_checks` slot (echoes failing output, rejects `on_staged: false`); `metrics` 4 budget ratios (`doc_overhead_ratio` now byte-exact, the rest per-active-change **proxy**); `gate-policy.tsv` tiers now drive runtime through `gate_soft` |
 | **Ecosystem Alignment & Exports** | Clear division: `BMAD / Spec Kit` (specs/tasks) → `Superpowers` (execution) → `dev-standards-bootstrap` (gates/evidence/RTVM/waivers); `install-ci-adapter --diagnose-github \| --fix-pr` (Actions/CODEOWNERS/Rulesets); `agent-gate export --format sarif\|json\|csv` with SBOM/SAST/Secret signals |
 | **Telemetry & Extensions** | `scripts/friction-report.sh`, zero-dep read-only `extras/mcp-governance-server.sh` (`--extras`), `ui-probe`, `mutation-spot`, L3 `release_authorized_by`, `commit-msg attribution gate` |
 | **Methodologies & Audits** | `METHODOLOGY.md` + `methodologies/` (`state-trigger-audit`, etc.); `audit-docs-consistency.sh` runs **G1–G16** invariant groups |
@@ -248,7 +248,7 @@ dev-standards-bootstrap/
 └── resources/
     ├── AGENTS.md                           # Entry point for AI agents (copied to target repo root)
     ├── CLAUSE_REGISTRY.md                  # Clause registry: machine index of standards clauses (Rxx id + filename::anchor + type vocab); DS stays the sole prose authority; feeds reading-pack generator (v3.46.0)
-    ├── DEVELOPMENT_STANDARDS.md             # Full standards document v5.0.1 (copied to docs/)
+    ├── DEVELOPMENT_STANDARDS.md             # Full standards document v5.1.0 (copied to docs/)
     ├── STANDARDS_CHANGELOG.md              # Standards upgrade history (sole home of §2.14 upgrade log, v3.8.0; copied to docs/)
     ├── METHODOLOGY.md                       # Methodology selection guide: M0-M3 levels + stage x methodology x applicable / not-applicable table (copied to docs/)
     ├── STAGE_PLAYBOOK.md                    # Stage playbook: operational detail carried over from DS §2.5 / §2.16.6 (clause authority stays in DS; copied to docs/)
@@ -263,7 +263,7 @@ dev-standards-bootstrap/
         ├── docs-readme.md                  # One-page docs map (v3.37.0): five layers, roles, update timing (→ <docs>/README.md)
         ├── communication.md                 # Communication-first gate artifact (v3.52.0): round-1 communication draft + user overall confirmation record (→ docs/changes/<id>/00.5-communication.md)
         ├── project                           # Core 3 living masters (P02, P10, P11) + review-record template (v3.67.0+; full 13 masters via --pack enterprise-masters, → docs/templates/project/)
-        ├── entry                             # Change-entry skeletons (v3.67.0+): legacy 14-file set (L2/L3) + v5 5-core 01-brief~05-delivery (L0/L1 only) + spec-delta.md + shape templates (→ docs/templates/entry/)
+        ├── entry                             # Change-entry skeletons (v3.67.0+): v5 5-core 01-brief~05-delivery (default) + legacy 14-file set (--legacy-layout) + spec-delta.md + shape templates (→ docs/templates/entry/)
         ├── new-change.sh                   # Change-entry scaffolder (supports --spec-delta for L1 3-artifact mode, → scripts/new-change)
         ├── CLAUDE.md                       # One-line import for Claude Code
         ├── AGENTS.lite.md                  # Minimal (<3KB) client-agnostic entry template for Lite / small-window models
@@ -326,7 +326,7 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 | Job | Command & Role |
 |---|---|
 | **Standards self-audit** | Verifies version chain, keyword matrices, and consistency invariants (assertions: 843) |
-| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2684 golden-case assertions, bash + git only) |
+| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2709 golden-case assertions, bash + git only) |
 
 ```bash
 bash tests/run-tests.sh -j 4         # run full golden-case suite in parallel
@@ -344,7 +344,7 @@ Licensed under the [MIT License](LICENSE).
 
 <div align="center">
 
-**Standards Version:** v5.0.1 | **Last Updated:** 2026-12-07 | **Maintainer:** [geekma](https://x.com/geekma) | **Email:** geekma@gmail.com
+**Standards Version:** v5.1.0 | **Last Updated:** 2026-12-10 | **Maintainer:** [geekma](https://x.com/geekma) | **Email:** geekma@gmail.com
 
 [Report Bug](../../issues) | [Request Feature](../../issues) | [Read the Standards](resources/DEVELOPMENT_STANDARDS.md) | [Changelog](resources/STANDARDS_CHANGELOG.md)
 

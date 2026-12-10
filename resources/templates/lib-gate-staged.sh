@@ -59,7 +59,7 @@ record_delivery() { # <stage> — v3.63.0 (REQ-1033, DES-1822): delivery marker 
 # AGENT_GUARD_SMOKE_EVIDENCE_MAX_AGE_H hours, default 24; 0 disables the
 # configuration gate stays fail-closed) and never rescans the history (CHG-093).
 SMOKE_INFRA_RE='(^|/)(pom\.xml|build\.gradle[^/]*|settings\.gradle[^/]*|application[^/]*\.(yml|yaml|properties)|\.env[^/]*|Dockerfile[^/]*|docker-compose[^/]*|Makefile)$'
-smoke_abort() { # <text> — the only smoke-gate abort call site (T41 code-uniqueness)
+smoke_abort() { # <text> — the only smoke-gate abort call site (code-uniqueness)
   die "GATE-E111: $1 (v3.71.0)"
 }
 check_smoke_gate() { # <files...> -> dies GATE-E111 on violation; empty input = no-op
@@ -76,7 +76,7 @@ check_smoke_gate() { # <files...> -> dies GATE-E111 on violation; empty input = 
     grep -qE "$re" <<< "$f" || rc=$?
     if [[ $rc -eq 0 ]]; then hit="$f"; break; fi
     if [[ $rc -ge 2 ]]; then
-      # T41 die-literal uniqueness: route through the aggregate die below
+      # die-literal uniqueness: route through the aggregate die below
       # (same GATE-E111 text, single die call site).
       e111="smoke_paths regex invalid — fix the comma-separated EREs in .agent-governance.yml (smoke_paths: ...); invalid pattern: $re (v3.71.0 erratum, CHG-093)"
       break
@@ -89,7 +89,7 @@ check_smoke_gate() { # <files...> -> dies GATE-E111 on violation; empty input = 
   local af scan_open=1
   af=$(git rev-parse --git-path agent-governance/active-change 2>/dev/null || true)
   if [[ -s "$af" ]]; then acid=$(tr -d '[:space:]' < "$af" 2>/dev/null || true); fi
-  target="$change_root/$acid/05-test-results.md"
+  target=$(dp "$change_root/$acid" 05-test-results.md)
   if [[ -z "$acid" || ! -s "$target" ]]; then
     scan_open=0
     echo "agent-gate: smoke gate fail-open — no active change (or its 05-test-results.md is absent): waiver/evidence scan skipped (infra path: $hit) (v3.71.0 erratum, CHG-093)" >&2
@@ -137,8 +137,8 @@ ratchet_is_legacy() {
   cid=$(active_change_quiet)
   [[ -n "$cid" ]] || return 1
   d=$(change_dir "$cid" 2>/dev/null || true)
-  if [[ -n "$d" && -f "$d/00-intent.md" ]]; then
-    c_ts=$(git -C "$repo_root" log --format=%ct --diff-filter=A -- "$d/00-intent.md" 2>/dev/null | tail -n 1 || true)
+  if [[ -n "$d" && -f "$(dp "$d" 00-intent.md)" ]]; then
+    c_ts=$(git -C "$repo_root" log --format=%ct --diff-filter=A -- "$(dp "$d" 00-intent.md)" 2>/dev/null | tail -n 1 || true)
     if [[ "$c_ts" =~ ^[0-9]+$ && "$c_ts" -gt 0 ]]; then
       c_date=$(date -u -d "@$c_ts" +%Y-%m-%d 2>/dev/null || date -u -r "$c_ts" +%Y-%m-%d 2>/dev/null || true)
     fi
@@ -246,13 +246,13 @@ scaffold_change() { # <id> <risk> — generate the eight begin-stage artifacts
       created=$(( created + 1 ))
     else
       # E121 防重入（评审 F1）：gov.json 按 change_id 判重（裸对象无锚），md 按成员锚判重；
-      # die 站点全 gate 唯一（T41 唯一性钉），消息变量化。
+      # die 站点全 gate 唯一（唯一性钉），消息变量化。
       if [[ "$doc" == "00-governance.json" ]] && grep -qs "\"change_id\": \"$id\"" "$target"; then
         t121="$target already carries change_id $id (id already materialized)"
       elif grep -qsE "$(anchor_re "$id")" "$target" && [[ "$doc" != "00-governance.json" ]]; then
         t121="$target already carries this change's anchor (id already materialized)"
       fi
-      [[ -z "$t121" ]] || die "GATE-E121: $t121"
+      [[ -z "$t121" ]] || gate_soft GATE-E121 "$t121"
       if [[ "$doc" == "00-governance.json" ]]; then
         printf '%s\n' "$body" >> "$target"   # 裸追对象行：gov_record 扁平解析禁止夹注 markdown 行（new-change batch_put 同款不变量，评审 F1）
       else
@@ -431,7 +431,7 @@ check_stage_mtime() { # <id> — non-blocking WARN [MTIME]
     fi
   done <<< "$cfiles"
   [[ "$min_code" -gt 0 ]] || return 0
-  for df in "$d/00-intent.md" "$d/01-spec.md" "$d/03-modification-plan.md"; do
+  for df in "$(dp "$d" 00-intent.md)" "$(dp "$d" 01-spec.md)" "$(dp "$d" 03-modification-plan.md)"; do
     [[ -f "$df" ]] || continue
     m=$(gate_mtime "$df")
     if [[ "$m" =~ ^[0-9]+$ && "$m" -gt "$max_doc" ]]; then max_doc="$m"; fi
@@ -509,27 +509,50 @@ sha256_file() { # <file> -> hex digest or "" (v3.68.0 CHG-043; macOS/Linux porta
 # spec|design|testplan` re-derives stage completion from disk anchors only —
 stage_gates_enabled() { [[ "$(_gate_opt stage_gates AGENT_GUARD_STAGE_GATES 1)" != "0" ]]; }
 
-stage_gate_fail() { # <gate-name> <missing-what> <backfill-what> — single E126 die site (T41)
-  die "GATE-E126: stage gate $1 not satisfied: $2 — backfill $3, then re-run (stateless/idempotent; standards §2.16.2, §2.17; v3.89.0 CHG-117; AGENT_GUARD_STAGE_GATES=0 restores the legacy full begin check)"
+stage_gate_fail() { # <gate-name> <missing-what> <backfill-what> — single E126 site
+  gate_soft GATE-E126 "stage gate $1 not satisfied: $2 — backfill $3, then re-run (stateless/idempotent; standards §2.16.2, §2.17; v3.89.0 CHG-117; AGENT_GUARD_STAGE_GATES=0 restores the legacy full begin check)"
 }
-die_e85() { die "GATE-E85: $1"; }    # single E85 die site (T41); CHG-167 reuses it for G-6/G-9
-die_e137() { die "GATE-E137: $1"; }  # single E137 die site (T41); CHG-167 reuses it for G-13
-die_e152() { die "GATE-E152: $1"; }  # single E152 die site (T41); CHG-167 reuses it for G-3
+# v5.1.0 (CHG-179, REQ-1795): the denylist is hardcoded and fail-closed — it wins over the
+# gate-policy.tsv tier column, so a mislabelled data row can never downgrade a safety /
+# independence site. An entry is "<code>" (every site of that code) or "<code>@<site>".
+GATE_SOFT_DENY=" GATE-E18 GATE-E31 GATE-E36 GATE-E66 GATE-E81 GATE-E85 GATE-E114 GATE-E115 GATE-E118 GATE-E125 GATE-E126 GATE-E137 GATE-E142 GATE-E150 GATE-E151 GATE-E152 GATE-E160 GATE-E163 GATE-E164 "
+gate_soft() { # <code> <msg> [<site>] — Tier3-Retire site → WARN + friction row (ledger kind=WARN); denylist / unknown tier → hard
+  local c="${1:-}" m="${2:-}" site="${3:-${GATE_SOFT_SITE:-}}" pf="" tier="" i=1 f
+  # site key = first NON-wrapper frame up the stack (v5.1.0 CHG-179 R-1): a wrapper such as
+  # die_eNN / e17_refuse / stage_gate_fail must not collapse every call site into one key.
+  [[ -n "$site" ]] || while [[ -n "${FUNCNAME[i]:-}" ]]; do
+    f="${FUNCNAME[i]}"
+    case "$f" in gate_soft|die|die_e[0-9]*|e17_refuse|stage_gate_fail|friction_append|_gate_policy_file|log_*|warn_*|main|source) ;; *) site="$f"; break ;; esac
+    i=$((i+1))
+  done
+  [[ -n "$site" ]] || site="main"
+  case "$c" in GATE-E[0-9]*) ;; *) die "$c: $m"; return 2 ;; esac
+  case "$GATE_SOFT_DENY" in *" $c "*|*" $c@$site "*) die "$c: $m"; return 2 ;; esac
+  pf=$(_gate_policy_file 2>/dev/null) || { die "$c: $m"; return 2; }
+  tier=$(awk -F'\t' -v k="$c" 'NR>1&&$1==k{gsub(/\r/,"",$11);print $11;exit}' "$pf" 2>/dev/null) || { die "$c: $m"; return 2; }
+  [[ "$tier" == Tier3-Retire ]] || { die "$c: $m"; return 2; }
+  echo "agent-gate: WARN [Tier3-Retire @ $site] ${c#GATE-}: $m" >&2
+  if [[ -d "$repo_root/.agent-state" ]]; then friction_append "$c" WARN "$site: $m"; fi
+  return 0
+}
+die_e85() { gate_soft GATE-E85 "$1"; }    # single E85 site; CHG-167 reuses it for G-6/G-9 (denylist → hard)
+die_e137() { gate_soft GATE-E137 "$1"; }  # single E137 site; CHG-167 reuses it for G-13 (denylist → hard)
+die_e152() { gate_soft GATE-E152 "$1"; }  # single E152 site; CHG-167 reuses it for G-3 (denylist → hard)
 
-unknown_stage() { # <stage> — single E78 die site (T41)
+unknown_stage() { # <stage> — single E78 die site
   local s="${1:-}" extra=""
   [[ -n "$s" ]] || { s="<none>"; extra=" (expected pre-write/staged/spec/design/testplan/stop/close/ci/core/scope/rtvm/commit-msg/shift)"; }
   die "GATE-E78: unknown stage '$s'$extra"
 }
 
-die_e104() { # <message> — single GATE-E104 die literal for T41/A39 uniqueness
+die_e104() { # <message> — single GATE-E104 die literal for code/assertion uniqueness
   die "GATE-E104: $1"
 }
 
 die_e03() { die "GATE-E03: $*"; }
-die_e04() { die "GATE-E04: $*"; }
-die_e05() { die "GATE-E05: $*"; }
-die_e06() { die "GATE-E06: $*"; }
+die_e04() { gate_soft GATE-E04 "$*"; }
+die_e05() { gate_soft GATE-E05 "$*"; }
+die_e06() { gate_soft GATE-E06 "$*"; }
 die_e02() { die "GATE-E02: $*"; }; die_e28() { die "GATE-E28: $*"; }; die_e48() { die "GATE-E48: $*"; }; die_e49() { die "GATE-E49: $*"; }
 die_e64() { die "GATE-E64: $*"; }; die_e71() { die "GATE-E71: $*"; }; die_e142() { die "GATE-E142: $*"; }; die_e150() { die "GATE-E150: $*"; }
 
@@ -557,7 +580,7 @@ changed_files() {
     branch)
       if [[ -n "$base" ]]; then git diff --name-only --diff-filter=ACMRDT "$base"...HEAD
       else git diff --name-only --diff-filter=ACMRDT HEAD~1...HEAD; fi ;;   # branch/CI lane uses the same filter as staged
-    *) die "GATE-E65: unknown diff mode '$mode'" ;;
+    *) gate_soft GATE-E65 "unknown diff mode '$mode'" ;;
   esac
 }
 
@@ -565,7 +588,7 @@ complete_valid_change_exists() {
   # True when at least one change directory carries the full required artifact
   # KNOWN LIMITATION (narrowed in v3.5.0): staged mode still cannot attribute
   # code to a specific change id — a complete set of ANY change satisfies it.
-  local dir id doc complete _ac_cc
+  local dir id doc complete _ac_cc docs
   [[ -d "$change_root" ]] || return 1
   _ac_cc=$(active_change_quiet)
   if [[ -n "$_ac_cc" ]] && is_change_card "$_ac_cc"; then
@@ -582,7 +605,8 @@ complete_valid_change_exists() {
         fi
       done
     fi
-    for doc in "${required_docs[@]}"; do
+    local docs=("${required_docs[@]}"); is_v5_core_layout "$dir" && docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md 04-review.md 05-delivery.md)
+    for doc in "${docs[@]}"; do
       [[ "$doc" == "00.5-communication.md" && "${AGENT_GUARD_ALLOW_UNCONFIRMED:-}" == "1" ]] && continue
       [[ -s "$dir/$doc" ]] || { complete=false; break; }
     done
@@ -648,7 +672,7 @@ validate_test_weakening() {
       # ③阈值下调：同关键词 -/+ 首数值，加 < 删
       local kw
       for kw in coverage threshold timeout budget 覆盖率 阈值 超时; do
-        # CHG-159 REQ-1474: strip assertion ids (A39 / T87 / E160 / A10b) before taking the first
+        # CHG-159 REQ-1474: strip assertion ids (A39 / E160 / A10b …) before taking the first
         # number, otherwise the id is compared as if it were the threshold. Two sed passes because
         num_d=$(printf '%s\n' "$dfl" | grep -E '^-' | grep -vE '^---' | grep -E "$kw" \
           | sed -E 's/(^|[^A-Za-z0-9_])[A-Z][0-9]+[a-z]?([^A-Za-z0-9_]|$)/\1\2/g; s/(^|[^A-Za-z0-9_])[A-Z][0-9]+[a-z]?([^A-Za-z0-9_]|$)/\1\2/g' \
@@ -745,7 +769,7 @@ reopen_change_cmd() { # <CHG> [--reason <text>]
   echo "agent-gate: reopened $id (re-verification and independent review required)"
 }
 check_closed_chg_lock() { # <ids...> — Closed-CHG Immutability Lock (v4.22)
-  local cid d
+  local cid d _cc
   for cid in "$@"; do
     [[ -n "$cid" ]] || continue
     is_change_reopened "$cid" && continue
@@ -755,15 +779,17 @@ check_closed_chg_lock() { # <ids...> — Closed-CHG Immutability Lock (v4.22)
       if { git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null && { git show "HEAD:$d/09-changelog.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")" || [[ "$(basename "$d")" == "$cid" ]]; }; } || { git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null && { git show "HEAD:$d/05-delivery.md" 2>/dev/null | grep -qE "$(anchor_re "$cid")" || [[ "$(basename "$d")" == "$cid" ]]; }; }; then
         die_e71 "closed-CHG immutability lock — $cid is already closed and committed in $d/09-changelog.md; open a new CHG or run 'scripts/agent-gate reopen $cid'"
       fi
-    elif git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null || git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null; then
+    elif git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null \
+      || { git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null && _cc=$(git show "HEAD:$d/05-delivery.md" 2>/dev/null) && grep -qE "$(anchor_re "$cid")" <<< "$_cc"; }; then
       die_e71 "closed-CHG immutability lock — $cid is already closed and committed ($d); open a new CHG or run 'scripts/agent-gate reopen $cid'"
     fi
   done
 }
-check_staged_diff_guard() { # <files> — real-diff risk escalation & scope circuit breaker (v4.22)
-  local files="$1" f code_n=0 loc=0 sens_re sens_hit="" max_f="${AGENT_GUARD_MAX_STAGED_FILES:-15}" max_l="${AGENT_GUARD_MAX_STAGED_LOC:-1500}"
+check_staged_diff_guard() { # <files> [face] — real-diff risk escalation & scope circuit breaker (v4.22; v5.1.0 REQ-1804: face=worktree counts staged + unstaged)
+  local files="$1" face="${2:-staged}" f code_n=0 loc=0 sens_re sens_hit="" cal_note="" max_f="${AGENT_GUARD_MAX_STAGED_FILES:-15}" max_l="${AGENT_GUARD_MAX_STAGED_LOC:-1500}"
   sens_re=$(cfg_path sensitive_paths "" 2>/dev/null || true)
   [[ -n "$sens_re" ]] || sens_re='(^|/)(auth|security|crypto|pii|redact|migration|schema|cache|token|session)'
+  [[ "$face" == worktree ]] && files=$(git status --porcelain -uall 2>/dev/null | cut -c4- | sed -E 's/.* -> //; s/^"//; s/"$//' || true)
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     is_code_path "$f" || continue
@@ -771,22 +797,42 @@ check_staged_diff_guard() { # <files> — real-diff risk escalation & scope circ
     [[ -z "$sens_hit" ]] && grep -qiE "$sens_re" <<< "$f" && sens_hit="$f"
   done <<< "$files"
   [[ "$code_n" -gt 0 ]] || return 0
-  loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')   # staged-only, added+deleted lines (churn); identical source in review_plan_json
+  if [[ "$face" == worktree ]]; then   # REQ-1804: staged + unstaged churn (git diff HEAD --numstat)
+    loc=$(git diff HEAD --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}' || true)
+    cal_note=" [caliber: staged + unstaged (git diff HEAD)]"
+  else
+    loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')   # staged-only, added+deleted lines (churn); identical source in review_plan_json
+  fi
   local cur_id; cur_id=$(active_change_quiet)
   if [[ -n "$sens_hit" && -n "$cur_id" && "${AGENT_GUARD_ALLOW_RISK_OVERRIDE:-0}" != "1" ]]; then
-    local cd_dir rec rk
+    local cd_dir rec rk low=0
     cd_dir=$(change_dir "$cur_id" 2>/dev/null || true)
     if [[ -n "$cd_dir" && -s "$cd_dir/00-governance.json" ]]; then
       rec=$(gov_record "$cd_dir/00-governance.json" "$cur_id" 2>/dev/null || true)
       rk=$(json_field "$rec" risk_level 2>/dev/null || true)
-      if [[ "$rk" == "L0" || "$rk" == "L1" ]]; then
-        die_e28 "staged diff touches sensitive path '$sens_hit' — $cur_id risk=$rk cannot carry sensitive changes; escalate to L2/L3 (or set AGENT_GUARD_ALLOW_RISK_OVERRIDE=1 with justification)"
-      fi
+      [[ "$rk" == "L0" || "$rk" == "L1" ]] && low=1
+      # REQ-1805 cross-check: in the v5 lane risk_level is author-declared, so an absent or
+      # unrecognised self-report must not let a sensitive diff through (fail-closed).
+      if [[ -z "$rk" ]] && command -v is_v5_core_layout >/dev/null 2>&1 && is_v5_core_layout "$cd_dir"; then low=1; fi
+    fi
+    is_change_card "$cur_id" && low=1   # the L0/L1-only card lane carries no other risk claim
+    if [[ "$low" == 1 ]]; then
+      die_e28 "$face diff touches sensitive path '$sens_hit' — $cur_id risk=${rk:-<undeclared>} cannot carry sensitive changes; escalate to L2/L3 (or set AGENT_GUARD_ALLOW_RISK_OVERRIDE=1 with justification)"
     fi
   fi
   if [[ "${AGENT_GUARD_ALLOW_SCOPE_OVERRUN:-0}" != "1" ]] && { [[ "$code_n" -gt "$max_f" ]] || [[ "${loc:-0}" -gt "$max_l" ]]; }; then
-    if [[ ! -s "$repo_root/.agent-state/review-plan.json" ]] || ! grep -qE '"sharded_review"[[:space:]]*:[[:space:]]*true' "$repo_root/.agent-state/review-plan.json" 2>/dev/null || [[ "$(json_field "$(cat "$repo_root/.agent-state/review-plan.json" 2>/dev/null)" change 2>/dev/null)" != "${cur_id:-}" ]] || [[ "$(sed -nE 's/.*"staged_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$repo_root/.agent-state/review-plan.json" 2>/dev/null | head -1)" != "${loc:-0}" ]]; then
-      die_e142 "scope overrun circuit breaker (staged_files=$code_n > $max_f or staged_loc=${loc:-0} > $max_l) — split into batches, or (re-)run 'scripts/agent-gate review-plan ${cur_id:-<CHG>} --write' for a sharded parallel deep review bound to THIS change and THIS staged diff (staged_loc must match; needs python3)"
+    # v5.1.0（CHG-179，REQ-1804）：plan 按本次实测口径取字段 —— staged 面比 staged_loc，
+    # worktree（stop/ci）面比 worktree_loc（staged+unstaged）。旧 plan 无 worktree_loc 时回退 staged_loc。
+    local _rp_want _rp_json
+    _rp_json=$(cat "$repo_root/.agent-state/review-plan.json" 2>/dev/null || true)
+    if [[ "$face" == worktree ]]; then
+      _rp_want=$(sed -nE 's/.*"worktree_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
+      [[ -n "$_rp_want" ]] || _rp_want=$(sed -nE 's/.*"staged_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
+    else
+      _rp_want=$(sed -nE 's/.*"staged_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
+    fi
+    if [[ ! -s "$repo_root/.agent-state/review-plan.json" ]] || ! grep -qE '"sharded_review"[[:space:]]*:[[:space:]]*true' "$repo_root/.agent-state/review-plan.json" 2>/dev/null || [[ "$(json_field "$_rp_json" change 2>/dev/null)" != "${cur_id:-}" ]] || [[ "$_rp_want" != "${loc:-0}" ]]; then
+      die_e142 "scope overrun circuit breaker (staged_files=$code_n > $max_f or staged_loc=${loc:-0} > $max_l)$cal_note — split into batches, or (re-)run 'scripts/agent-gate review-plan ${cur_id:-<CHG>} --write' for a sharded parallel deep review bound to THIS change and THIS staged diff (staged_loc must match; needs python3)"
     fi
   fi
 }
@@ -806,6 +852,45 @@ run_static_checks() { # .agent-governance.yml static_checks adapter (v4.25, Bug-
     rc=0; if command -v timeout >/dev/null 2>&1; then out=$(timeout "$tsec" bash -c "$cmd" 2>&1) || rc=$?; else out=$(bash -c "$cmd" 2>&1) || rc=$?; fi
     [[ "$rc" -eq 0 ]] || die_e64 "static_checks failed (rc=$rc, cmd='$cmd') — output(truncated 2KB): $(printf '%s' "${out:-}" | head -c 2000 | tr '\n' ' ') — fix violation or update .agent-governance.yml static_checks (Bug-to-Rule Ratchet)"
   done <<< "$cmds"
+}
+
+e66_block() { # <msg> — the single GATE-E66 site (REQ-1791 extends its condition + message)
+  die "GATE-E66: $1"
+}
+# v5.1.0 (CHG-179, REQ-1791): mechanism 1(c) — an L2/L3 change dir already tied to source work
+# but still missing its verify/review artifacts is open high-risk debt; a new unrelated
+# business commit must not ride on top of it. Closed / active / reopened / own-dir diffs are
+# never debt (false-positive guard, REQ-1791 判据 4/5).
+open_debt_ids() { # <files> -> space-separated open L2/L3 debt ids; empty when none
+  local files="${1:-}" d id rk log_s out="" miss
+  [[ -d "$change_root" ]] || return 0
+  log_s=$(git log --format=%s 2>/dev/null || true)
+  for d in "$change_root"/*/; do
+    [[ -d "$d" ]] || continue
+    id=$(basename "${d%/}")
+    is_batch_dir "$d" && continue
+    is_change_reopened "$id" && continue
+    [[ "$id" == "$(active_change_quiet)" ]] && continue
+    [[ -e "$d/09-changelog.md" ]] && continue
+    [[ -e "$d/05-delivery.md" ]] && grep -qE "$(anchor_re "$id")" "$d/05-delivery.md" 2>/dev/null && continue
+    rk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level 2>/dev/null || true)
+    [[ "$rk" == L2 || "$rk" == L3 ]] || continue
+    miss=0
+    [[ -s "$d/05-test-results.md" || -s "$d/03-verify.md" ]] || miss=1
+    [[ -s "$d/07-review-report.md" || -s "$d/04-review.md" ]] || miss=1
+    [[ "$miss" == 1 ]] || continue
+    if [[ -n "$files" ]] && grep -qF -- "${d%/}/" <<< "$files"; then continue; fi
+    if [[ -s "$d/04.5-coding-record.md" || -s "$d/03-verify.md" ]] || grep -qwF -- "$id" <<< "$log_s" || [[ -n "$(git diff --name-only HEAD -- "$d" 2>/dev/null || true)" ]]; then out+="$id "; fi
+  done
+  printf '%s' "$out"
+}
+open_debt_block() { # <files> — REQ-1791 stop/ci entry; shares the single E66 site
+  local files="${1:-}" f src=0 debt=""
+  while IFS= read -r f; do if [[ -n "$f" ]] && is_code_path "$f"; then src=1; fi; done <<< "$files"
+  [[ "$src" == 1 ]] || return 0
+  debt=$(open_debt_ids "$files" 2>/dev/null || true)
+  [[ -n "$debt" ]] || return 0
+  e66_block "open high-risk debt on this branch: ${debt% } — backfill its verify (05-test-results.md / 03-verify.md) and review (07-review-report.md / 04-review.md) artifacts, or run 'scripts/agent-gate reopen <CHG>' / 'begin <CHG>' to fold this change into it (v5.1.0, REQ-1791)"
 }
 
 validate_diff() {
@@ -871,20 +956,24 @@ validate_diff() {
     done
   fi
 
+  local _e66="" _debt=""
+  if [[ "$code_changed" == true ]]; then _debt=$(open_debt_ids "$files" 2>/dev/null || true); fi
   if [[ "$code_changed" == true && "$docs_changed" != true ]]; then
     # Staged is a local hook: repo state is authoritative, so code may follow an
-    if [[ "$mode" == staged ]] && complete_valid_change_exists; then
+    if [[ "$mode" == staged && -z "$_debt" ]] && complete_valid_change_exists; then
       return 0
     fi
-    die "GATE-E66: source changes require change artifacts under $change_root/<change-id>/ (spec, plan, test plan, evidence)"
+    _e66="source changes require change artifacts under $change_root/<change-id>/ (spec, plan, test plan, evidence)"
   fi
+  if [[ -n "$_debt" ]]; then _e66="${_e66:+$_e66; }open high-risk debt on this branch: ${_debt% } — backfill its verify (05-test-results.md / 03-verify.md) and review (07-review-report.md / 04-review.md) artifacts, or run 'scripts/agent-gate reopen <CHG>' / 'begin <CHG>' to fold this change into it (v5.1.0, REQ-1791)"; fi
+  [[ -z "$_e66" ]] || e66_block "$_e66"
 }
 
 # Attribution gate (v3.5.0): a code-bearing commit must reference its change
 # id so the gate and the pipeline metrics share one definition of ownership.
 validate_commit_msg() { # message-file
   local msgfile="$1" msg f id files code_found=false
-  [[ -s "$msgfile" ]] || die "GATE-E67: commit message file is empty"
+  [[ -s "$msgfile" ]] || gate_soft GATE-E67 "commit message file is empty"
   msg=$(cat "$msgfile")
   # Ladder written in if-form: a bare `[[ x ]] && return` leaves the whole
   if [[ -f "$(git rev-parse --git-path MERGE_HEAD)" ]]; then return 0; fi
@@ -992,14 +1081,14 @@ gate_staged_dispatch() {
       done
     fi
     # 评审 F2（CHG-107）：悬空/非法/越位 --risk 与多 id fail-closed（不静默回落默认，
-    # 用户想 L2 却落日批 = 静默错落位）。E69 die 站点全 gate 唯一（T41 唯一性钉）。
+    # 用户想 L2 却落日批 = 静默错落位）。E69 die 站点全 gate 唯一（唯一性钉）。
     if [[ -z "$e69msg" && "$srisk_pending" = 1 ]]; then e69msg="--risk needs a value (L0|L1|L2|L3)"; fi
     if [[ -z "$e69msg" && -n "${srisk:-}" && "$scaffold" != 1 ]]; then e69msg="--risk only takes effect with --scaffold"; fi
     if [[ -z "$e69msg" && -z "$id" ]]; then
       if [[ "$scaffold" = 1 ]]; then e69msg="usage: scripts/agent-gate begin <change-id> --scaffold [--risk L0|L1|L2|L3]"
       else e69msg="usage: scripts/agent-gate begin <change-id> [--risk L0|L1|L2|L3] [--scaffold]"; fi
     fi
-    [[ -z "$e69msg" ]] || die "GATE-E69: $e69msg"
+    [[ -z "$e69msg" ]] || gate_soft GATE-E69 "$e69msg"
     if [[ "$scaffold" = 1 ]]; then
       : "${srisk:=L1}"
       scaffold_change "$id" "$srisk"
@@ -1031,11 +1120,12 @@ gate_staged_dispatch() {
     d=$(change_dir "$id")
     if ! is_change_reopened "$id"; then
       if is_batch_dir "$d"; then
-        if [[ -e "$d/09-changelog.md" || -L "$d/09-changelog.md" ]] \
-           && grep -qE "$(anchor_re "$id")" "$d/09-changelog.md" 2>/dev/null; then
+        if [[ -e "$(dp "$d" 09-changelog.md)" || -L "$(dp "$d" 09-changelog.md)" ]] \
+           && grep -qE "$(anchor_re "$id")" "$(dp "$d" 09-changelog.md)" 2>/dev/null; then
           die_e71 "change $id is already closed ($d/09-changelog.md carries a '## $id' section) — open a new change id or run 'scripts/agent-gate reopen $id' (standards §2.15 rule 4, FU-015)"
         fi
-      elif [[ -e "$d/09-changelog.md" || -L "$d/09-changelog.md" || -e "$d/05-delivery.md" ]]; then
+      elif [[ -e "$d/09-changelog.md" || -L "$d/09-changelog.md" ]] \
+        || { [[ -e "$d/05-delivery.md" || -L "$d/05-delivery.md" ]] && grep -qE "$(anchor_re "$id")" "$d/05-delivery.md" 2>/dev/null; }; then
         die "GATE-E72: change $id is already closed ($d/09-changelog.md or 05-delivery.md exists) — open a new change id or run 'scripts/agent-gate reopen $id' (standards §2.15 rule 4, FU-015)"
       fi
     fi
@@ -1070,7 +1160,7 @@ gate_staged_dispatch() {
       w_turns=$(sed -n 's/.*"turns":[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$water_file" | head -1)
       w_limit="${AGENT_GUARD_SESSION_TURN_LIMIT:-50}"
       if [[ "$w_turns" =~ ^[0-9]+$ ]] && [[ "$w_turns" -ge "$w_limit" ]]; then
-        die "GATE-E74: session water level ${w_turns} turns reaches the ${w_limit}-turn limit (standards §2.9.6) — handoff to a fresh session (state rebuilds from disk, §2.16.1) and re-begin there, or set AGENT_GUARD_ALLOW_OVER_WATER=1 with the justification recorded in 09「重要上下文」"
+        gate_soft GATE-E74 "session water level ${w_turns} turns reaches the ${w_limit}-turn limit (standards §2.9.6) — handoff to a fresh session (state rebuilds from disk, §2.16.1) and re-begin there, or set AGENT_GUARD_ALLOW_OVER_WATER=1 with the justification recorded in 09「重要上下文」"
       fi
     fi
     # v3.82.0 (CHG-109, REQ-1160): telemetry-liveness backstop (soft YELLOW,
@@ -1125,7 +1215,7 @@ gate_staged_dispatch() {
             done
           done
           if [[ "$handoff_ok" != 1 ]]; then
-            die "GATE-E89: last delivery (${l_change:-<change>} @ ${l_delivered}) happened in THIS session without a handoff doc — write the handoff record under ${e89_rel}/${l_change:-<change>}/ (or the active BATCH dir), run /handoff and continue in a fresh session, or set AGENT_GUARD_ALLOW_NO_SHIFT=1 with the justification recorded in 09「重要上下文」 (standards §2.9.6)"
+            gate_soft GATE-E89 "last delivery (${l_change:-<change>} @ ${l_delivered}) happened in THIS session without a handoff doc — write the handoff record under ${e89_rel}/${l_change:-<change>}/ (or the active BATCH dir), run /handoff and continue in a fresh session, or set AGENT_GUARD_ALLOW_NO_SHIFT=1 with the justification recorded in 09「重要上下文」 (standards §2.9.6)"
           fi
         fi
       fi
@@ -1142,7 +1232,7 @@ gate_staged_dispatch() {
        && grep -q "GATE RED" "$red_report" \
        && [[ -n "$(find "$change_root" -mindepth 2 -type f -name 09-changelog.md 2>/dev/null)" ]] \
        && ! find "$change_root" -mindepth 2 -type f -name 09-changelog.md -newer "$red_report" 2>/dev/null | grep -q .; then
-      die "GATE-E75: session audit RED unresolved ($red_report is fresher than the last delivered 09-changelog) — clear the red list (§2.14 backfill) before opening a new change, or set AGENT_GUARD_ALLOW_OVER_RED=1 with the justification recorded in 09「重要上下文」"
+      gate_soft GATE-E75 "session audit RED unresolved ($red_report is fresher than the last delivered 09-changelog) — clear the red list (§2.14 backfill) before opening a new change, or set AGENT_GUARD_ALLOW_OVER_RED=1 with the justification recorded in 09「重要上下文」"
     fi
     mkdir -p "$(dirname "$active_file")"
     printf '%s\n' "$id" > "$active_file"
@@ -1170,7 +1260,7 @@ gate_staged_dispatch() {
   check-confirm)
     # v3.55.0 (CHG-068, REQ-1002): read-only confirmation-gate probe for
     # tooling (new-change wave-2). Exit 0 = confirmed; 1 = not confirmed
-    # keeps the GATE-Exx die domain unique (T41).
+    # keeps the GATE-Exx die domain unique.
     id="${2:-}"
     if [[ -z "$id" ]] || [[ ! "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
       printf 'agent-gate: check-confirm requires a valid change id (FU-023 shape). Probe semantics: "is the confirmation in place" — NOT "would the gate pass" (which also honors AGENT_GUARD_ALLOW_UNCONFIRMED). Reported reasons cover six classes: missing 00.5-communication.md; batch member lacking its own ## <id> anchor in 00.5; L0-exclusive single-line declaration at non-L0 risk; missing 用户整体确认记录 section; missing confirmation marker under that section; missing five-element substance anchor (影响范围/风险/候选方案与取舍/测试思路)\n' >&2
@@ -1185,7 +1275,7 @@ gate_staged_dispatch() {
   verify-channel)
     # v3.76.0 (CHG-100, REQ-1116/1117): read-only 验证通道探针（check-confirm
     # 同族）。**不执行**命令、**不写**状态文件，只报四态判定：exit 0 = 有可用
-    # （GATE-E118 的干跑形态，供 T61 方言矩阵与人工排查使用）。
+    # （GATE-E118 的干跑形态，供方言矩阵与人工排查使用）。
     _vc_file=".agent-governance.yml"
     _vc_flag=""
     if git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
@@ -1231,7 +1321,7 @@ gate_staged_dispatch() {
     # sibling). Exit 0 = all artifact gates clean; 1 = violations, each collected
     # GATE-Exx reason prefixed "agent-gate: preflight: " on stderr; 2 = usage.
     # Collect-all, not fail-fast: the begin product-layer validators run in a
-    # new die literals, T41/T30 untouched), and no real die ever runs, so the
+    # new die literals, die-uniqueness/static-code checks untouched), and no real die ever runs, so the
     # friction ledger is never touched. Product layer only: the session-state
     # v3.82.0 (CHG-109, REQ-1160): the probe face widens to the stop-side
     # delivery shape checks (validate_delivery_shape_front/back) — same die
@@ -1280,7 +1370,7 @@ gate_staged_dispatch() {
       local out p_line
       out=$( ( die() { printf 'agent-gate: preflight: %s\n' "$*"; }; "$@" ) 2>&1 ) || true
       while IFS= read -r p_line; do
-        [[ "$p_line" == *GATE-E[0-9]* ]] || continue
+        [[ "$p_line" == *GATE-E[0-9]* || "$p_line" == *"WARN [Tier3-Retire @"* ]] || continue
         if [[ -z "$p_seen" || "$p_seen" != *"$p_line"* ]]; then
           p_seen="$p_seen"$'\n'"$p_line"
           p_viols+=("$p_line")
@@ -1294,7 +1384,7 @@ gate_staged_dispatch() {
     # face 必须同口径——入口三件齐即绿；01-04 的完整校验只在阶段工作已开动
     pf_flow=0
     for pf_a in 01-spec.md 02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md 04-test-scripts.md; do
-      [[ -s "$pf_d/$pf_a" ]] && pf_flow=1
+      [[ -s "$(dp "$pf_d" "$pf_a")" ]] && pf_flow=1
     done
     p_run required_docs_present "$id" entry
     p_run validate_governance_state "$id"
@@ -1306,7 +1396,7 @@ gate_staged_dispatch() {
     p_run validate_project_masters
     # v3.82.0 (CHG-109, REQ-1160): the stop-side delivery shape face joins the
     # probe (same die sites, zero side effects — the round-ledger write stays
-    if [[ -e "$pf_d/09-changelog.md" || -e "$pf_d/04.5-coding-record.md" || -e "$pf_d/05-test-results.md" ]]; then
+    if [[ -e "$(dp "$pf_d" 09-changelog.md)" || -e "$(dp "$pf_d" 04.5-coding-record.md)" || -e "$(dp "$pf_d" 05-test-results.md)" ]]; then
       p_run validate_delivery_shape_front "$id"
       p_run validate_delivery_shape_back "$id"
       p_run reviews_pair_check "$id"
@@ -1460,7 +1550,7 @@ gate_staged_dispatch() {
   dispatch)
     # v3.94.0 (CHG-131, REQ-1315): read-only prompt assembler (never on a gate
     # chain). Usage errors are usage errors — E155, not a silent empty prompt.
-    # ONE die site per E-code (T41): every branch passes its detail here.
+    # ONE die site per E-code: every branch passes its detail here.
     dispatch_usage() {
       die "GATE-E155: usage: scripts/agent-gate dispatch <stage> [CHG] [--json] ($1) — allowed stages: exploration|intent|spec|impact|design|testplan|code|test|review|delivery; fix: pass one stage and at most one existing change id; ref: standards §2.2 / review-intelligence §2.1 / CHG-131"
     }
@@ -1544,7 +1634,7 @@ gate_staged_dispatch() {
         echo "agent-gate: rtvm gate green ($rt_id)" ;;
       shift)
         # v3.91.7 (CHG-127): cheap pre-push handoff gate. Pre-commit deliberately
-        # only WARNS (T55 TC-1257), so without this branch a push can bypass E112
+        # only WARNS (a warn-only lane), so without this branch a push can bypass E112
         sh_id=$(active_change_quiet)
         [[ -n "$sh_id" ]] || sh_id=$(sed -n 's/.*"change"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$repo_root/.agent-state/last-delivery.json" 2>/dev/null | head -1)
         if [[ -z "$sh_id" ]]; then
@@ -1566,10 +1656,11 @@ gate_staged_dispatch() {
           stage_close_check "$_cl_arg"
         fi ;;
       staged) validate_secret_scan; validate_test_weakening staged; validate_causal_dag staged; rc_cid=$(active_change_quiet); if [[ -n "$rc_cid" ]]; then review_consent_check "$rc_cid"; core_gate_check "$rc_cid"; scope_overrun_check "$rc_cid"; unverified_req_check "$rc_cid"; fi; validate_confirmed_work staged; validate_unaccounted_changes staged; validate_diff staged; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; warn_ai_laziness; check_prewrite_heartbeat "${rc_cid:-}"; record_stage_receipt "${rc_cid:-}" staged; record_delivery staged ;;
-      stop) validate_unaccounted_changes worktree; validate_stop; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; cost_cid=$(active_change_quiet); if [[ -n "$cost_cid" ]]; then core_gate_check "$cost_cid"; f2p_replay_check "$cost_cid"; scope_overrun_check "$cost_cid"; unverified_req_check "$cost_cid"; record_cost_line "$cost_cid" stop; record_suite_suggestion "$cost_cid"; e131_dogfood_check "$(change_dir "$cost_cid")"; plan_consume_check "$cost_cid"; record_stage_receipt "$cost_cid" stop; fi; record_delivery stop ;;
+      stop) validate_unaccounted_changes worktree; open_debt_block "$(git status --porcelain -uall 2>/dev/null | cut -c4- | sed -E 's/.* -> //; s/^"//; s/"$//' || true)"; check_staged_diff_guard "" worktree; validate_stop; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; cost_cid=$(active_change_quiet); if [[ -n "$cost_cid" ]]; then core_gate_check "$cost_cid"; f2p_replay_check "$cost_cid"; scope_overrun_check "$cost_cid"; unverified_req_check "$cost_cid"; record_cost_line "$cost_cid" stop; record_suite_suggestion "$cost_cid"; e131_dogfood_check "$(change_dir "$cost_cid")"; plan_consume_check "$cost_cid"; record_stage_receipt "$cost_cid" stop; fi; record_delivery stop ;;
       ci)
         base=""
         if [[ "${1:-}" == "--base" ]]; then base="${2:-}"; fi
+        check_staged_diff_guard "" worktree   # REQ-1804: unstaged oversize must not escape the circuit breaker
         validate_diff branch "$base"
         validate_causal_dag ci "$base"
         validate_ux_conditions

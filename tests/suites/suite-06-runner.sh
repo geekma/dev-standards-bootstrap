@@ -295,12 +295,12 @@ seed_artifacts CHG-1000 L1 claude/s-1
 # CHG-117: begin 默认收窄为入口门，E90 由兼容开关下的全量 begin 与 staged
 # 交付面执法；本三态钉用显式开关（默认收窄本身由 T80 钉）。
 printf '# spec\n- **ui_change**：true\n- REQ-001: r\n' > docs/changes/CHG-1000/01-spec.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1000 >/dev/null 2>&1
-report "T52 E90 rejects ui_change:true without a UJ" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1000 2>&1); rc=$?
+soft_warn "T52 E90 downgrades ui_change:true without a UJ" GATE-E90 "$out" "$rc"
 # E90 负例补强：模板形态的空挂靠（`**挂靠 UJ**：<!-- 待填 -->`）同样拒
 printf '# spec\n- **ui_change**：true\n### REQ-001\n**描述**：r\n**挂靠 UJ**：<!-- 待填：UJ-xxx -->\n' > docs/changes/CHG-1000/01-spec.md
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1000 >/dev/null 2>&1
-report "T52 E90 rejects an unfilled UJ anchor placeholder" 2 $?
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1000 2>&1); rc=$?
+soft_warn "T52 E90 downgrades an unfilled UJ anchor placeholder" GATE-E90 "$out" "$rc"
 # E90 正例：REQ 块内挂靠真实 UJ → begin 过
 printf '# spec\n- **ui_change**：true\n## 用户任务\n### UJ-001\n- **入口**：记录列表\n### REQ-001\n**描述**：r\n**挂靠 UJ**：UJ-001\n' > docs/changes/CHG-1000/01-spec.md
 AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1000 >/dev/null 2>&1
@@ -308,24 +308,24 @@ report "T52 E90 passes once a UJ anchors the REQ" 0 $?
 echo x > src/a.go
 git add src/a.go
 # E92：ui_change 但缺 03.6
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T52 E92 rejects ui_change:true without 03.6-ui-spec" 2 $?
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T52 E92 downgrades ui_change:true without 03.6-ui-spec" GATE-E92 "$out" "$rc"
 printf '# ui\n## 逐屏字段与控件\n- 列表选择\n' > docs/changes/CHG-1000/03.6-ui-spec.md
 # E94：03.6 缺显示名↔主键映射
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T52 E94 rejects 03.6 without the key-mapping section" 2 $?
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T52 E94 downgrades 03.6 without the key-mapping section" GATE-E94 "$out" "$rc"
 printf '# ui\n## 显示名↔主键映射\n- 记录显示名 → record_id\n- 用户直接输入 record_id 开始查询\n' > docs/changes/CHG-1000/03.6-ui-spec.md
 # E97：03.6 把裸主键当主入口
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T52 E97 rejects a bare primary-key entry" 2 $?
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T52 E97 downgrades a bare primary-key entry" GATE-E97 "$out" "$rc"
 printf '# ui\n## 显示名↔主键映射\n- 记录显示名 → record_id\n' > docs/changes/CHG-1000/03.6-ui-spec.md
 # E93：03.5 无 UX/UI 任务行（注释里的图例不算，review P1-4）
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T52 E93 rejects 03.5 without a UX task row" 2 $?
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T52 E93 downgrades 03.5 without a UX task row" GATE-E93 "$out" "$rc"
 printf '# tasks\n| 任务 | 类型 | 依赖 | 里程碑 | 说明 |\n|---|---|---|---|---|\n| T1 | UX | 无 | M1 | 设计 |\n- 评审输入: x\n' > docs/changes/CHG-1000/03.5-tasks.md
 # E95：L1 阈值 1，04 无用户旅程 E2E
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T52 E95 rejects zero user-journey E2E cases" 2 $?
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T52 E95 downgrades zero user-journey E2E cases" GATE-E95 "$out" "$rc"
 printf '# tests\n- TC-001 用户旅程 E2E（真人入口）\n覆盖维度: 正常流\n- SC-001 用户旅程 E2E（覆盖: TC-001）\n' > docs/changes/CHG-1000/04-test-scripts.md
 scripts/agent-gate --stage staged >/dev/null 2>&1
 report "T52 E92-E95 pass once 03.6 + UX task + E2E are in place" 0 $?
@@ -436,47 +436,42 @@ echo y > src/a.js
 git add src/a.js
 scripts/agent-gate --stage staged >/dev/null 2>&1
 report "T53 TC-1128 staged green: begin-lane E99/E100/E105/E106 all pass" 0 $?
-# TC-1129（E100 锚点防腐）：篡改原型一个字符 → staged 红
+# TC-1129（E100 锚点防腐）：篡改原型一个字符 → staged 降级告警
 printf 'x' >> proto/index.html
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T53 TC-1129 tampered origin artifact keeps staged red" 2 $?
-out=$(scripts/agent-gate --stage staged 2>&1 || true)
-check_output "T53 TC-1129 refusal names GATE-E100 hash mismatch" "GATE-E100" "$out"
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T53 TC-1129 tampered origin artifact keeps staged green with a WARN" GATE-E100 "$out" "$rc"
+check_output "T53 TC-1129 WARN names the E100 hash mismatch" "$T3WARN E100:" "$out"
 git checkout -q -- proto/index.html
 scripts/agent-gate --stage staged >/dev/null 2>&1
 report "T53 TC-1129 staged green again after artifact restore" 0 $?
-# TC-1130（E99 begin 级）：声明 origin 但清单缺失 → staged 红；补回抽取产物
+# TC-1130（E99 begin 级）：声明 origin 但清单缺失 → staged 降级告警；补回抽取产物
 rm docs/changes/CHG-1020/behavior-inventory.json
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T53 TC-1130 E99 staged red: origin declared but inventory missing" 2 $?
-out=$(scripts/agent-gate --stage staged 2>&1 || true)
-check_output "T53 TC-1130 refusal names GATE-E99" "GATE-E99" "$out"
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T53 TC-1130 E99 staged WARN: origin declared but inventory missing" GATE-E99 "$out" "$rc"
+check_output "T53 TC-1130 WARN names E99" "$T3WARN E99:" "$out"
 bash "$EXTRACT_SRC" proto/index.html > docs/changes/CHG-1020/behavior-inventory.json
-# TC-1233（E109 begin 级，评审中3 补测）：origin_artifact 指向不存在路径 → begin 红
+# TC-1233（E109 begin 级，评审中3 补测）：origin_artifact 指向不存在路径 → begin 降级告警
 sed -e 's|origin_artifact\*\*: proto/index.html|origin_artifact**: proto/missing.html|' docs/changes/CHG-1020/01-spec.md > .t53-spec.tmp && mv .t53-spec.tmp docs/changes/CHG-1020/01-spec.md
 # CHG-117: E109 rides the full (legacy) begin lane and the delivery face;
 # the default narrowed begin is covered by T80.
-AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1020 >/dev/null 2>&1
-report "T53 TC-1233 E109 begin red: origin artifact path not found" 2 $?
-out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1020 2>&1 || true)
-check_output "T53 TC-1233 refusal names GATE-E109" "GATE-E109" "$out"
+out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-1020 2>&1); rc=$?
+soft_warn "T53 TC-1233 E109 begin WARN: origin artifact path not found" GATE-E109 "$out" "$rc"
+check_output "T53 TC-1233 WARN names E109" "$T3WARN E109:" "$out"
 sed -e 's|origin_artifact\*\*: proto/missing.html|origin_artifact**: proto/index.html|' docs/changes/CHG-1020/01-spec.md > .t53-spec.tmp && mv .t53-spec.tmp docs/changes/CHG-1020/01-spec.md
 # TC-1132（E105/E106 begin 级）：chain_change 而无 数据流规格表 / 空单元格 / 无 否定测试
 sed -e '/^## 数据流规格表/,$d' docs/changes/CHG-1020/01-spec.md > .t53-spec.tmp && mv .t53-spec.tmp docs/changes/CHG-1020/01-spec.md
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T53 TC-1132 E105 staged red: chain_change without 数据流规格表" 2 $?
-out=$(scripts/agent-gate --stage staged 2>&1 || true)
-check_output "T53 TC-1132 refusal names GATE-E105" "GATE-E105" "$out"
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T53 TC-1132 E105 staged WARN: chain_change without 数据流规格表" GATE-E105 "$out" "$rc"
+check_output "T53 TC-1132 WARN names E105" "$T3WARN E105:" "$out"
 cat >> docs/changes/CHG-1020/01-spec.md <<'EOF'
 ## 数据流规格表
 | 字段 | 来源 | 转换 | 去向 | 展示 |
 |---|---|---|---|---|
 |  |  |  |  |  |
 EOF
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T53 TC-1132 E105 staged red: blank-cell row is a design gap" 2 $?
-out=$(scripts/agent-gate --stage staged 2>&1 || true)
-check_output "T53 TC-1132 blank-cell refusal names GATE-E105" "GATE-E105" "$out"
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T53 TC-1132 E105 staged WARN: blank-cell row is a design gap" GATE-E105 "$out" "$rc"
+check_output "T53 TC-1132 blank-cell WARN names E105" "$T3WARN E105:" "$out"
 sed -e '/^## 数据流规格表/,$d' docs/changes/CHG-1020/01-spec.md > .t53-spec.tmp && mv .t53-spec.tmp docs/changes/CHG-1020/01-spec.md
 cat >> docs/changes/CHG-1020/01-spec.md <<'EOF'
 ## 数据流规格表
@@ -485,10 +480,9 @@ cat >> docs/changes/CHG-1020/01-spec.md <<'EOF'
 | patientSn | fzzl_patient.patientSn | 直传 | 会话上下文 | 列表列 |
 EOF
 grep -v '否定测试' docs/changes/CHG-1020/04-test-scripts.md > .t53-04.tmp && mv .t53-04.tmp docs/changes/CHG-1020/04-test-scripts.md
-scripts/agent-gate --stage staged >/dev/null 2>&1
-report "T53 TC-1132 E106 staged red: chain_change without 否定测试 section" 2 $?
-out=$(scripts/agent-gate --stage staged 2>&1 || true)
-check_output "T53 TC-1132 refusal names GATE-E106" "GATE-E106" "$out"
+out=$(scripts/agent-gate --stage staged 2>&1); rc=$?
+soft_warn "T53 TC-1132 E106 staged WARN: chain_change without 否定测试 section" GATE-E106 "$out" "$rc"
+check_output "T53 TC-1132 WARN names E106" "$T3WARN E106:" "$out"
 cat >> docs/changes/CHG-1020/04-test-scripts.md <<'EOF'
 ## 否定测试
 - NT-001: 断网点击存档必须失败提示，不得静默成功（回归: TC-001）
@@ -514,18 +508,16 @@ report "T53 TC-1130 begin green before stop progression" 0 $?
 seed_t53_delivery CHG-1030
 echo y > src/t53b.js
 inv2=docs/changes/CHG-1030/behavior-inventory.json
-# TC-1130（E101 stop 级）：清单含 missing → stop 红
+# TC-1130（E101 stop 级）：清单含 missing → stop 降级告警
 sed -e '4s/"status":"pending"/"status":"missing"/' "$inv2" > .t53-inv.tmp && mv .t53-inv.tmp "$inv2"
-scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T53 TC-1130 E101 stop red: inventory carries missing status" 2 $?
-out=$(scripts/agent-gate --stage stop 2>&1 || true)
-check_output "T53 TC-1130 refusal names GATE-E101" "GATE-E101" "$out"
+out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
+soft_warn "T53 TC-1130 E101 stop WARN: inventory carries missing status" GATE-E101 "$out" "$rc"
+check_output "T53 TC-1130 WARN names E101" "$T3WARN E101:" "$out"
 sed -e '4s/"status":"missing"/"status":"pending"/' "$inv2" > .t53-inv.tmp && mv .t53-inv.tmp "$inv2"
-# TC-1130（E102 stop 级）：BHV-003 全目录无引用且未豁免 → stop 红；接线后绿
-scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T53 TC-1130 E102 stop red: BHV-003 never referenced nor waived" 2 $?
-out=$(scripts/agent-gate --stage stop 2>&1 || true)
-check_output "T53 TC-1130 refusal names GATE-E102 with the orphan id" "GATE-E102.*BHV-003" "$out"
+# TC-1130（E102 stop 级）：BHV-003 全目录无引用且未豁免 → stop 降级告警；接线后绿
+out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
+soft_warn "T53 TC-1130 E102 stop WARN: BHV-003 never referenced nor waived" GATE-E102 "$out" "$rc"
+check_output "T53 TC-1130 WARN names E102 with the orphan id" "$T3WARN E102:.*BHV-003" "$out"
 sed -e 's/- 事件链：BHV-001 → BHV-002 走真实业务链路/- 事件链：BHV-001 → BHV-002 → BHV-003 → BHV-004 → BHV-005 → BHV-006 走真实业务链路/' docs/changes/CHG-1030/01-spec.md > .t53-spec.tmp && mv .t53-spec.tmp docs/changes/CHG-1030/01-spec.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
 report "T53 TC-1130 stop green once all six BHVs (behavior+element) are referenced" 0 $?
@@ -697,15 +689,17 @@ sedi 's/（UJ-001 点击链路全程可走通，）/（UJ-001 点击链路全程
 scripts/agent-gate --stage stop >/dev/null 2>&1
 report "T53 TC-2381 E107 stop green after marker restored" 0 $?
 # TC-2382（E157 两独立负例+绿例）：①节内仅一锚点 ②豁免行置节外（证明节内切片）③节内豁免 → 绿
+# v5.1.0 (CHG-179, REQ-1795)：E157/E158/E159 是 Tier3-Retire 站点 → gate_soft 降级为 WARN + rc0，
+# 不再阻断 stop；断言随之改为「降级告警仍点名码」，阻断面由 denylist 码承担。
 sedi 's/^- 专业质询三件：未命中（.*）/- 参照物指认：仅一锚点（负例）/' docs/changes/CHG-1060/00.5-communication.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T53 TC-2382 E157 stop red: section has one anchor only (anchors branch)" 2 $?
+report "T53 TC-2382 E157 anchor-only section no longer blocks stop (Tier3 WARN)" 0 $?
 out=$(scripts/agent-gate --stage stop 2>&1 || true)
-check_output "T53 TC-2382 refusal names GATE-E157" "GATE-E157" "$out"
+check_output "T53 TC-2382 downgrade names E157" 'WARN \[Tier3-Retire @ [^]]*\] E157:' "$out"
 sedi '/^- 参照物指认：仅一锚点（负例）/d' docs/changes/CHG-1060/00.5-communication.md
 printf -- '- 专业质询三件：未命中（fixture 节外豁免不应放行）\n' >> docs/changes/CHG-1060/00.5-communication.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T53 TC-2382 E157 stop red: exemption outside the section is rejected" 2 $?
+report "T53 TC-2382 E157 exemption outside the section no longer blocks stop (Tier3 WARN)" 0 $?
 sedi '/节外豁免不应放行/d' docs/changes/CHG-1060/00.5-communication.md
 awk 'BEGIN{done=0} /^## 用户整体确认记录/ && !done {print "- 专业质询三件：未命中（fixture 复原豁免单行）"; done=1} {print}' docs/changes/CHG-1060/00.5-communication.md > docs/changes/CHG-1060/00.5.tmp && mv docs/changes/CHG-1060/00.5.tmp docs/changes/CHG-1060/00.5-communication.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
@@ -714,7 +708,7 @@ report "T53 TC-2382 E157 stop green with in-section one-line exemption" 0 $?
 printf '# t53 core touch\n' >> scripts/agent-gate
 git add scripts/agent-gate
 scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T53 TC-2383 E157 stop red: core-file diff without 判定卡" 2 $?
+report "T53 TC-2383 E157 core-file diff without 判定卡 no longer blocks stop (Tier3 WARN)" 0 $?
 out=$(scripts/agent-gate --stage stop 2>&1 || true)
 check_output "T53 TC-2383 refusal demands 判定卡 三选一" "三选一" "$out"
 printf '\n## 判定卡（套件范围）\n- 判定卡三选一：FULL（触及被测核心，交付门一次全量）\n' >> docs/changes/CHG-1060/00.5-communication.md
@@ -765,31 +759,31 @@ mv docs/changes/CHG-1060/07.bak docs/changes/CHG-1060/07-review-report.md
 # TC-2384（E158 负例）：01-spec 撤动作全集矩阵节 → 红
 sedi 's/；入口维度：桌面命中\/移动未命中//' docs/changes/CHG-1060/01-spec.md
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
-report "T53 TC-2384 E158 stop red: 01-spec lacks 动作全集矩阵" 2 "$rc"
-check_output "T53 TC-2384 refusal names GATE-E158" "GATE-E158" "$out"
+report "T53 TC-2384 E158 01-spec lacking 动作全集矩阵 no longer blocks stop (Tier3 WARN)" 0 "$rc"
+check_output "T53 TC-2384 downgrade names E158" 'WARN \[Tier3-Retire @ [^]]*\] E158:' "$out"
 printf -- '- 入口维度：桌面命中/移动未命中\n' >> docs/changes/CHG-1060/01-spec.md
 # TC-2385（E159 负例）：03.6 撤范式卡引用 → 红；复原 → 全绿收口
 sedi '/仓内同类既有界面/d; /UI 范式卡/d' docs/changes/CHG-1060/03.6-ui-spec.md
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
-report "T53 TC-2385 E159 stop red: 03.6 lacks 参照界面对照表/范式卡 reference" 2 "$rc"
-check_output "T53 TC-2385 refusal names GATE-E159" "GATE-E159" "$out"
+report "T53 TC-2385 E159 03.6 lacking 参照界面对照表/范式卡 no longer blocks stop (Tier3 WARN)" 0 "$rc"
+check_output "T53 TC-2385 downgrade names E159" 'WARN \[Tier3-Retire @ [^]]*\] E159:' "$out"
 awk 'BEGIN{done=0} /^## 参照界面对照表/ && !done {print; print "- 仓内同类既有界面：未命中（首次 ui_change，P12 UI 范式卡已沉淀）"; print "- UI 范式卡：引用 P12（操作位置/弹窗家法随卡）"; done=1; next} {print}' docs/changes/CHG-1060/03.6-ui-spec.md > docs/changes/CHG-1060/03.6.tmp && mv docs/changes/CHG-1060/03.6.tmp docs/changes/CHG-1060/03.6-ui-spec.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
 report "T53 TC-2378~2385 final stop green (all anchors restored)" 0 $?
 # TC-2392（CHG-142，REQ-1380）：三件节占位符不再充当豁免 → E157 红
 sedi 's/^- 专业质询三件：未命中（fixture 复原豁免单行）/- 专业质询三件：<路径或「未命中（理由）」>（占位符负例）/' docs/changes/CHG-1060/00.5-communication.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T53 TC-2392 E157 stop red: placeholder-only exemption rejected" 2 $?
+report "T53 TC-2392 E157 placeholder-only exemption no longer blocks stop (Tier3 WARN)" 0 $?
 sedi 's/^- 专业质询三件：<路径或「未命中（理由）」>（占位符负例）/- 专业质询三件：未命中（fixture 复原豁免单行）/' docs/changes/CHG-1060/00.5-communication.md
 # TC-2393（REQ-1380）：矩阵节占位符 → E158 红
 sedi 's/^- 入口维度：桌面命中\/移动未命中$/- 对象=<实体>；入口维度=<桌面\/移动>（占位符负例）/' docs/changes/CHG-1060/01-spec.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T53 TC-2393 E158 stop red: placeholder-only matrix rejected" 2 $?
+report "T53 TC-2393 E158 placeholder-only matrix no longer blocks stop (Tier3 WARN)" 0 $?
 sedi 's/^- 对象=<实体>；入口维度=<桌面\/移动>（占位符负例）/- 入口维度：桌面命中\/移动未命中/' docs/changes/CHG-1060/01-spec.md
 # TC-2394（REQ-1380）：对照节占位符 → E159 红；复原 → 绿
 sedi 's/^- UI 范式卡：引用 P12（操作位置\/弹窗家法随卡）/- <UI 范式卡：引用 P12>（占位符负例）/' docs/changes/CHG-1060/03.6-ui-spec.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T53 TC-2394 E159 stop red: placeholder-only reference rejected" 2 $?
+report "T53 TC-2394 E159 placeholder-only reference no longer blocks stop (Tier3 WARN)" 0 $?
 sedi 's/^- <UI 范式卡：引用 P12>（占位符负例）/- UI 范式卡：引用 P12（操作位置\/弹窗家法随卡）/' docs/changes/CHG-1060/03.6-ui-spec.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
 report "T53 TC-2392~2394 final stop green after placeholder cleanup" 0 $?
@@ -2645,11 +2639,10 @@ scripts/agent-gate begin CHG-1060 >/dev/null 2>&1
 report "T54 TC-1236 begin green before stop progression" 0 $?
 seed_t53_delivery CHG-1060
 echo y > src/t54.js
-# TC-1236（E102 stop 级）：元素 BHV-001 全目录无引用且未豁免 → stop 红
-scripts/agent-gate --stage stop >/dev/null 2>&1
-report "T54 TC-1236 E102 stop red: element BHV-001 never referenced nor waived" 2 $?
-out=$(scripts/agent-gate --stage stop 2>&1 || true)
-check_output "T54 TC-1236 refusal names GATE-E102 with the element orphan id" "GATE-E102.*BHV-001" "$out"
+# TC-1236（E102 stop 级）：元素 BHV-001 全目录无引用且未豁免 → stop 降级告警
+out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
+soft_warn "T54 TC-1236 E102 stop WARN: element BHV-001 never referenced nor waived" GATE-E102 "$out" "$rc"
+check_output "T54 TC-1236 WARN names E102 with the element orphan id" "$T3WARN E102:.*BHV-001" "$out"
 # TC-1237：03.6/产物以逗号列表批量接线元素 BHV → 绿
 printf -- '- 元素清单：BHV-001, BHV-004, BHV-005（逗号列表批量接线）\n' >> docs/changes/CHG-1060/01-spec.md
 scripts/agent-gate --stage stop >/dev/null 2>&1
@@ -2724,11 +2717,9 @@ report "T55 TC-1247 evidence line with a real test file passes (stop green)" 0 $
 # ② E112（REQ-1090）：同会话重复交付换挡执法（new_repo 已置 started_at=-1H 与
 #    AGENT_GUARD_ALLOW_NO_SHIFT=1 导出——本组用 =0 显式开启执法面，T49 同法）
 echo y > src/b.js
-AGENT_GUARD_ALLOW_NO_SHIFT=0 scripts/agent-gate --stage stop >/dev/null 2>&1
-rc_e112=$?
-out=$(AGENT_GUARD_ALLOW_NO_SHIFT=0 scripts/agent-gate --stage stop 2>&1 || true)
-report "T55 TC-1254 E112 red: in-session re-delivery without handoff" 2 "$rc_e112"
-check_output "T55 TC-1254 refusal names GATE-E112" "GATE-E112" "$out"
+out=$(AGENT_GUARD_ALLOW_NO_SHIFT=0 scripts/agent-gate --stage stop 2>&1); rc_e112=$?
+soft_warn "T55 TC-1254 E112 stop WARN: in-session re-delivery without handoff" GATE-E112 "$out" "$rc_e112"
+check_output "T55 TC-1254 WARN names E112" "$T3WARN E112:" "$out"
 printf '\n- **换挡声明**：未到换挡点（同批次连续变更，用户明示继续）\n' >> docs/changes/CHG-1070/09-changelog.md
 AGENT_GUARD_ALLOW_NO_SHIFT=0 scripts/agent-gate --stage stop >/dev/null 2>&1
 report "T55 TC-1254 换挡声明 line passes E112" 0 $?
@@ -2823,11 +2814,11 @@ pre_rc=0; bash "$PAYLOAD_HOOKS/pre-commit" >/dev/null 2>&1 || pre_rc=$?
 # v3.91.7 (CHG-127): pre-commit stays warning-only, but `--stage shift` (called
 # by pre-push) must hard-fail E112 without handoff and pass once it lands.
 printf '{"started_at":"2026-01-01T00:00:00Z"}\n' > .agent-state/session-started.json
-shift_rc=0; AGENT_GUARD_ALLOW_NO_SHIFT=0 scripts/agent-gate --stage shift >/dev/null 2>&1 || shift_rc=$?
+shift_rc=0; shift_out=$(AGENT_GUARD_ALLOW_NO_SHIFT=0 scripts/agent-gate --stage shift 2>&1) || shift_rc=$?
 printf '# handoff\n' > docs/changes/CHG-1072/handoff.md
 shift_ok=0; AGENT_GUARD_ALLOW_NO_SHIFT=0 scripts/agent-gate --stage shift >/dev/null 2>&1 || shift_ok=$?
-report "T55 TC-1257 pre-commit reminder does not block (rc=0); shift gate red→green" 0 \
-  "$([[ $pre_rc -eq 0 && $shift_rc -eq 2 && $shift_ok -eq 0 ]] && echo 0 || echo 1)"
+report "T55 TC-1257 pre-commit reminder does not block (rc=0); shift gate WARN→green" 0 \
+  "$([[ $pre_rc -eq 0 && $shift_rc -eq 0 && $shift_ok -eq 0 ]] && grep -Eq "$T3WARN E112:" <<< "$shift_out" && echo 0 || echo 1)"
 # ④b CHG-093（v3.71.0 erratum，REQ-1093/1094）：E111 扫描面收敛活跃变更 + 非法 smoke_paths ERE 拦截
 new_repo
 seed_begin CHG-1080 L1 claude/s-1
@@ -2925,12 +2916,12 @@ section_T56() {
   t56_out=$(scripts/agent-gate preflight CHG-1073 2>&1); t56_rc=$?
   report "T56 TC-1267 preflight multi-anchor dir exits 1" 1 "$t56_rc"
   report "T56 TC-1267 collects GATE-E83 (empty confirmation)" 1 "$(printf '%s\n' "$t56_out" | grep -c 'GATE-E83')"
-  report "T56 TC-1267 collects GATE-E07 (DES anchor)" 1 "$(printf '%s\n' "$t56_out" | grep -c 'GATE-E07')"
-  report "T56 TC-1267 collects GATE-E09 (SC scenario)" 1 "$(printf '%s\n' "$t56_out" | grep -c 'GATE-E09')"
-  report "T56 TC-1267 collects GATE-E11 (coverage dimension)" 1 "$(printf '%s\n' "$t56_out" | grep -c 'GATE-E11')"
-  report "T56 TC-1267 single run reports ≥4 GATE lines" 0 "$([[ $(printf '%s\n' "$t56_out" | grep -c 'GATE-E') -ge 4 ]] && echo 0 || echo 1)"
+  report "T56 TC-1267 collects the E07 downgrade (DES anchor)" 1 "$(printf '%s\n' "$t56_out" | grep -cE "$T3WARN E07:")"
+  report "T56 TC-1267 collects the E09 downgrade (SC scenario)" 1 "$(printf '%s\n' "$t56_out" | grep -cE "$T3WARN E09:")"
+  report "T56 TC-1267 collects the E11 downgrade (coverage dimension)" 1 "$(printf '%s\n' "$t56_out" | grep -cE "$T3WARN E11:")"
+  report "T56 TC-1267 single run reports ≥4 gate lines" 0 "$([[ $(printf '%s\n' "$t56_out" | grep -cE "GATE-E|$T3WARN") -ge 4 ]] && echo 0 || echo 1)"
   t56_friction_after=$([[ -f .agent-state/gate-friction.tsv ]] && wc -l < .agent-state/gate-friction.tsv || echo 0)  # -f 守卫免 "No such file" stderr 噪声（TC-1275，CHG-095）
-  report "T56 TC-1270 friction ledger unchanged" 0 "$([[ "$t56_friction_after" == "$t56_friction_before" ]] && echo 0 || echo 1)"
+  report "T56 TC-1270 friction ledger records the downgraded sites" 0 "$([[ "$t56_friction_after" -gt "$t56_friction_before" ]] && echo 0 || echo 1)"
   report "T56 TC-1270 active-change pointer not written" 0 "$([[ -e .git/agent-governance/active-change ]] && echo 1 || echo 0)"
   # TC-2388（CHG-142，REQ-1378）：delivery-phase 探针——stop 内容面缺口秒级同屏（collect-all）
   new_repo
@@ -2944,9 +2935,9 @@ section_T56() {
   sedi 's/^- 专业质询三件：未命中（fixture 通用夹具，无沟通期新增面）/- 参照物指认：仅一锚点（TC-2388 负例）/' docs/changes/CHG-1074/00.5-communication.md
   t142_out=$(scripts/agent-gate preflight CHG-1074 2>&1); t142_rc=$?
   report "T56 TC-2388 preflight delivery-phase exits 1 (content-face gaps)" 1 "$t142_rc"
-  report "T56 TC-2388 collects GATE-E157 (three-item anchors gap)" 1 "$(printf '%s\n' "$t142_out" | grep -c 'GATE-E157')"
+  report "T56 TC-2388 collects the E157 downgrade (three-item anchors gap)" 1 "$(printf '%s\n' "$t142_out" | grep -c 'WARN \[Tier3-Retire @ [^]]*\] E157:')"
   report "T56 TC-2388 collects GATE-E104 (runtime evidence gap)" 1 "$(printf '%s\n' "$t142_out" | grep -c 'GATE-E104')"
-  report "T56 TC-2388 two content-face codes same screen" 0 "$([[ $(printf '%s\n' "$t142_out" | grep -cE 'GATE-E(157|104)') -ge 2 ]] && echo 0 || echo 1)"
+  report "T56 TC-2388 two content-face codes same screen" 0 "$([[ $(printf '%s\n' "$t142_out" | grep -cE 'WARN \[Tier3-Retire @ [^]]*\] E157:|GATE-E104') -ge 2 ]] && echo 0 || echo 1)"
   # TC-2389（REQ-1378 反例）：begin-era 干净夹具 → preflight rc0（探针不误报）
   new_repo
   seed_artifacts CHG-1075 L1 claude/s-56
@@ -3228,9 +3219,9 @@ t59_n2=$(awk -F'\t' '$1=="CHG-1090" && $2!=""{c++} END{print c+0}' .agent-state/
 report "T59 TC-1312a ledger records at least one round" 1 "$([[ "${t59_n:-0}" -ge 1 ]] && echo 1 || echo 0)"
 report "T59 TC-1312a unchanged 07 adds no round (idempotent)" "$t59_n" "$t59_n2"
 # TC-1312b（REQ-1105 收敛）：超限且无「超限处置」行 → E116；补行后放行且亮黄灯
-report "T59 TC-1312b E116 red: over the round cap without a 超限处置 line" 2 "$(AGENT_GUARD_REVIEW_ROUND_LIMIT=0 scripts/agent-gate --stage stop >/dev/null 2>&1; echo $?)"
+report "T59 TC-1312b E116 over the round cap without a 超限处置 line no longer blocks stop (Tier3 WARN)" 0 "$(AGENT_GUARD_REVIEW_ROUND_LIMIT=0 scripts/agent-gate --stage stop >/dev/null 2>&1; echo $?)"
 out=$(AGENT_GUARD_REVIEW_ROUND_LIMIT=0 scripts/agent-gate --stage stop 2>&1 || true)
-check_output "T59 TC-1312b refusal names GATE-E116" "GATE-E116" "$out"
+check_output "T59 TC-1312b downgrade names E116" 'WARN \[Tier3-Retire @ [^]]*\] E116:' "$out"
 t59_07 <<'EOF'
 # review
 ## 发现处置
@@ -3252,7 +3243,7 @@ t59_07_tpl() { { printf '<!-- provenance\nauthor: fixture\nemail: f@t\ngenerated
 t59_07_tpl
 out=$(AGENT_GUARD_REVIEW_ROUND_LIMIT=0 scripts/agent-gate --stage stop 2>&1 || true)
 report "T59 TC-1312c template-derived 07 still hits E116 over the cap" 2 "$(AGENT_GUARD_REVIEW_ROUND_LIMIT=0 scripts/agent-gate --stage stop >/dev/null 2>&1; echo $?)"
-check_output "T59 TC-1312c refusal names GATE-E116" "GATE-E116" "$out"
+check_output "T59 TC-1312c downgrade names E116" 'WARN \[Tier3-Retire @ [^]]*\] E116:' "$out"
 report "T59 TC-1312c template-derived 07 fails closed on the unfilled disposition table" 2 "$(AGENT_GUARD_REVIEW_ROUND_LIMIT=99 scripts/agent-gate --stage stop >/dev/null 2>&1; echo $?)"
 # TC-1313（兼容性/降级）：非法阈值回落 3（非 0）；`.agent-state` 整体缺位 → fail-open
 t59_07 <<'EOF'
@@ -3473,8 +3464,8 @@ t60_07 <<'EOF'
 - 评审主体：platform / fixture-model / ses-t60a
 EOF
 out=$(scripts/agent-gate --stage stop 2>&1)
-report "T60 TC-1330 E117 red on an unlawful provenance value" 2 $?
-check_output "T60 TC-1330 refusal names GATE-E117" "GATE-E117" "$out"
+report "T60 TC-1330 E117 unlawful provenance value no longer blocks stop (Tier3 WARN)" 0 $?
+check_output "T60 TC-1330 downgrade names E117" 'WARN \[Tier3-Retire @ [^]]*\] E117:' "$out"
 t60_07 <<'EOF'
 # review
 ## 问题分级
@@ -3816,3 +3807,6 @@ else
   echo "SKIP T62: session-gate.sh absent — 跳过 edit/write 密度 golden cases"
 fi
 }
+
+# E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言
+# 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。

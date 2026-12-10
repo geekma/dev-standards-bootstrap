@@ -1,12 +1,12 @@
 ---
 name: dev-standards-bootstrap
-version: 5.0.1
-description: 在任意代码仓库中一键初始化或升级「全局软件开发与变更规范」体系（AGENTS.md 唯一入口 + 五道门禁 + 风险分级 + Git/CI 兜底）。当用户说"接入/初始化/升级 dev standards"、"加上 AGENTS.md"或首次做工程化配置时使用。当前携带规范版本 v5.0.1，低于此版本即需升级。
+version: 5.1.0
+description: 在任意代码仓库中一键初始化或升级「全局软件开发与变更规范」体系（AGENTS.md 唯一入口 + 五道门禁 + 风险分级 + Git/CI 兜底）。当用户说"接入/初始化/升级 dev standards"、"加上 AGENTS.md"或首次做工程化配置时使用。当前携带规范版本 v5.1.0，低于此版本即需升级。
 ---
 
 # dev-standards-bootstrap
 
-> **当前携带版本：v5.0.1**（真源：`resources/DEVELOPMENT_STANDARDS.md` 页脚；目标仓对比 `bash scripts/bootstrap.sh --check <目标仓库>`）
+> **当前携带版本：v5.1.0**（真源：`resources/DEVELOPMENT_STANDARDS.md` 页脚；目标仓对比 `bash scripts/bootstrap.sh --check <目标仓库>`）
 
 将确定性工程治理（文档先行、测试先行、五道门禁、RTVM 追踪、独立评审与 Git/CI 兜底）注入任意仓库。`AGENTS.md` 是跨客户端通用上下文层，受保护分支的 CI 是最终信任边界。
 
@@ -54,5 +54,5 @@ description: 在任意代码仓库中一键初始化或升级「全局软件开�
 
 ## 版本同步
 
-- **当前携带版本 v5.0.1**（与 `DEVELOPMENT_STANDARDS.md` 页脚、`STANDARDS_CHANGELOG.md` 顶部条目同源）。
+- **当前携带版本 v5.1.0**（与 `DEVELOPMENT_STANDARDS.md` 页脚、`STANDARDS_CHANGELOG.md` 顶部条目同源）。
 - 三载体同步点：frontmatter `version:`、`description` 尾注、正文顶部横幅（由 `scripts/release.sh check` 机检）。

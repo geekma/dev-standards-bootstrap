@@ -27,8 +27,8 @@
 ## 硬性红线
 
 - 严禁无文档改代码、未跑测试宣称完工、同一执行主体自测/自审/自批。
-- 严禁未经 `00.5-communication.md` 用户整体确认生成后续产物正文或改源码（§2.17.2d 沟通先行门）。
-- 严禁未经 Thought（引用 02 三维影响）直接改码/文档；必须 Thought → Action → Observation 推进并归档 09「执行记录（ReAct）」。
+- 严禁未经用户整体确认（v5 记在 `01-brief.md`；legacy `00.5-communication.md`）生成后续产物正文或改源码（§2.17.2d 沟通先行门）。
+- 严禁未经 Thought（引用 02 三维影响）直接改码/文档；必须 Thought → Action → Observation 推进并归档「执行记录（ReAct）」（v5 `05-delivery.md`；legacy `09-changelog.md`）。
 - 严禁阶段产物缺「交付触发点 / 背景输入」两行即开动下一阶段（`GATE-E126`）。
 - 严禁入口暴露给用户但直连下游挂起/不可用时标「已交付」（只允许降级隐藏入口或标阻塞/部分完成，`GATE-E162`）。
 - 高风险变更（§0 门禁 5）须人类 Release Owner 明确授权；高成本/`deep` 模型评审须用户确认（`agent-gate review-plan`）。
@@ -56,9 +56,11 @@
 
 ## 可执行门禁（仓库启用 `scripts/agent-gate` 时不可跳过）
 
-1. **建单与确认**：运行 `scripts/new-change <变更号> --risk Lx` 两段式生成骨架（当天 L0/L1 变更/缺陷首个即建 `docs/changes/BATCH-YYYYMMDD/`（单模块/局部 `BUG-xxx` 同落 `docs/bugs/BATCH-YYYYMMDD/`），L2/L3（跨模块/架构/高危缺陷）独立目录；00-intent 须写目录落位声明 `E86`）。在 `00.5-communication.md` 记录用户整体确认（`E83`）后再展开 01–04 产物。`ui_change: true` 触发 `03.6-ui-spec.md`、UJ/出站出口（`E104`/`E161`）、入口即承责（`E162`）、三查锚点（`E157–E159`）与 UAT/业务终审（`E96`/`E98`/`E107`/`E124`）。
+> 件名双名：v5 五核优先、legacy 名回退（与门禁 `dp` 解析同源）——`01-brief`=00-intent/00.5/01-spec/01.5；`02-design`=02/03/03.5；`03-verify`=04/04.5/05；`04-review`=07；`05-delivery`=06/06.5/09。
+
+1. **建单与确认**：运行 `scripts/new-change <变更号> --risk Lx` 生成骨架。**v5（默认）**：L0/L1 落 `00-governance.json`/`01-brief.md`/`03-verify.md`（+`rtvm.json`），L2/L3 再加 `02-design.md`/`04-review.md`/`05-delivery.md`，每变更独立目录、不生成 `00-intent`/`00.5`（`E86` 目录落位声明不适用）。**legacy（`--legacy-layout`）**：当天 L0/L1 变更/缺陷首个即建 `docs/changes/BATCH-YYYYMMDD/`（单模块/局部 `BUG-xxx` 同落 `docs/bugs/BATCH-YYYYMMDD/`），L2/L3 独立目录，`00-intent.md` 须写目录落位声明 `E86`。在 `01-brief.md`（legacy `00.5-communication.md`）记录用户整体确认（`E83`）后再展开后续产物。`ui_change: true` 触发 `03.6-ui-spec.md`、UJ/出站出口（`E104`/`E161`）、入口即承责（`E162`）、三查锚点（`E157–E159`）与 UAT/业务终审（`E96`/`E98`/`E107`/`E124`）。
 2. **门禁推进**：改源码前执行 `scripts/agent-gate begin <变更号>`（可先 `preflight <变更号>` 一次列全缺口，v3.82.0 起并收 stop 侧交付形状面），按阶段过 `--stage spec|design|testplan`（`E126`）；默认 3 核总册（`P02/P10/P11`；全量 13 册见 `--pack enterprise-masters`）须在位（§1.3）。
-3. **提交与交付**：提交前 `scripts/agent-gate --stage staged`；pre-commit 自动执行 `scripts/stamp-provenance.sh --all <变更号>`（及 `--bug <BUG-id>`）；交付前补全 05、07、09（含 ReAct 记录与 P00–P12 总册回填清单）与 01.5 RTVM 回填。
+3. **提交与交付**：提交前 `scripts/agent-gate --stage staged`；pre-commit 自动执行 `scripts/stamp-provenance.sh --all <变更号>`（及 `--bug <BUG-id>`）；交付前补全 v5 `03-verify`/`04-review`/`05-delivery`（legacy 05、07、09；含 ReAct 记录与 P00–P12 总册回填清单）与 RTVM 回填（v5 `rtvm.json`；legacy `01.5`）。
 4. **无账改动与度量**：无活跃变更直接改源码在编辑/提交时拦截（`GATE-E125`）；`scripts/agent-gate metrics` 只读输出度量。严禁删除/绕过 Hook、CI 或 `agent-gate`。
 
 ## 常用锚点（按需跳转）
@@ -97,5 +99,5 @@
 
 ---
 
-_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v5.0.1_
+_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v5.1.0_
 <!-- dev-standards:managed end — 上方为规范托管区；下方用户内容升级/重装时保留 -->

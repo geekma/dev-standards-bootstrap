@@ -163,7 +163,7 @@ cfg_path() { # key default
   [[ -f "$f" ]] && v=$(awk -F: -v k="$k" '/^paths:[[:space:]]*$/{p=1;next} /^[^[:space:]#]/{p=0} (p||k!~"^(docs|scripts|tests|githooks)$")&&$1~"^[[:space:]]*"k"[[:space:]]*$"{sub(/#.*/,"",$2);gsub(/[[:space:]"\047\r]/,"",$2);print $2;exit}' "$f" 2>/dev/null)
   printf '%s' "${v:-$d}"
 }
-DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs docs)}"
+DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs docs)}"; DOCS_DIR="${DOCS_DIR%"${DOCS_DIR##*[!/]}"}"   # strip every trailing slash
 DOCS="$ROOT/$DOCS_DIR"
 STD="${AGENT_GUARD_STD_FILE:-$DOCS/DEVELOPMENT_STANDARDS.md}"
 AGENTS="$ROOT/AGENTS.md"
@@ -179,9 +179,9 @@ if [[ ! -f "$STD" && -f "$ROOT/resources/DEVELOPMENT_STANDARDS.md" ]]; then
 fi
 BFLOG="$DOCS/bugfix-log.md"
 # 变更根（v3.18.0 批次审计用）：默认 = <docs>/changes，与门禁同一套解析规则。
-CHANGE_DIR="${AGENT_GUARD_CHANGE_ROOT:-$(cfg_path change_root "$DOCS_DIR/changes")}"
+CHANGE_DIR="${AGENT_GUARD_CHANGE_ROOT:-$(cfg_path change_root "$DOCS_DIR/changes")}"; CHANGE_DIR="${CHANGE_DIR%"${CHANGE_DIR##*[!/]}"}"   # strip every trailing slash
 CHANGES="$ROOT/$CHANGE_DIR"
-BUGS_DIR="${AGENT_GUARD_BUGS_ROOT:-$(cfg_path bugs_root "$DOCS_DIR/bugs")}"
+BUGS_DIR="${AGENT_GUARD_BUGS_ROOT:-$(cfg_path bugs_root "$DOCS_DIR/bugs")}"; BUGS_DIR="${BUGS_DIR%"${BUGS_DIR##*[!/]}"}"   # strip every trailing slash
 
 # v4.6.0 (CHG-151, REQ-1411): --incremental narrows change-dir historical sweeps
 # to (active change + recent N change dirs) and ALWAYS announces the scope
@@ -857,7 +857,7 @@ else
 fi
 
 # ---------- G8 缺陷六件套存在性 + A20/A21 溯源盖章互证（v3.28.0） ----------
-BUGS_DIR="${AGENT_GUARD_BUGS_ROOT:-$(cfg_path bugs_root "$DOCS_DIR/bugs")}"
+BUGS_DIR="${AGENT_GUARD_BUGS_ROOT:-$(cfg_path bugs_root "$DOCS_DIR/bugs")}"; BUGS_DIR="${BUGS_DIR%"${BUGS_DIR##*[!/]}"}"   # strip every trailing slash
 BUGS="$ROOT/$BUGS_DIR"
 ALLOW="$BUGS/.gate-allowlist"
 SIX="01-diagnosis.md 02-impact.md 03-test-plan.md 04-matrix.md 05-config.md 06-tasks.md"

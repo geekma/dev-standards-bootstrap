@@ -29,7 +29,7 @@ friction_sanitize() { # <text> -> one TSV-safe cell (no tabs/newlines, <=160 cha
   s="${s//$'\r'/ }"
   printf '%.160s' "$s"
 }
-friction_append() { # <code> <kind: DIE|BYPASS> <reason>
+friction_append() { # <code> <kind: DIE|BYPASS|WARN|AUTOFIX|ADVISORY|EXEMPT> <reason>
   printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" \
     "$(friction_cid)" "$2" "$(friction_sanitize "$3")" \
     >> ".agent-state/gate-friction.tsv" 2>/dev/null || true
