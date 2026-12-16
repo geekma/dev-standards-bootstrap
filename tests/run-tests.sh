@@ -583,7 +583,8 @@ _auto_map() { # <file> -> sections on stdout; rc1 = unmapped (caller falls back 
     tests/suites/suite-06-runner.sh)   printf 'T50 T51 T52 T53 T53b T53c T53d T54 T55 T56 T57 T58 T59 T60 T61 T62' ;;
     tests/suites/suite-07-adapt.sh)    printf 'T63 T65 T66 T67 T68 T69 T70 T71 T72 T73 T73b T74 T75 T76 T77 T78' ;;
     tests/suites/suite-08-infra.sh)    printf 'T79 T80 T81 T82 T83 T84 T85 T86 T87 T88' ;;
-    tests/*)                           printf 'T50 T51 T75 T76' ;;
+    tests/audit-docs-consistency.sh|tests/governance-smoke.sh|tests/fresh-clone-check.sh) printf 'T10 T50' ;;
+    tests/*)                           is_source_layout && printf 'T50 T51 T75 T76' || return 2 ;;
     resources/templates/stamp-provenance.sh)        printf 'T16 T17 T17b' ;;
     resources/templates/run-and-stamp.sh)           printf 'T88' ;;
     resources/templates/install-hook-adapter.sh)    printf 'T49a T49b T49c' ;;
@@ -592,7 +593,7 @@ _auto_map() { # <file> -> sections on stdout; rc1 = unmapped (caller falls back 
     resources/METHODOLOGY.md|resources/STAGE_PLAYBOOK.md|resources/methodologies/*|resources/templates/*.md) printf 'T40 T43 T48 T86' ;;
     scripts/shard-sum.sh)              printf 'T87' ;;
     scripts/dev/shard-plan.sh|scripts/dev/pre-round-check.sh|scripts/evidence-round.sh) printf 'T87' ;;
-    scripts/*|resources/templates/*.sh) printf 'T19 T30 T41 T86' ;;
+    scripts/*|resources/templates/*.sh) is_source_layout && printf 'T19 T30 T41 T86' || return 2 ;;
     docs/*)                            return 2 ;;  # 变更产物/评审记录：不影响治理工具，无需套件
     MAINTAINER.md)                     return 2 ;;
     # v3.91.2 (CHG-127 self-audit, replay evidence): non-governance repo assets
@@ -607,8 +608,8 @@ _auto_map() { # <file> -> sections on stdout; rc1 = unmapped (caller falls back 
     # v3.90.1 (CHG-123, P0-12): unmapped governance-face paths fall back to the
     # same-domain core section triple instead of a FULL run (historical 77%
     # edit->FULL rate). Non-governance unknown paths stay "irrelevant".
-    scripts/*|resources/*|tests/*)     printf 'T19 T30 T41' ;;
-    *) return 1 ;;
+    scripts/*|resources/*|tests/*)     is_source_layout && printf 'T19 T30 T41' || return 2 ;;
+    *) is_source_layout && return 1 || return 2 ;;
   esac
 }
 if [[ "$AUTO" -eq 1 ]]; then
@@ -686,6 +687,12 @@ if [[ "$AUTO" -eq 1 ]]; then
     WANTED=()
     if [[ "${AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY:-0}" == "1" ]]; then printf 'auto-resolve-only: FULL\n'; exit 0; fi
   fi
+fi
+if ! is_source_layout && [[ ${#WANTED[@]} -eq 0 ]]; then
+  _smoke="$(cd "$(dirname "$0")" && pwd)/governance-smoke.sh"
+  printf 'run-tests: target-repo layout detected — full governance suite is source-repo only; running governance-smoke.sh (pass -T <sec> for specific sections)\n'
+  if [[ -f "$_smoke" ]]; then exec bash "$_smoke" --repo "$ROOT" --skip-docs; fi
+  exit 0
 fi
 # v3.88.0 (CHG-116): test seams must not leak into nested runner invocations —
 # T50 spawns filtered children that would otherwise inherit FAKE_FULL and count

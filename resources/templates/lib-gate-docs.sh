@@ -645,9 +645,7 @@ required_docs_present() { # <id> [entry]
     [[ -s "$d/$doc" ]] || die_e03 "missing required artifact: $d/$doc"
   done
   if is_v5_core_layout "$d"; then
-    grep -qE '(REQ-|目标|验收)' "$d/01-brief.md" || die_e04 "$d/01-brief.md missing REQ/goal section (v5 5-core layout)"
-    validate_entry_confirmation "$id" "$d"
-    return 0
+    validate_artifact_content "$id"; return 0
   elif is_l1_spec_delta "$d" "$id"; then
     validate_l1_spec_delta "$d/spec-delta.md"
   elif [[ "$scope" == "entry" ]]; then
@@ -685,6 +683,10 @@ validate_entry_content() { # <id> — shared by the entry gate and the full gate
 validate_artifact_content() {
   local id="$1" d
   d=$(change_dir "$id")
+  if is_v5_core_layout "$d"; then
+    grep -qE '(REQ-|目标|验收)' "$d/01-brief.md" || die_e04 "$d/01-brief.md missing REQ/goal section (v5 5-core layout)"
+    validate_entry_confirmation "$id" "$d"; return 0
+  fi
   validate_entry_content "$id"
   grep -qE "REQ-[0-9]+" "$(dp "$d" 01-spec.md)" \
     || die_e06 "$d/01-spec.md has no REQ- numbering (A-layer acceptance, standards §2.5)"

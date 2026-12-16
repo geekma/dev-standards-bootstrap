@@ -1530,7 +1530,7 @@ validate_mechanism_stop() { # <change-dir>
   # 新节在位但缺格 = 拦。这样新模板生成的新变更全受机校，存量在跑夹具不回溯。
   # 节内 awk 切片（heading → next ^##）防他节撞词假绿；herestring 防 SIGPIPE 假红。
   if ! grep -q '专业质询三件' "$comm05" 2>/dev/null; then
-    echo "agent-gate: GATE-E157 legacy 00.5 shape (no 专业质询三件 section) — pass unblocked, new changes must fill it (v3.99.1)" >&2
+    is_v5_core_layout "$d" || echo "agent-gate: GATE-E157 legacy 00.5 shape (no 专业质询三件 section) — pass unblocked, new changes must fill it (v3.99.1)" >&2
   else
     scope05=$(awk '/^## .*专业质询三件/{f=1;next} f && /^## /{exit} f{print}' "$comm05" 2>/dev/null | sed -E 's/<!--[^>]*-->//g')
     local _kv_inq _kv_ref _kv_inv _kv_gp _kv_card
