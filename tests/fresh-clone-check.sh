@@ -206,9 +206,13 @@ fresh_jobs="${AGENT_GUARD_FRESH_CLONE_JOBS:-4}"
 # Parallel blocks are byte-identical to serial (proven by CHG-132/A63), so default
 # to parallel here; an explicit AGENT_GUARD_AUDIT_PARALLEL=0 still forces serial.
 AGENT_GUARD_AUDIT_PARALLEL="${AGENT_GUARD_AUDIT_PARALLEL:-1}" bash "$tmp/$TOOL_REL/$audit_tool" >"$audit_log" 2>&1; audit_rc=$?
-bash "$tmp/$TOOL_REL/run-tests.sh" -T "$sections" -j "$fresh_jobs" >"$suite_log" 2>&1; suite_rc=$?
-passed=$(sed -n 's/^\([0-9][0-9]*\) passed,.*/\1/p' "$suite_log" | tail -1); passed=${passed:-0}
-failed=$(sed -n 's/^[0-9][0-9]* passed, \([0-9][0-9]*\) failed.*/\1/p' "$suite_log" | tail -1); failed=${failed:-0}
+if [[ "$sections" == "NONE" ]]; then
+  suite_rc=0; passed=0; failed=0
+else
+  bash "$tmp/$TOOL_REL/run-tests.sh" -T "$sections" -j "$fresh_jobs" >"$suite_log" 2>&1; suite_rc=$?
+  passed=$(sed -n 's/^\([0-9][0-9]*\) passed,.*/\1/p' "$suite_log" | tail -1); passed=${passed:-0}
+  failed=$(sed -n 's/^[0-9][0-9]* passed, \([0-9][0-9]*\) failed.*/\1/p' "$suite_log" | tail -1); failed=${failed:-0}
+fi
 audit_pass=$(sed -n 's/^\([0-9][0-9]*\) passed,.*/\1/p' "$audit_log" | tail -1); audit_pass=${audit_pass:-0}
 audit_fail=$(sed -n 's/^[0-9][0-9]* passed, \([0-9][0-9]*\) failed.*/\1/p' "$audit_log" | tail -1); audit_fail=${audit_fail:-0}
 

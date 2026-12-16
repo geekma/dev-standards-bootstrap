@@ -774,7 +774,7 @@ chg_dirs=$(ls -d "$REPO_CHANGES"/CHG-* 2>/dev/null || true)
 chg_missing_intent=0
 if [[ -n "$chg_dirs" ]]; then
   for d in $chg_dirs; do
-    [[ -f "$d/00-intent.md" ]] || { echo "audit: $d missing 00-intent.md" >&2; chg_missing_intent=$(( chg_missing_intent + 1 )); }
+    [[ -f "$d/00-intent.md" || -f "$d/01-brief.md" ]] || { echo "audit: $d missing 00-intent.md/01-brief.md" >&2; chg_missing_intent=$(( chg_missing_intent + 1 )); }
   done
 else
   chg_missing_intent=1
