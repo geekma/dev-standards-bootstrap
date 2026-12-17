@@ -814,48 +814,46 @@ report "T48 TC-1859 the pairing stays a same-line cartesian product in all four 
   "$(g180_libs 'printf "%s\n" "{\"rows\":[{\"req\":\"REQ-1\",\"tc\":\"TC-1\"},{\"req\":\"REQ-2\",\"tc\":\"TC-2\"}]}" | _tc_req_map | wc -l | tr -d " \n"; printf ":"; printf "%s\n" "{\"req\":\"REQ-1\",\"tc\":\"TC-1\"}" "{\"req\":\"REQ-2\",\"tc\":\"TC-2\"}" | _tc_req_map | wc -l | tr -d " \n"; printf ":"; printf "%s\n" "{\"req\":\"REQ-1\",\"tc\":\"TC-1, TC-2\"}" | _tc_req_map | wc -l | tr -d " \n"; printf ":"; printf "%s\n" "TC-9 验收 REQ-9" | _tc_req_map | wc -l | tr -d " \n" ')"
 report "T48 TC-1861 the unverified list is deduplicated into one space-separated line" "1:0:0:0" \
   "$(g180_libs 'f=$(mktemp); printf "%s\n" "{\"schema_version\":1,\"change_id\":\"X\",\"rows\":[" "  {\"req\":\"REQ-1\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-1\",\"status\":\"pending\",\"behavior\":\"true\"}," "  {\"req\":\"REQ-1\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-2\",\"status\":\"pending\",\"behavior\":\"true\"}," "  {\"req\":\"REQ-2\",\"des\":\"D\",\"task\":\"T\",\"tc\":\"TC-3\",\"status\":\"verified\",\"behavior\":\"true\"}" "]}" > "$f"; g=$(mktemp); sed "s/\"status\":\"pending\"/\"status\":\"verified\"/g" "$f" > "$g"; o=$(rtvm_json_unverified "$f"); printf "%s:%s:%s:%s" "$(printf "%s" "$o" | wc -w | tr -d " ")" "$(printf "%s" "$o" | tr " " "\n" | sort | uniq -d | wc -l | tr -d " ")" "$(rtvm_json_unverified "$f" | wc -l | tr -d " ")" "$(rtvm_json_unverified "$g" | wc -c | tr -d " ")"')"
-# v5.2.1 regression (CHG-181): v5 preflight zero Tier3-Retire E09/E10/E11/E17 & zero E157 legacy-00.5 noise + E04 negative guard
+# v5.2.1..v5.2.2 regression (CHG-181/182): v5 preflight zero noise + target-repo auto/smoke + hooks.json + AGENTS.md merge migration
 new_repo; copy_gate_to scripts agent-gate; mkdir -p docs/changes/CHG-924 docs/changes/CHG-925
 printf '{"change_id":"CHG-924","risk_level":"L2","dispatch_contract":"v2","standards_version_at_begin":"5.2.1"}\n' > docs/changes/CHG-924/00-governance.json
 printf '# 01-brief\n- REQ-1 目标\n## 影响范围\nx\n## 风险\nx\n## 候选方案与取舍\nx\n## 测试思路\nx\n## 用户整体确认记录\n- 确认结论：已确认\n- 确认状态：已整体确认\n' > docs/changes/CHG-924/01-brief.md
-printf '# 02-design\n- DES-1\n' > docs/changes/CHG-924/02-design.md
-printf '# 03-verify\n- TC-1\n' > docs/changes/CHG-924/03-verify.md
-printf '# 04-review\n- 评审主体：x\n' > docs/changes/CHG-924/04-review.md
-printf '# 05-delivery\n## 未验证 REQ 清单\n无\n' > docs/changes/CHG-924/05-delivery.md
+printf '# 02-design\n- DES-1\n' > docs/changes/CHG-924/02-design.md; printf '# 03-verify\n- TC-1\n' > docs/changes/CHG-924/03-verify.md; printf '# 04-review\n- 评审主体：x\n' > docs/changes/CHG-924/04-review.md; printf '# 05-delivery\n## 未验证 REQ 清单\n无\n' > docs/changes/CHG-924/05-delivery.md
 _pf_v5=$(scripts/agent-gate preflight CHG-924 2>&1 || true)
-printf '{"change_id":"CHG-925","risk_level":"L1","standards_version_at_begin":"5.2.1"}\n' > docs/changes/CHG-925/00-governance.json
-printf '# 01-brief\nempty body\n' > docs/changes/CHG-925/01-brief.md
-printf '# 03-verify\n- TC-1\n' > docs/changes/CHG-925/03-verify.md
+printf '{"change_id":"CHG-925","risk_level":"L1","standards_version_at_begin":"5.2.1"}\n' > docs/changes/CHG-925/00-governance.json; printf '# 01-brief\nempty body\n' > docs/changes/CHG-925/01-brief.md; printf '# 03-verify\n- TC-1\n' > docs/changes/CHG-925/03-verify.md
 _pf_bad=$(scripts/agent-gate preflight CHG-925 2>&1 || true)
-report "T48 TC-1862 v5 preflight emits zero Tier3-Retire E09/E10/E11/E17 and zero E157 legacy-00.5 noise while keeping E83 guard" "0:0:0:1" \
-  "$(printf '%s\n' "$_pf_v5" | grep -cE 'Tier3-Retire.*E(09|10|11|17):' || true):$(printf '%s\n' "$_pf_v5" | grep -c 'GATE-E157 legacy 00.5 shape' || true):$(printf '%s\n' "$_pf_v5" | grep -cE 'GATE-E0[134]:|GATE-E83:|command not found' || true):$(printf '%s\n' "$_pf_bad" | grep -c 'GATE-E83:' || true)"
-# v5.2.1 regression (CHG-181): target-repo run-tests -T auto ignores product/test files + fresh-clone NONE receipt; full run delegates to governance-smoke
+report "T48 TC-1862 v5 preflight emits zero Tier3-Retire E09/E10/E11/E17 and zero E157 legacy-00.5 noise while keeping E83 guard" "0:0:0:1" "$(printf '%s\n' "$_pf_v5" | grep -cE 'Tier3-Retire.*E(09|10|11|17):' || true):$(printf '%s\n' "$_pf_v5" | grep -c 'GATE-E157 legacy 00.5 shape' || true):$(printf '%s\n' "$_pf_v5" | grep -cE 'GATE-E0[134]:|GATE-E83:|command not found' || true):$(printf '%s\n' "$_pf_bad" | grep -c 'GATE-E83:' || true)"
 # E160 标注（owner: geekma 期限: 2027-06-30）：AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY=1 为 -T auto 只读决策测试缝，非门禁绕过
-_tgt_rt=$(mktemp -d)
-( cd "$_tgt_rt" && git init -q && git config user.email t@t && git config user.name t && echo hi > README.md && git add -A && git commit -qm init )
+_tgt_rt=$(mktemp -d); ( cd "$_tgt_rt" && git init -q && git config user.email t@t && git config user.name t && echo hi > README.md && git add -A && git commit -qm init )
 bash "$ROOT/scripts/bootstrap.sh" --all "$_tgt_rt" >/dev/null 2>&1
 ( cd "$_tgt_rt" && git add -A && git commit -qm bs && echo x > app.py && echo y > tests/test_app.sh && echo z > scripts/deploy.sh && git add app.py tests/test_app.sh scripts/deploy.sh )
 _tgt_auto=$(AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY=1 bash "$_tgt_rt/tests/run-tests.sh" -T auto 2>&1); _tgt_arc=$?
 _tgt_fc=$(bash "$_tgt_rt/tests/fresh-clone-check.sh" --root "$_tgt_rt" --sections NONE 2>&1); _tgt_fcrc=$?
 _tgt_fcok=$(python3 -c 'import json; d=json.load(open("'"$_tgt_rt"'/.agent-state/fresh-clone-receipt.json")); print(1 if d.get("sections")=="NONE" and d.get("suite_rc")==0 else 0)' 2>/dev/null || echo 0)
-report "T48 TC-1863 target-repo -T auto resolves product/test/script files to NONE and fresh-clone handles sections=NONE" "0:1:0:1" \
-  "$_tgt_arc:$(printf '%s\n' "$_tgt_auto" | grep -c 'auto-resolve-only: NONE' || true):$_tgt_fcrc:$_tgt_fcok"
+report "T48 TC-1863 target-repo -T auto resolves product/test/script files to NONE and fresh-clone handles sections=NONE" "0:1:0:1" "$_tgt_arc:$(printf '%s\n' "$_tgt_auto" | grep -c 'auto-resolve-only: NONE' || true):$_tgt_fcrc:$_tgt_fcok"
 _tgt_full=$(bash "$_tgt_rt/tests/run-tests.sh" 2>&1); _tgt_frc=$?
-report "T48 TC-1864 target-repo full run-tests delegates cleanly to governance-smoke" "0:1" \
-  "$_tgt_frc:$(printf '%s\n' "$_tgt_full" | grep -cE '^governance-smoke: [0-9]+ passed, 0 failed$' || true)"
+report "T48 TC-1864 target-repo full run-tests delegates cleanly to governance-smoke" "0:1" "$_tgt_frc:$(printf '%s\n' "$_tgt_full" | grep -cE '^governance-smoke: [0-9]+ passed, 0 failed$' || true)"
 rm -rf "$_tgt_rt"
-# v5.2.1 regression (CHG-181): .agents/hooks.json top-level hook-object schema & root AGENTS.md pre-write redline (CI/fresh-clone safe, zero side effects on $ROOT)
-_hk_tmp=$(mktemp -d)
-mkdir -p "$_hk_tmp/.agents" "$_hk_tmp/scripts"
-printf '#!/usr/bin/env bash\nexit 0\n' > "$_hk_tmp/scripts/session-gate.sh"
-printf '#!/usr/bin/env bash\nexit 0\n' > "$_hk_tmp/scripts/agent-gate"
+_hk_tmp=$(mktemp -d); mkdir -p "$_hk_tmp/.agents" "$_hk_tmp/scripts"; printf '#!/usr/bin/env bash\nexit 0\n' > "$_hk_tmp/scripts/session-gate.sh"; cp "$_hk_tmp/scripts/session-gate.sh" "$_hk_tmp/scripts/agent-gate"
 printf '{"hooks":{"SessionStart":[{"matcher":"","hooks":[{"type":"command","command":"bash scripts/session-gate.sh start"}]}],"PreToolUse":[{"matcher":"write_file|edit_file","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-write"}]}]}}\n' > "$_hk_tmp/.agents/hooks.json"
 _hk_ok=$(python3 -c 'import json,os; ps=["'"$_hk_tmp"'/.agents/hooks.json"]+(["'"$ROOT"'/.agents/hooks.json"] if os.path.isfile("'"$ROOT"'/.agents/hooks.json") else []); print(1 if all((lambda d: bool(d) and all(isinstance(v,dict) for v in d.values()))(json.load(open(p))) for p in ps) else 0)' 2>/dev/null || echo 0)
-( cd "$_hk_tmp" && bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json >/dev/null 2>&1 ); _hk_vw=$?
-rm -rf "$_hk_tmp"
-cd "$ROOT"
-report "T48 TC-1865 .agents/hooks.json has valid hook-object schema, passes verify-wiring, and root AGENTS.md declares pre-write redline" "1:0:1" \
-  "$_hk_ok:$_hk_vw:$(grep -q 'agent-gate begin' "$ROOT/AGENTS.md" && grep -q 'session-gate' "$ROOT/AGENTS.md" && echo 1 || echo 0)"
+( cd "$_hk_tmp" && bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json >/dev/null 2>&1 ); _hk_vw=$?; rm -rf "$_hk_tmp"; cd "$ROOT"
+report "T48 TC-1865 .agents/hooks.json has valid hook-object schema, passes verify-wiring, and root AGENTS.md declares pre-write redline" "1:0:1" "$_hk_ok:$_hk_vw:$(grep -q 'agent-gate begin' "$ROOT/AGENTS.md" && grep -q 'session-gate' "$ROOT/AGENTS.md" && echo 1 || echo 0)"
+_ag_end=$(grep -n 'dev-standards:managed end' "$ROOT/resources/AGENTS.md" | head -1 | cut -d: -f1); _ag_rf=$(grep -n '^## 本仓评审要点' "$ROOT/resources/AGENTS.md" | head -1 | cut -d: -f1)
+report "T48 TC-1866 resources/AGENTS.md places 本仓评审要点 after managed end" "1" "$([[ -n "$_ag_end" && -n "$_ag_rf" && "$_ag_rf" -gt "$_ag_end" ]] && echo 1 || echo 0)"
+_mg_tmp=$(mktemp -d); ( cd "$_mg_tmp" && git init -q && git config user.email t@t && git config user.name t && echo hi > README.md && git add -A && git commit -qm init ); bash "$ROOT/scripts/bootstrap.sh" --core "$_mg_tmp" >/dev/null 2>&1
+# Case 1: legacy managed block + non-empty user tail; Case 2: empty user tail (EOF at M_END); Case 3: user tail already has 本仓评审要点 (no dupe)
+printf '<!-- dev-standards:managed begin — old -->\n# A\n## 本仓评审要点（按仓定制承载面）\n- 失效形态：CUSTOM_XYJ_1\n## 关于你\nOLD_ROLE\n<!-- dev-standards:managed end — old -->\n\n## 用户笔记\nUSER_KEEP\n' > "$_mg_tmp/AGENTS.md"
+( cd "$_mg_tmp" && git add -A && git commit -qm c1 ); bash "$ROOT/scripts/bootstrap.sh" --upgrade "$_mg_tmp" >/dev/null 2>&1; ( cd "$_mg_tmp" && git add -A && git commit -qm u1 ); bash "$ROOT/scripts/bootstrap.sh" --upgrade "$_mg_tmp" >/dev/null 2>&1
+_m1=$(awk '/dev-standards:managed end/{s=1;next} s{print}' "$_mg_tmp/AGENTS.md"); _c1="$(grep -c CUSTOM_XYJ_1 <<< "$_m1"):$(grep -c USER_KEEP <<< "$_m1"):$(grep -c '^## 本仓评审要点' "$_mg_tmp/AGENTS.md"):$(grep -c OLD_ROLE <<< "$_m1")"
+printf '<!-- dev-standards:managed begin — old -->\n# A\n## 本仓评审要点（按仓定制承载面）\n- 失效形态：CUSTOM_EMPTY_TAIL\n## 关于你\nOLD_ROLE\n<!-- dev-standards:managed end — old -->\n' > "$_mg_tmp/AGENTS.md"
+( cd "$_mg_tmp" && git add -A && git commit -qm c2 ); bash "$ROOT/scripts/bootstrap.sh" --upgrade "$_mg_tmp" >/dev/null 2>&1; ( cd "$_mg_tmp" && git add -A && git commit -qm u2 ); bash "$ROOT/scripts/bootstrap.sh" --upgrade "$_mg_tmp" >/dev/null 2>&1
+_m2=$(awk '/dev-standards:managed end/{s=1;next} s{print}' "$_mg_tmp/AGENTS.md"); _c2="$(grep -c CUSTOM_EMPTY_TAIL <<< "$_m2"):$(grep -c '^## 本仓评审要点' "$_mg_tmp/AGENTS.md")"
+printf '<!-- dev-standards:managed begin — old -->\n# A\n## 本仓评审要点（按仓定制承载面）\n- 失效形态：OLD_STALE\n<!-- dev-standards:managed end — old -->\n\n## 本仓评审要点（按仓定制承载面）\n- 失效形态：USER_WINS\n' > "$_mg_tmp/AGENTS.md"
+( cd "$_mg_tmp" && git add -A && git commit -qm c3 ); bash "$ROOT/scripts/bootstrap.sh" --upgrade "$_mg_tmp" >/dev/null 2>&1
+_m3=$(awk '/dev-standards:managed end/{s=1;next} s{print}' "$_mg_tmp/AGENTS.md"); _c3="$(grep -c USER_WINS <<< "$_m3"):$(grep -c OLD_STALE <<< "$_m3"):$(grep -c '^## 本仓评审要点' "$_mg_tmp/AGENTS.md")"
+report "T48 TC-1867 bootstrap --upgrade migrates legacy 本仓评审要点 (non-empty/empty tail & user-zone collision, idempotent)" "1:1:1:0|1:1|1:0:1" "$_c1|$_c2|$_c3"
+rm -rf "$_mg_tmp"
 }
 
 
