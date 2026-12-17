@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # suite-04-gates.sh — domain suite module (v4.13.0, CHG-158)
-
 section_T38() {
 # ------------------------------------------------ T38 断言预算制静态 pin（v3.45.0，REQ-965/967）
 report "T38 audit soft bucket defined" 1 "$(grep -c 'report_soft()' "$ROOT/tests/audit-standards-src.sh")"
@@ -9,9 +8,7 @@ report "T38 CI does not set soft mode" 0 "$(grep -cE '^[[:space:]]*AGENT_GUARD_A
 report "T38 CI runs the source audit hard" 1 "$(grep -cF 'bash tests/audit-standards-src.sh' "$ROOT/.github/workflows/ci.yml")"
 report "T38 assertion lifecycle section" 1 "$(grep -c '^### 5.3 断言生命周期' "$ROOT/MAINTAINER.md")"
 report "T38 graded ambiguity rule" 1 "$(grep -c '歧义分级裁定' "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
-
 }
-
 section_T39() {
 # ------------------------------------------------ T39 条款注册表形态（v3.46.0，REQ-968）
 REG_T39="$ROOT/resources/CLAUSE_REGISTRY.md"
@@ -44,9 +41,7 @@ if [[ -s "$REG_T39" ]]; then
 else
   echo "SKIP T39: CLAUSE_REGISTRY.md absent — 跳过注册表 golden cases"
 fi
-
 }
-
 section_T40() {
 # ------------------------------------------------ T40 阅读包生成器多态（v3.46.0，REQ-969/970/971）
 GEN_T40="$ROOT/resources/templates/generate-reading-pack.sh"
@@ -142,9 +137,7 @@ REG47
 else
   echo "SKIP T40: generator absent — 跳过阅读包生成器 golden cases"
 fi
-
 }
-
 section_T41() {
 # ------------------------------------------------ T41 gate 码唯一性（v3.48.1，CHG-060；E15/E16 重号复发防线）
 GATE_T41="$ROOT/resources/templates/agent-gate.sh"
@@ -162,9 +155,7 @@ if [[ -s "$GATE_T41" ]]; then
 else
   echo "SKIP T41: agent-gate absent — 跳过码唯一性 golden case"
 fi
-
 }
-
 section_T42() {
 # ------------------------------------------------ T42 沟通先行门（v3.52.0，REQ-988/990/991）
 new_repo
@@ -239,9 +230,7 @@ if [[ -s "$GATE42_SRC" && -s "$NC42_SRC" ]]; then
 else
   echo "SKIP T42: agent-gate/new-change absent (bootstrap --guard 未安装) — 跳过沟通先行门 golden cases"
 fi
-
 }
-
 section_T43() {
 # ------------------------------------------------ T43 分阶段评审留痕（v3.53.0，REQ-993/994）
 STD_T43="$ROOT/resources/DEVELOPMENT_STANDARDS.md"
@@ -260,9 +249,7 @@ if [[ -s "$STD_T43" ]]; then
 else
   echo "SKIP T43: DEVELOPMENT_STANDARDS.md absent — 跳过分阶段评审留痕 golden cases"
 fi
-
 }
-
 section_T44() {
 # ------------------------------------------------ T44 历史相似检索机校（v3.54.0，REQ-998）+ 补测（REQ-999）
 GATE44_SRC="$ROOT/resources/templates/agent-gate.sh"
@@ -347,9 +334,7 @@ if [[ -s "$GATE44_SRC" ]]; then
 else
   echo "SKIP T44: agent-gate absent — 跳过历史相似检索机校 golden cases"
 fi
-
 }
-
 section_T46() {
 # ------------------------------------------------ T46 07 署名/溯源机校（v3.56.0，REQ-1005）
 GATE46_SRC="$ROOT/resources/templates/agent-gate.sh"
@@ -854,6 +839,19 @@ printf '<!-- dev-standards:managed begin — old -->\n# A\n## 本仓评审要点
 _m3=$(awk '/dev-standards:managed end/{s=1;next} s{print}' "$_mg_tmp/AGENTS.md"); _c3="$(grep -c USER_WINS <<< "$_m3"):$(grep -c OLD_STALE <<< "$_m3"):$(grep -c '^## 本仓评审要点' "$_mg_tmp/AGENTS.md")"
 report "T48 TC-1867 bootstrap --upgrade migrates legacy 本仓评审要点 (non-empty/empty tail & user-zone collision, idempotent)" "1:1:1:0|1:1|1:0:1" "$_c1|$_c2|$_c3"
 rm -rf "$_mg_tmp"
+# v5.2.3 regression (CHG-183): anti-bypass ratchet-only enforcement_mode & same-file >=3x REWORK-STOP / REWORK-AUDIT
+new_repo; copy_gate_to scripts agent-gate; mkdir -p src docs/changes/CHG-926 .git/agent-governance; printf 'export const x=1;\n' > src/a.js; git add src/a.js
+printf 'enforcement:\n  mode: strict\n' > .agent-governance.yml
+_ab1=$(AGENT_GUARD_ENFORCEMENT_MODE=advisory bash scripts/agent-gate --stage staged 2>&1); _ab1rc=$?; _ab1r=$(AGENT_GUARD_ENFORCEMENT_MODE=ratchet bash scripts/agent-gate status --json 2>&1)
+printf 'enforcement:\n  mode: ratchet\n' > .agent-governance.yml
+_ab2=$(AGENT_GUARD_ENFORCEMENT_MODE=advisory bash scripts/agent-gate status --json 2>&1); _ab3=$(AGENT_GUARD_ENFORCEMENT_MODE=strict bash scripts/agent-gate status --json 2>&1)
+report "T48 TC-1868 env advisory/ratchet cannot weaken explicit yml strict/ratchet while ratchet allows tightening to strict" "2:1:1:1:1" "$_ab1rc:$(grep -c 'ANTI-BYPASS' <<< "$_ab1"):$(grep -c '"enforcement_mode":"strict"' <<< "$_ab1r"):$(grep -c '"enforcement_mode":"ratchet"' <<< "$_ab2"):$(grep -c '"enforcement_mode":"strict"' <<< "$_ab3")"
+seed_artifacts CHG-926 L1 claude/s-1; echo CHG-926 > .git/agent-governance/active-change
+_rw1=$(bash scripts/agent-gate --stage pre-write --file src/a.js 2>&1); _rw2=$(bash scripts/agent-gate --stage pre-write --file src/a.js 2>&1); _rw3=$(bash scripts/agent-gate --stage pre-write --file src/a.js 2>&1); _rw3rc=$?
+_rwa=$(bash -c '. "$1"; . "$2"; . "$3"; repo_root="$PWD"; is_code_path() { return 0; }; check_prewrite_heartbeat CHG-926' _ "$ROOT/resources/templates/lib-gate-docs.sh" "$ROOT/resources/templates/lib-gate-evidence.sh" "$ROOT/resources/templates/lib-json.sh" 2>&1)
+_rwd=$(bash scripts/agent-gate dispatch review CHG-926 2>&1 || true)
+report "T48 TC-1869 pre-write stays quiet on edits 1-2 and emits REWORK-STOP on edit 3 plus REWORK-AUDIT and dispatch rework_hotspots" "0:0:0:1:1:1" "$_rw3rc:$(grep -c 'REWORK-STOP' <<< "$_rw1"):$(grep -c 'REWORK-STOP' <<< "$_rw2"):$(grep -c 'REWORK-STOP.*src/a.js.*3x' <<< "$_rw3"):$(grep -c 'REWORK-AUDIT.*src/a.js(3x)' <<< "$_rwa"):$(grep -c 'rework_hotspots=src/a.js(3x)' <<< "$_rwd")"
+cd "$ROOT"
 }
 
 

@@ -16,6 +16,12 @@ check_prewrite_heartbeat() { # <chg>
   [[ "$has_code" -eq 1 ]] || return 0
   if [[ ! -s "$lg" ]] || ! awk -F'\t' -v id="$id" '$2==id && $4=="pass"{f=1;exit} END{exit !f}' "$lg" 2>/dev/null; then
     echo "agent-gate: WARN [PRE-WRITE] $id has code changes with 0 pre-write hook pass records in .agent-state/pre-write-ledger.tsv" >&2
+  else
+    local hot="" lim="${AGENT_GUARD_REWORK_WARN_AT:-3}"
+    if [[ "$lim" =~ ^[1-9][0-9]*$ ]]; then
+      hot=$(awk -F'\t' -v id="$id" -v lim="$lim" '$2==id && $4=="pass"{c[$3]++} END{for(f in c) if(c[f]>=lim) printf "%s(%dx) ", f, c[f]}' "$lg" 2>/dev/null || true)
+      [[ -n "$hot" ]] && echo "agent-gate: WARN [REWORK-AUDIT] $id high-churn file(s) (>=$lim edits): ${hot% } — 核对是否陷入盲修循环" >&2 || true
+    fi
   fi
 }
 validate_causal_dag() { # <staged|ci> [base] — ITEM-19 GATE-E163 (one die site)
