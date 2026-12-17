@@ -975,10 +975,22 @@ M_BEGIN='<!-- dev-standards:managed begin'
 M_END='<!-- dev-standards:managed end'
 merge_managed() { # src dest -> stdout merged; rc 2 = dest lacks markers
   # 行首锚定（index==1）：用户区中「含」标记子串的行不受影响，仅整行标记触发分段（评审 P3-1/P3-2）
-  local src="$1" dest="$2"
+  # CHG-182 (v5.2.2): 存量仓若把「## 本仓评审要点」填在旧托管区内且用户区尚无该节，升级时无损迁出至 M_END 之后（遇下一 ^## 或页脚 --- 截断）
+  local src="$1" dest="$2" tail="" migrated=""
   grep -qF "$M_BEGIN" "$dest" && grep -qF "$M_END" "$dest" || return 2
+  tail=$(awk -v E="$M_END" 'seen{print;next} index($0,E)==1{seen=1}' "$dest")
+  if ! printf '%s\n' "$tail" | grep -q '^## 本仓评审要点'; then
+    migrated=$(awk -v B="$M_BEGIN" -v E="$M_END" '
+      index($0,B)==1{inm=1;next}
+      index($0,E)==1{exit}
+      inm && /^## 本仓评审要点/{cap=1}
+      cap && ((/^## / && !/^## 本仓评审要点/) || /^---[[:space:]]*$/){exit}
+      cap{print}
+    ' "$dest")
+  fi
   { awk -v B="$M_BEGIN" 'index($0,B)==1{exit} {print}' "$dest"
     awk -v B="$M_BEGIN" -v E="$M_END" 'index($0,B)==1{f=1} f{print} f&&index($0,E)==1{exit}' "$src"
+    if [[ -n "$migrated" ]]; then printf '\n%s\n' "$migrated"; fi
     awk -v E="$M_END" 'seen{print;next} index($0,E)==1{seen=1}' "$dest"
   }
 }
