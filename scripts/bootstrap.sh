@@ -979,7 +979,7 @@ merge_managed() { # src dest -> stdout merged; rc 2 = dest lacks markers
   local src="$1" dest="$2" tail="" migrated=""
   grep -qF "$M_BEGIN" "$dest" && grep -qF "$M_END" "$dest" || return 2
   tail=$(awk -v E="$M_END" 'seen{print;next} index($0,E)==1{seen=1}' "$dest")
-  if ! printf '%s\n' "$tail" | grep -q '^## 本仓评审要点'; then
+  if ! grep -q '^## 本仓评审要点' <(printf '%s\n' "$tail"); then
     migrated=$(awk -v B="$M_BEGIN" -v E="$M_END" '
       index($0,B)==1{inm=1;next}
       index($0,E)==1{exit}
