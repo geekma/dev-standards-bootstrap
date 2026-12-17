@@ -7,7 +7,7 @@
 #   - solo-fast        -> 默认 enforcement.mode = advisory（非安全门仅告警并记入摩擦日志）
 #   - startup          -> 默认 enforcement.mode = ratchet（存量变更 advisory，新变更 strict）
 #   - enterprise-audit -> 默认 enforcement.mode = strict（与未配置时逐字节一致）
-# 优先级：AGENT_GUARD_ENFORCEMENT_MODE > enforcement.mode > governance_profile > strict
+# 优先级：AGENT_GUARD_ENFORCEMENT_MODE（仅允许收紧，不可降级仓内显式 strict/ratchet）> enforcement.mode > governance_profile > strict
 # governance_profile: enterprise-audit
 # model_tier: high | mid | low（P3-4：low 自动切换 AGENTS.lite.md + <=2KB 单步 next --json 向导）
 # model_tier: mid
@@ -135,7 +135,7 @@ provenance:
 
 # ── 渐进式执法模式（v4.10.0，CHG-155，ITEM-46）──────────────────────────────────
 # mode: strict（默认硬阻断）| ratchet（ratchet_since 之前的存量变更走 advisory，新建走 strict）| advisory（非安全门仅告警）
-# GATE-E164（Secret 扫描）与 CLI 参数错误码在所有模式下均保持硬阻断。env AGENT_GUARD_ENFORCEMENT_MODE 优先级更高。
+# GATE-E164（Secret 扫描）与 CLI 参数错误码在所有模式下均保持硬阻断。env AGENT_GUARD_ENFORCEMENT_MODE 仅允许收紧，不可降级仓内显式 strict/ratchet。
 # enforcement:
 #   mode: strict
 #   ratchet_since: ""

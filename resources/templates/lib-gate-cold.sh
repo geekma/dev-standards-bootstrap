@@ -45,8 +45,12 @@ process_honesty_summary() { # <chg> -> P3 honesty summary line (ITEM-23)
     retries=$(awk -F'\t' -v id="$id" '$1==id{print $2; exit}' "$repo_root/.agent-state/pre-commit-streak.tsv" 2>/dev/null || echo 0)
     [[ "$retries" =~ ^[0-9]+$ ]] || retries=0
   fi
-  printf '过程诚实度摘要：active_change_before_code=%s | docs_committed_before_code=%s | pre_write_hook_observed=%s | red_receipt_verified=%s | gate_probe_retries_before_pass=%s' \
-    "$ac_ok" "$docs_ok" "$pw_ok" "$red_ok" "$retries"
+  local hot="none" lim="${AGENT_GUARD_REWORK_WARN_AT:-3}"
+  if [[ -s "$lg" && "$lim" =~ ^[1-9][0-9]*$ ]]; then
+    hot=$(awk -F'\t' -v id="$id" -v lim="$lim" '$2==id && $4=="pass"{c[$3]++} END{s=""; for(f in c) if(c[f]>=lim) s=s (s?",":"") f "(" c[f] "x)"; print (s==""?"none":s)}' "$lg" 2>/dev/null || echo none)
+  fi
+  printf '过程诚实度摘要：active_change_before_code=%s | docs_committed_before_code=%s | pre_write_hook_observed=%s | red_receipt_verified=%s | gate_probe_retries_before_pass=%s | rework_hotspots=%s' \
+    "$ac_ok" "$docs_ok" "$pw_ok" "$red_ok" "$retries" "$hot"
 }
 _cold_sha256() { _cold_sha_stdin < "$1"; }
 _cold_str_sha256() { printf '%s' "$1" | _cold_sha_stdin; }

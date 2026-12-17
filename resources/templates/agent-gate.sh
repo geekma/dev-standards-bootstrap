@@ -230,27 +230,24 @@ _re_escape_var "$tests_dir"; tests_re="$_RE_ESC_VAL"
 _re_escape_var "$githooks_dir"; githooks_re="$_RE_ESC_VAL"
 _re_escape_var "$change_root"; change_root_re="$_RE_ESC_VAL"
 enforcement_mode() {
-  local m="${AGENT_GUARD_ENFORCEMENT_MODE:-${_AG_YML_ENF_MODE:-}}"
-  if [[ -z "$m" ]]; then
-    [[ "$_AG_YML_LOADED" -eq 1 ]] || _load_gov_yml
-    m="${_AG_YML_ENF_MODE:-}"
-    if [[ -z "$m" && -n "${_AG_YML_PROFILE:-}" ]]; then
-      case "$_AG_YML_PROFILE" in
-        solo-fast) m="advisory" ;; startup) m="ratchet" ;; enterprise-audit) m="strict" ;;
-        *) echo "agent-gate: WARN invalid profile '$_AG_YML_PROFILE' — falling back to strict" >&2; m="strict" ;;
-      esac
-    fi
+  [[ "$_AG_YML_LOADED" -eq 1 ]] || _load_gov_yml
+  local ym="${_AG_YML_ENF_MODE:-}" em="${AGENT_GUARD_ENFORCEMENT_MODE:-}" m=""
+  if [[ -z "$ym" && -n "${_AG_YML_PROFILE:-}" ]]; then
+    case "$_AG_YML_PROFILE" in solo-fast) ym="advisory" ;; startup) ym="ratchet" ;; enterprise-audit) ym="strict" ;; *) echo "agent-gate: WARN invalid profile '$_AG_YML_PROFILE' — falling back to strict" >&2; ym="strict" ;; esac
   fi
-  if [[ -z "${AGENT_GUARD_ENFORCEMENT_MODE:-}" && "$m" == "advisory" && "${_AG_YML_ADV_UNTIL:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  if [[ "$ym" == "advisory" && "${_AG_YML_ADV_UNTIL:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
     local _today; _today=$(date -u +%Y-%m-%d 2>/dev/null || echo "")
     if [[ -n "$_today" && "$_today" > "$_AG_YML_ADV_UNTIL" ]]; then
-      m="${_AG_YML_TARGET_MODE:-}"; [[ -n "$m" ]] || case "${_AG_YML_PROFILE:-}" in startup) m="ratchet" ;; enterprise-audit) m="strict" ;; *) m="advisory" ;; esac
+      ym="${_AG_YML_TARGET_MODE:-}"; [[ -n "$ym" ]] || case "${_AG_YML_PROFILE:-}" in startup) ym="ratchet" ;; enterprise-audit) ym="strict" ;; *) ym="advisory" ;; esac
     fi
   fi
-  case "${m:-strict}" in
-    strict|ratchet|advisory) printf '%s' "${m:-strict}" ;;
-    *) echo "agent-gate: WARN invalid enforcement.mode '$m' — falling back to strict" >&2; printf 'strict' ;;
-  esac
+  case "$ym" in ""|strict|ratchet|advisory) ;; *) echo "agent-gate: WARN invalid enforcement.mode '$ym' — falling back to strict" >&2; ym="strict" ;; esac
+  if [[ -n "$em" ]]; then
+    if { [[ "$ym" == "strict" ]] && [[ "$em" == "advisory" || "$em" == "ratchet" ]]; } || { [[ "$ym" == "ratchet" ]] && [[ "$em" == "advisory" ]]; }; then
+      echo "agent-gate: WARN [ANTI-BYPASS] AGENT_GUARD_ENFORCEMENT_MODE=$em cannot weaken repo enforcement.mode=$ym — keeping $ym" >&2; m="$ym"
+    else m="$em"; fi
+  else m="$ym"; fi
+  case "${m:-strict}" in strict|ratchet|advisory) printf '%s' "${m:-strict}" ;; *) echo "agent-gate: WARN invalid enforcement.mode '$m' — falling back to strict" >&2; printf 'strict' ;; esac
 }
 
 required_docs=(00-intent.md 00-governance.json 00.5-communication.md 01-spec.md 02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md 04-test-scripts.md)
@@ -275,9 +272,11 @@ is_code_path() {
 }
 
 prewrite_ledger_append() { # <chg> <file>
-  local lg="$repo_root/.agent-state/pre-write-ledger.tsv"
-  mkdir -p "$repo_root/.agent-state" 2>/dev/null || return 0
-  printf '%s\t%s\t%s\tpass\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$1" "$2" >> "$lg" 2>/dev/null || true
+  local lg="$repo_root/.agent-state/pre-write-ledger.tsv" lim="${AGENT_GUARD_REWORK_WARN_AT:-3}" n=0
+  mkdir -p "$repo_root/.agent-state" 2>/dev/null || return 0; printf '%s\t%s\t%s\tpass\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$1" "$2" >> "$lg" 2>/dev/null || true
+  [[ "$lim" =~ ^[1-9][0-9]*$ ]] || return 0
+  n=$(_id="$1" _f="$2" awk -F'\t' '$2==ENVIRON["_id"] && $3==ENVIRON["_f"] && $4=="pass"{c++} END{print c+0}' "$lg" 2>/dev/null || echo 0)
+  [[ "$n" -ge "$lim" ]] && echo "agent-gate: WARN [REWORK-STOP] $1 edited '$2' ${n}x (>=$lim) — 同文件高频返工：暂停盲修，先核真实复现条件(角色/视口/截图自视)并全集盘点同类点" >&2 || true
 }
 
 active_change() {
