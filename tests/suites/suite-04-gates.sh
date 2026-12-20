@@ -362,9 +362,7 @@ if [[ -s "$GATE46_SRC" ]]; then
 else
   echo "SKIP T46: agent-gate absent — 跳过 07 署名机校 golden cases"
 fi
-
 }
-
 section_T47() {
 # ------------------------------------------------ T47 目录落位声明+E83 五要素（v3.60.0，REQ-1009）
 GATE47_SRC="$ROOT/resources/templates/agent-gate.sh"
@@ -423,9 +421,7 @@ if [[ -s "$GATE47_SRC" ]]; then
 else
   echo "SKIP T47: agent-gate absent — 跳过落位声明 golden cases"
 fi
-
 }
-
 section_T48() {
 # ------------------------------------------------ T48 版本链同源 + 批次时序措辞（v3.62.0，REQ-1018/1020）
 # TC-1073: four-chain version sameness (SKILL/AGENTS/DS/CHANGELOG) + wording
@@ -856,9 +852,12 @@ rm -f .git/agent-governance/active-change; _pw1=$(printf '{"toolCall":{"args":{"
 report "T48 TC-1870 pre-write extracts PascalCase Path/TargetFile from stdin JSON and blocks with GATE-E43" "2:1:2:1" "$_pw1rc:$(grep -c 'GATE-E43' <<< "$_pw1"):$_pw2rc:$(grep -c 'GATE-E43' <<< "$_pw2")"
 _pc=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --print-contract 2>&1); _pg=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --print-global-contract 2>&1); _pcj=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); print(int("response_contract" in d and "working_dir_contract" in d))' "$_pc" 2>/dev/null || echo 0); _pgj=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); s=" ".join(d["PreToolUse"]["router_script"]); print(int("response_contract" in d and "rev-parse --show-toplevel" in s and "TargetFile" in s))' "$_pg" 2>/dev/null || echo 0)
 report "T48 TC-1871 print-contract & print-global-contract emit valid JSON with response_contract, repo-root resolution, and SKILL pointer" "1:1:1" "$_pcj:$_pgj:$(grep -c -- '--print-global-contract' "$ROOT/SKILL.md")"
+# v5.2.5 regression (CHG-185): pre-cmd anti-bypass (--no-verify / -n / env / hooksPath) & dynamic command_guard contract
+_cm1=$(printf '{"toolCall":{"args":{"CommandLine":"git commit -m \\"x\\" --no-verify"}}}' | bash scripts/agent-gate --stage pre-cmd 2>&1); _cm1rc=$?; _cm2=$(bash scripts/agent-gate --stage pre-cmd --cmd "git -C /tmp commit -n -m x" 2>&1); _cm2rc=$?; _cm3=$(bash scripts/agent-gate --stage pre-cmd --cmd "AGENT_GUARD_FRESH_CLONE=0 git commit -m x" 2>&1); _cm3rc=$?; _cm4=$(bash scripts/agent-gate --stage pre-cmd --cmd "git log -n 5" 2>&1); _cm4rc=$?
+report "T48 TC-1872 pre-cmd blocks --no-verify, git commit -n, and bypass env with GATE-E125 while allowing normal git log -n" "2:1:2:2:0" "$_cm1rc:$(grep -c 'GATE-E125' <<< "$_cm1"):$_cm2rc:$_cm3rc:$_cm4rc"
+_cg1=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); print(int("pre-cmd" in d["events"]["PreToolUse"]["command_guard"]["command"]))' "$_pc" 2>/dev/null || echo 0); _cg2=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); print(int("pre-cmd" in d["PreToolUse"]["command_guard"]["command"]))' "$_pg" 2>/dev/null || echo 0)
+report "T48 TC-1873 print-contract & print-global-contract declare command_guard pre-cmd and SKILL mandates verify-wiring loop" "1:1:1" "$_cg1:$_cg2:$(grep -c 'pre-cmd' "$ROOT/SKILL.md")"
 cd "$ROOT"
 }
-
-
 # E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言
 # 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。

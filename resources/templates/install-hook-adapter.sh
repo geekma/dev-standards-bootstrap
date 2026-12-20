@@ -153,6 +153,11 @@ print_contract() {
         "bash scripts/agent-gate --stage pre-write --file <target_path>",
         "bash scripts/session-gate.sh check"
       ],
+      "command_guard": {
+        "matcher_intent": "shell / terminal execution tools (discover exact tool name from your client's own hook docs)",
+        "command": "bash scripts/agent-gate --stage pre-cmd",
+        "purpose": "Block --no-verify, git commit -n, gate-bypass env vars, and hook tampering before execution"
+      },
       "blocking": true
     },
     "Stop": { "command": "bash scripts/session-gate.sh idle", "blocking": false }
@@ -185,6 +190,11 @@ print_global_contract() {
       "  ( cd \"$repo\" && bash \"$repo/$sdir/agent-gate\" --stage pre-write --file \"$target\" )",
       "fi"
     ],
+    "command_guard": {
+      "matcher_intent": "shell / terminal execution tools across any workspace",
+      "command": "resolve target repo from cwd/command and invoke bash \"$repo/$sdir/agent-gate\" --stage pre-cmd",
+      "purpose": "Block --no-verify, git commit -n, gate-bypass env vars, and hook tampering"
+    },
     "blocking": true
   },
   "response_contract": "If your client's global PreToolUse hook requires structured JSON on stdout (and fails open on empty/non-JSON stdout), wrap the router to capture non-zero exit + stderr and emit your client's explicit deny JSON (and allow JSON on 0).",

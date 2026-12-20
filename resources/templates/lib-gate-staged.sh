@@ -1666,6 +1666,19 @@ gate_staged_dispatch() {
         validate_ux_conditions
         validate_dimensional_active
         ;;
+      pre-cmd)
+        local _pc_cmd="" _pc_in=""
+        if [[ "${1:-}" == "--cmd" ]]; then _pc_cmd="${2:-}"
+        else
+          [[ ! -t 0 ]] && IFS= read -r -d '' _pc_in || true
+          _pc_cmd=$(printf '%s' "$_pc_in" | sed -nE 's/.*"(CommandLine|command|cmd)"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)+)".*/\2/p' | head -1)
+          [[ -n "$_pc_cmd" ]] || _pc_cmd="$_pc_in"
+        fi
+        [[ -n "$_pc_cmd" ]] || return 0
+        if printf '%s' "$_pc_cmd" | grep -qE '(^|[[:space:];|&])git([[:space:]]+[^;|&]*)[[:space:]]--no-verify([[:space:];|&]|$)|(^|[[:space:];|&])git([[:space:]]+[^;|&]*)?[[:space:]]commit([[:space:]][^;|&]*)?[[:space:]]-[a-zA-Z]*n([[:space:];|&]|$)|AGENT_GUARD_(FRESH_CLONE=0|ALLOW_UNACCOUNTED=1|ALLOW_INDEPENDENT=1|ALLOW_FREEZE_WRITE=1|ALLOW_F2P_SKIP=1|ENFORCEMENT_MODE=advisory)([[:space:];|&]|$)|core\.hooksPath|rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*[^;|&]*(\.githooks|agent-gate)'; then
+          die "GATE-E125: command blocked (anti-bypass: --no-verify, git commit -n, gate-bypass env, or hook tampering forbidden)"
+        fi
+        ;;
       commit-msg)
         msgfile="${1:-}"
         if [[ -z "$msgfile" ]]; then
