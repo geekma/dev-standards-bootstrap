@@ -851,6 +851,11 @@ _rw1=$(bash scripts/agent-gate --stage pre-write --file src/a.js 2>&1); _rw2=$(b
 _rwa=$(bash -c '. "$1"; . "$2"; . "$3"; repo_root="$PWD"; is_code_path() { return 0; }; check_prewrite_heartbeat CHG-926' _ "$ROOT/resources/templates/lib-gate-docs.sh" "$ROOT/resources/templates/lib-gate-evidence.sh" "$ROOT/resources/templates/lib-json.sh" 2>&1)
 _rwd=$(bash scripts/agent-gate dispatch review CHG-926 2>&1 || true)
 report "T48 TC-1869 pre-write stays quiet on edits 1-2 and emits REWORK-STOP on edit 3 plus REWORK-AUDIT and dispatch rework_hotspots" "0:0:0:1:1:1" "$_rw3rc:$(grep -c 'REWORK-STOP' <<< "$_rw1"):$(grep -c 'REWORK-STOP' <<< "$_rw2"):$(grep -c 'REWORK-STOP.*src/a.js.*3x' <<< "$_rw3"):$(grep -c 'REWORK-AUDIT.*src/a.js(3x)' <<< "$_rwa"):$(grep -c 'rework_hotspots=src/a.js(3x)' <<< "$_rwd")"
+# v5.2.4 regression (CHG-184): protocol-neutral Path/TargetFile stdin extraction & dynamic hook anti-fail-open/parent-dir contracts
+rm -f .git/agent-governance/active-change; _pw1=$(printf '{"toolCall":{"args":{"Path":"src/a.js"}}}' | bash scripts/agent-gate --stage pre-write 2>&1); _pw1rc=$?; _pw2=$(printf '{"args":{"TargetFile":"src/a.js"}}' | bash scripts/agent-gate --stage pre-write 2>&1); _pw2rc=$?
+report "T48 TC-1870 pre-write extracts PascalCase Path/TargetFile from stdin JSON and blocks with GATE-E43" "2:1:2:1" "$_pw1rc:$(grep -c 'GATE-E43' <<< "$_pw1"):$_pw2rc:$(grep -c 'GATE-E43' <<< "$_pw2")"
+_pc=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --print-contract 2>&1); _pg=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --print-global-contract 2>&1); _pcj=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); print(int("response_contract" in d and "working_dir_contract" in d))' "$_pc" 2>/dev/null || echo 0); _pgj=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); s=" ".join(d["PreToolUse"]["router_script"]); print(int("response_contract" in d and "rev-parse --show-toplevel" in s and "TargetFile" in s))' "$_pg" 2>/dev/null || echo 0)
+report "T48 TC-1871 print-contract & print-global-contract emit valid JSON with response_contract, repo-root resolution, and SKILL pointer" "1:1:1" "$_pcj:$_pgj:$(grep -c -- '--print-global-contract' "$ROOT/SKILL.md")"
 cd "$ROOT"
 }
 

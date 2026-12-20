@@ -297,14 +297,14 @@ active_change_quiet() {
 extract_file_from_hook_input() {
   local input=""
   IFS= read -r -d '' input || true
-  if [[ "$input" =~ \"(file_path|path|filePath|target_file)\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
+  if [[ "$input" =~ \"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
     local val="${BASH_REMATCH[2]}"
     if [[ "$val" != *\\* ]]; then
       printf '%s\n' "$val"
       return 0
     fi
   fi
-  printf '%s' "$input" | sed -nE 's/.*"(file_path|path|filePath|target_file)"[[:space:]]*:[[:space:]]*"([^"\\]+)".*/\2/p' | head -n 1
+  printf '%s' "$input" | sed -nE 's/.*"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)"[[:space:]]*:[[:space:]]*"([^"\\]+)".*/\2/p' | head -n 1
 }
 
 _freeze_abs() { # <path> -> absolute physical path
