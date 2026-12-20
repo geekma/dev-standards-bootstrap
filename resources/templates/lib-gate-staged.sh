@@ -964,6 +964,10 @@ validate_diff() {
     if [[ "$mode" == staged && -z "$_debt" ]] && complete_valid_change_exists; then
       return 0
     fi
+    if [[ "$mode" == branch && -z "$_debt" ]] && git -C "$repo_root" check-ignore -q -- "$change_root/00-governance.json" 2>/dev/null; then
+      local _bi _bm; _bi=$(active_change_quiet); [[ -n "$_bi" ]] || { _bm=$(git -C "$repo_root" log -n 1 --format=%s "${base}..HEAD" 2>/dev/null || true); [[ "$_bm" =~ ([A-Z][A-Z0-9_]*-[0-9]+) ]] && _bi="${BASH_REMATCH[1]}"; }
+      if [[ -n "$_bi" && -d "$(change_dir "$_bi" 2>/dev/null || true)" ]]; then required_docs_present "$_bi"; validate_governance_state "$_bi"; validate_delivery "$_bi"; return 0; fi
+    fi
     _e66="source changes require change artifacts under $change_root/<change-id>/ (spec, plan, test plan, evidence)"
   fi
   if [[ -n "$_debt" ]]; then _e66="${_e66:+$_e66; }open high-risk debt on this branch: ${_debt% } — backfill its verify (05-test-results.md / 03-verify.md) and review (07-review-report.md / 04-review.md) artifacts, or run 'scripts/agent-gate reopen <CHG>' / 'begin <CHG>' to fold this change into it (v5.1.0, REQ-1791)"; fi
