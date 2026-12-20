@@ -461,13 +461,11 @@ report "T48 CHG-170 fix --only invalid exits 2" 2 "$rc"
 printf 'CFG-001: real production port = 8443\n' > docs/changes/CHG-1701/06.5-deployment-config.md
 out=$(scripts/agent-gate fix CHG-1701 --only deploy_miss --json 2>&1)
 report "T48 CHG-170 fix skips non-empty 06.5" 0 "$(grep -c '未命中' docs/changes/CHG-1701/06.5-deployment-config.md || true)"
-
 hint_e17=$(bash -c '. scripts/lib-gate-staged.sh; gate_hint GATE-E17')
 check_output "T48 CHG-170 gate_hint E17 suggests agent-gate fix" 'agent-gate fix' "$hint_e17"
 hint_e150=$(bash -c '. scripts/lib-gate-staged.sh; gate_hint GATE-E150')
 check_output "T48 CHG-170 gate_hint E150 carries expected" 'expected:' "$hint_e150"
 check_output "T48 CHG-170 gate_hint E150 carries fix" 'fix:' "$hint_e150"
-
 printf 'governance_profile: solo-fast\nprofile:\n  schema_version: 1\n  language: python\n' > .agent-governance.yml
 out=$(scripts/agent-gate status --json 2>&1)
 check_output "T48 CHG-170 solo-fast resolves advisory mode" '"enforcement_mode":"advisory","profile":"solo-fast"' "$out"
@@ -859,6 +857,8 @@ _cg1=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); print(int("pre-cm
 report "T48 TC-1873 print-contract & print-global-contract declare command_guard pre-cmd and SKILL mandates verify-wiring loop" "1:1:1" "$_cg1:$_cg2:$(grep -c 'pre-cmd' "$ROOT/SKILL.md")"
 mkdir -p docs/changes/CHG-927; printf '{"change_id":"CHG-927","risk_level":"L1","spec_author":"a","implementation_owner":"b","test_owner":"c","review_owner":"d"}\n' > docs/changes/CHG-927/00-governance.json; printf '# 01-brief\n> 交付触发点：x\n> 背景输入：y\n## 1. 目标\n- REQ-1\n## 2. 用户整体确认记录\n- 确认结论：ok\n- 确认状态：已整体确认\n## 影响范围\n- src/a.js\n## 风险\n- low\n## 候选方案与取舍\n- A\n## 测试思路\n- unit\n' > docs/changes/CHG-927/01-brief.md; printf '# 03-verify\n> 交付触发点：x\n> 背景输入：y\n' > docs/changes/CHG-927/03-verify.md; printf 'docs/\n' > .gitignore; echo CHG-927 > .git/agent-governance/active-change; git add .gitignore src/a.js; git -c user.email=t@t -c user.name=t commit -qm "feat: CHG-927 init" >/dev/null 2>&1; printf 'export const y=2;\n' > src/a.js; git add src/a.js; git -c user.email=t@t -c user.name=t commit -qm "feat: CHG-927 upd" >/dev/null 2>&1; _gi1=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi1rc=$?; mv docs/changes/CHG-927 docs/changes/CHG-927.bak; _gi2=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi2rc=$?; mv docs/changes/CHG-927.bak docs/changes/CHG-927; : > .gitignore; _gi3=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi3rc=$?
 report "T48 TC-1874 branch gate allows gitignored local complete docs, still blocks missing local docs or non-gitignored code-only diff" "0:2:1:2:1" "$_gi1rc:$_gi2rc:$(grep -c 'GATE-E66' <<< "$_gi2"):$_gi3rc:$(grep -c 'GATE-E66' <<< "$_gi3")"
+_fc=$(bash scripts/agent-gate --stage pre-cmd --cmd "printf 'CHG-7' > .git/agent-governance/active-change" 2>&1); _fcrc=$?; _bt=$(mktemp -d); ( cd "$_bt" && git init -q ); _bo=$(bash "$ROOT/scripts/bootstrap.sh" --guard "$_bt" 2>&1 || true); rm -rf "$_bt"
+report "T48 TC-1875 pre-push auto-closes active change, pre-cmd blocks forging active-change, and bootstrap emits ACTION REQUIRED when unwired" "1:2:1:1" "$(grep -c 'scripts/agent-gate end' "$ROOT/resources/templates/pre-push"):$_fcrc:$(grep -c 'GATE-E125' <<< "$_fc"):$(grep -c 'ACTION REQUIRED:.*--print-contract.*--verify-wiring' <<< "$_bo")"
 cd "$ROOT"
 }
 # E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言

@@ -2242,7 +2242,7 @@ auto_wire_guard() {
     if [[ "$wired_any" == 1 ]]; then
       echo "auto-wired   client session-enforcement installed — commit the generated adapter files so teammates inherit the wiring"
     else
-      echo "NOTE         no repo-scoped coding client hook markers detected — Git hooks + CI still enforce; run $SCRIPTS_DIR/install-hook-adapter --print-contract inside your client later" >&2
+      echo "ACTION REQUIRED: no repo-scoped coding client hook wired — run $SCRIPTS_DIR/install-hook-adapter --print-contract, dynamically generate repo pre-write + pre-cmd hooks per your client docs, verify via --verify-wiring <path>, and start a new session to activate" >&2
     fi
   fi
   # 3) verification command autodetect: replace the placeholder only; user
