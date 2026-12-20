@@ -146,23 +146,19 @@ print_contract() {
   "contract_version": "1",
   "principle": "Capability-driven dynamic wiring (v4.5.0, CHG-149): the running Agent inspects its own client hook docs/schema at install, upgrade, or first skill run and generates a thin repo-scoped wiring file; never hardcode an exhaustive client list.",
   "events": {
-    "SessionStart": {
-      "command": "bash scripts/session-gate.sh start",
-      "blocking": false
-    },
+    "SessionStart": { "command": "bash scripts/session-gate.sh start", "blocking": false },
     "PreToolUse": {
-      "matcher_intent": "file write / edit tools (e.g. write_file, edit_file, Write, Edit)",
+      "matcher_intent": "file write / edit tools (discover exact tool names from your client's own hook docs)",
       "commands": [
         "bash scripts/agent-gate --stage pre-write --file <target_path>",
         "bash scripts/session-gate.sh check"
       ],
       "blocking": true
     },
-    "Stop": {
-      "command": "bash scripts/session-gate.sh idle",
-      "blocking": false
-    }
+    "Stop": { "command": "bash scripts/session-gate.sh idle", "blocking": false }
   },
+  "working_dir_contract": "Never assume hook cwd equals repo root (some clients run hooks inside the config dir). Resolve repo root via git -C \"$(dirname \"$target\")\" rev-parse --show-toplevel (or cd to repo root) before invoking <scripts>/agent-gate.",
+  "response_contract": "agent-gate uses standard Unix exit codes (0 allow, non-zero + stderr deny). If your client's PreToolUse hook requires structured JSON on stdout and fails open on empty/non-JSON output, the dynamically generated wrapper MUST capture exit code + stderr and emit your client's explicit deny JSON on non-zero exit (and allow JSON on 0).",
   "verify_command": "bash scripts/install-hook-adapter --verify-wiring <generated-config-path>",
   "windows_note": "On Windows Git Bash / MSYS2, ensure Git Bash precedes C:\\Windows\\System32\\bash.exe (WSL stub) in PATH or invoke /usr/bin/bash explicitly with MSYS_NO_PATHCONV=1.",
   "fallback": "If the current Agent genuinely has no repository-scoped hook surface, rely on Git hooks (.githooks) + CI without fabricating invalid config."
@@ -175,11 +171,12 @@ print_global_contract() {
 {
   "contract_version": "1",
   "scope": "user-global-cross-workspace",
-  "principle": "Cross-workspace router hook (v4.5.1, CHG-150): resolves the target file's own git repository root so editing Repo B from a session opened in Repo A still triggers Repo B's agent-gate --stage pre-write.",
+  "principle": "Cross-workspace router hook (v4.5.1, CHG-150; v5.2.4, CHG-184): hierarchical rule loaders only walk UP from CWD (never down into child repos). Resolving each target file's own git root in a user-global PreToolUse hook ensures editing a child repo from a parent directory or another workspace still triggers that repo's agent-gate --stage pre-write.",
   "PreToolUse": {
-    "matcher_intent": "file write / edit tools across any workspace",
+    "matcher_intent": "file write / edit tools across any workspace (discover exact tool names and global hook path from your client's own docs)",
     "router_script": [
       "target=\"${1:-${TOOL_FILE_PATH:-}}\"",
+      "[ -n \"$target\" ] || target=$(sed -nE 's/.*\"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)\"[[:space:]]*:[[:space:]]*\"([^\"\\\\]+)\".*/\\2/p' | head -1)",
       "[ -n \"$target\" ] || exit 0",
       "repo=$(cd \"$(dirname \"$target\")\" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || exit 0",
       "sdir=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+scripts:[[:space:]]*([^#]*).*$/\\1/p' \"$repo/.agent-governance.yml\" 2>/dev/null | head -1 | tr -d \"[:space:]\\\"'\")",
@@ -190,8 +187,9 @@ print_global_contract() {
     ],
     "blocking": true
   },
+  "response_contract": "If your client's global PreToolUse hook requires structured JSON on stdout (and fails open on empty/non-JSON stdout), wrap the router to capture non-zero exit + stderr and emit your client's explicit deny JSON (and allow JSON on 0).",
   "windows_note": "On Windows Git Bash / MSYS2, avoid C:\\Windows\\System32\\bash.exe (WSL stub); use Git Bash (/usr/bin/bash) with MSYS_NO_PATHCONV=1.",
-  "notes": "Install in user-level client hooks (e.g. ~/.claude/settings.json or global client hook config); skips repositories without <scripts>/agent-gate (resolves paths.scripts from .agent-governance.yml, default scripts)."
+  "notes": "Install dynamically in your client's user-global hook config per its own docs; skips repositories without <scripts>/agent-gate (resolves paths.scripts from .agent-governance.yml, default scripts)."
 }
 EOF
 }
