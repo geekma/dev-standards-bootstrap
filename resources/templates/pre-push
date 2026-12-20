@@ -20,6 +20,6 @@ fi
 # delivered in this session.
 scripts/agent-gate --stage shift
 scripts/agent-gate --stage ci --base "$base"
-# v5.2.7 (CHG-187): auto-close active change after a verified push so later
-# unrelated work cannot silently ride on an already-delivered change.
-scripts/agent-gate end >/dev/null 2>&1 || true
+# v5.2.7 (CHG-187): auto-close active change after a verified push with a real
+# outgoing diff ($base != HEAD) so later unrelated work cannot ride on it.
+[[ "$base" != "HEAD" ]] && scripts/agent-gate end >/dev/null 2>&1 || true
