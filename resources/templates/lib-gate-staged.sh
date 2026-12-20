@@ -472,8 +472,9 @@ validate_unaccounted_changes() { # <staged|worktree>
     friction_append "GATE-E125BYPASS" BYPASS "AGENT_GUARD_ALLOW_UNACCOUNTED=1"
     return 0
   fi
-  die "GATE-E125: source-path changes with no active change and no same-day defect batch ($mode face: $(printf '%s' "$hits" | head -3 | tr '\n' ' ')...) — standards §2.17.2b signal ③, three options: ① open the change (scripts/agent-gate begin <change-id> / new-change scaffold), ② bind the defect batch (bug-autointent / same-day <bugs_root>/BATCH-<UTCday>/ anchors), ③ skip only with AGENT_GUARD_ALLOW_UNACCOUNTED=1 recorded in 09「重要上下文」 (v3.89.0 CHG-117)"
+  die_e125 "source-path changes with no active change and no same-day defect batch ($mode face: $(printf '%s' "$hits" | head -3 | tr '\n' ' ')...) — standards §2.17.2b signal ③, three options: ① open the change (scripts/agent-gate begin <change-id> / new-change scaffold), ② bind the defect batch (bug-autointent / same-day <bugs_root>/BATCH-<UTCday>/ anchors), ③ skip only with AGENT_GUARD_ALLOW_UNACCOUNTED=1 recorded in 09「重要上下文」 (v3.89.0 CHG-117)"
 }
+die_e125() { die "GATE-E125: $*"; }
 # v3.90.3 (CHG-125, P2-3): L2/L3 may not accumulate code evidence before the
 # user's overall confirmation is on disk (the §2.17.2d gate extended to staged).
 validate_confirmed_work() { # <staged|preflight>
@@ -1665,6 +1666,19 @@ gate_staged_dispatch() {
         validate_causal_dag ci "$base"
         validate_ux_conditions
         validate_dimensional_active
+        ;;
+      pre-cmd)
+        local _pc_cmd="" _pc_in=""
+        if [[ "${1:-}" == "--cmd" ]]; then _pc_cmd="${2:-}"
+        else
+          [[ ! -t 0 ]] && IFS= read -r -d '' _pc_in || true
+          _pc_cmd=$(printf '%s' "$_pc_in" | sed -nE 's/.*"(CommandLine|command|cmd)"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)+)".*/\2/p' | head -1)
+          [[ -n "$_pc_cmd" ]] || _pc_cmd="$_pc_in"
+        fi
+        [[ -n "$_pc_cmd" ]] || return 0
+        if grep -qE '(^|[[:space:];|&])git([[:space:]]+[^;|&]*)[[:space:]]--no-verify([[:space:];|&]|$)|(^|[[:space:];|&])git([[:space:]]+[^;|&]*)?[[:space:]]commit([[:space:]][^;|&]*)?[[:space:]]-[a-zA-Z]*n([[:space:];|&]|$)|AGENT_GUARD_(FRESH_CLONE=0|ALLOW_UNACCOUNTED=1|ALLOW_INDEPENDENT=1|ALLOW_FREEZE_WRITE=1|ALLOW_F2P_SKIP=1|ENFORCEMENT_MODE=advisory)([[:space:];|&]|$)|core\.hooksPath|rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*[^;|&]*(\.githooks|agent-gate)' <<< "$_pc_cmd"; then
+          die_e125 "command blocked (anti-bypass: --no-verify, git commit -n, gate-bypass env, or hook tampering forbidden)"
+        fi
         ;;
       commit-msg)
         msgfile="${1:-}"
