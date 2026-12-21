@@ -151,10 +151,9 @@ fi
 head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) || { echo "fresh-clone-check: not a git repo" >&2; exit 2; }
 [[ -n "$head" ]] || { echo "fresh-clone-check: no HEAD commit" >&2; exit 2; }
 
-# Section resolution: explicit > env > `-T auto` (mapped from the live diff).
+# Section resolution: explicit > env > `-T auto` (source repo) or SMOKE (target repo).
 if [[ -z "$sections" ]]; then
-  sections=$(AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY=1 bash "$TOOL_DIR/run-tests.sh" -T auto 2>&1 \
-    | sed -n 's/^auto-resolve-only: //p' | tail -1 | tr ' ' ',')
+  if [[ -f "$TOOL_DIR/run-tests.sh" ]]; then sections=$(AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY=1 bash "$TOOL_DIR/run-tests.sh" -T auto 2>&1 | sed -n 's/^auto-resolve-only: //p' | tail -1 | tr ' ' ','); else sections="SMOKE"; fi
 fi
 [[ -n "$sections" ]] || { echo "fresh-clone-check: cannot resolve sections (pass --sections)" >&2; exit 2; }
 case ",$sections," in
@@ -208,6 +207,9 @@ fresh_jobs="${AGENT_GUARD_FRESH_CLONE_JOBS:-4}"
 AGENT_GUARD_AUDIT_PARALLEL="${AGENT_GUARD_AUDIT_PARALLEL:-1}" bash "$tmp/$TOOL_REL/$audit_tool" >"$audit_log" 2>&1; audit_rc=$?
 if [[ "$sections" == "NONE" ]]; then
   suite_rc=0; passed=0; failed=0
+elif [[ ! -f "$tmp/$TOOL_REL/run-tests.sh" ]]; then
+  # E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— 文档审计已由上方 audit_tool 完整执行，smoke 侧 --skip-docs 避免重复
+  if [[ -f "$tmp/$TOOL_REL/governance-smoke.sh" ]]; then bash "$tmp/$TOOL_REL/governance-smoke.sh" --repo "$tmp" --skip-docs >"$suite_log" 2>&1; suite_rc=$?; passed=$(sed -n 's/^governance-smoke: \([0-9][0-9]*\) passed,.*/\1/p' "$suite_log" | tail -1); failed=$(sed -n 's/^governance-smoke: [0-9][0-9]* passed, \([0-9][0-9]*\) failed.*/\1/p' "$suite_log" | tail -1); passed=${passed:-0}; failed=${failed:-0}; else suite_rc=0; passed=0; failed=0; fi
 else
   bash "$tmp/$TOOL_REL/run-tests.sh" -T "$sections" -j "$fresh_jobs" >"$suite_log" 2>&1; suite_rc=$?
   passed=$(sed -n 's/^\([0-9][0-9]*\) passed,.*/\1/p' "$suite_log" | tail -1); passed=${passed:-0}

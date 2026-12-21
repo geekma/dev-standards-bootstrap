@@ -86,7 +86,7 @@ if [[ -f "$BOOT_SRC" ]]; then
   BT5=$(mktemp -d)
   bash "$BOOT_SRC" --all --docs-dir doc --scripts-dir tools --tests-dir spec "$BT5" >/dev/null 2>&1
   report "T14 bootstrap honors --scripts-dir / --tests-dir" 0 $?
-  [[ -x "$BT5/tools/agent-gate" && -x "$BT5/spec/run-tests.sh" && -x "$BT5/spec/audit-docs-consistency.sh" ]]
+  [[ -x "$BT5/tools/agent-gate" && -x "$BT5/spec/governance-smoke.sh" && -x "$BT5/spec/audit-docs-consistency.sh" && ! -e "$BT5/spec/run-tests.sh" ]]
   report "T14 custom scripts/tests roots receive the files" 0 $?
   grep -q 'tools/agent-gate' "$BT5/.githooks/pre-commit"
   report "T14 hooks are rewritten to the custom gate path" 0 $?
@@ -1124,16 +1124,6 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   FAKE_SRC=$(mktemp -d "${TMPDIR:-/tmp}/install-src.XXXXXX")
   mkdir -p "$FAKE_SRC/scripts" "$FAKE_SRC/tests/lib" "$FAKE_SRC/tests/suites"
   cp "$ROOT/scripts/bootstrap.sh" "$FAKE_SRC/scripts/bootstrap.sh"
-  cp "$ROOT/tests/run-tests.sh" "$FAKE_SRC/tests/run-tests.sh"
-  cp "$ROOT/tests/lib/test-harness.sh" "$FAKE_SRC/tests/lib/test-harness.sh"
-  cp "$ROOT/tests/suites/suite-01-core.sh" "$FAKE_SRC/tests/suites/suite-01-core.sh"
-  cp "$ROOT/tests/suites/suite-02-install.sh" "$FAKE_SRC/tests/suites/suite-02-install.sh"
-  cp "$ROOT/tests/suites/suite-03-session.sh" "$FAKE_SRC/tests/suites/suite-03-session.sh"
-  cp "$ROOT/tests/suites/suite-04-gates.sh" "$FAKE_SRC/tests/suites/suite-04-gates.sh"
-  cp "$ROOT/tests/suites/suite-05-adapter.sh" "$FAKE_SRC/tests/suites/suite-05-adapter.sh"
-  cp "$ROOT/tests/suites/suite-06-runner.sh" "$FAKE_SRC/tests/suites/suite-06-runner.sh"
-  cp "$ROOT/tests/suites/suite-07-adapt.sh" "$FAKE_SRC/tests/suites/suite-07-adapt.sh"
-  cp "$ROOT/tests/suites/suite-08-infra.sh" "$FAKE_SRC/tests/suites/suite-08-infra.sh"
   cp "$ROOT/tests/fresh-clone-check.sh" "$FAKE_SRC/tests/fresh-clone-check.sh"
   cp "$ROOT/scripts/lib-suite-tree-fingerprint.sh" "$FAKE_SRC/scripts/lib-suite-tree-fingerprint.sh"
   cp "$ROOT/scripts/lib-suite-lock.sh" "$FAKE_SRC/scripts/lib-suite-lock.sh"
@@ -1148,7 +1138,7 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" "$TGT" 2>&1); rc=$?
   report "T21 install.sh --from performs a full offline install" 0 "$rc"
   for f in AGENTS.md docs/DEVELOPMENT_STANDARDS.md scripts/agent-gate scripts/lib-json.sh scripts/lib-gov-paths.sh scripts/lib-gate-staged.sh scripts/lib-gate-cold.sh scripts/lib-suite-tree-fingerprint.sh scripts/lib-suite-lock.sh .githooks/pre-commit \
-           .agent-governance.yml tests/run-tests.sh tests/lib/test-harness.sh tests/suites/suite-01-core.sh tests/governance-smoke.sh tests/fresh-clone-check.sh; do
+           .agent-governance.yml tests/governance-smoke.sh tests/fresh-clone-check.sh; do
     [[ -e "$TGT/$f" ]] || { echo "T21 missing after install: $f" >&2; rc=1; }
   done
   report "T21 install lands the governance payload" 0 "$rc"
