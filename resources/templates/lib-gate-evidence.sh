@@ -1209,14 +1209,22 @@ plan_decision_value() { # <d> <key>
 # ── v3.92.2 (CHG-128): 四道交付门（环境/证据/独立/范围）──────────────────────
 # 判定与证据分离：本文件只**验证据**，不执行测试（执行归 tests/fresh-clone-check.sh）。
 # 被测核心路径可由 AGENT_GUARD_CORE_PATHS 覆盖（目标仓可声明自己的核心面）。
+# v5.2.10 (CHG-190, REQ-1902)：staged 面收窄为「工作区 + index」（弃 HEAD~1）。
+# 旧口径把上一笔 commit 的核心文件拉进后续每笔提交的触发面（P2 实证）。
 gate_core_paths() {
   printf '%s' "${AGENT_GUARD_CORE_PATHS:-^(tests/run-tests\.sh|tests/audit-standards-src\.sh|scripts/bootstrap\.sh|scripts/(dev/)?update-assertion-count\.sh|resources/templates/agent-gate\.sh)$}"
 }
-core_changed_files() { # -> newline list of core files in worktree/index/last commit
-  { git -C "$repo_root" diff --name-only 2>/dev/null
-    git -C "$repo_root" diff --name-only --cached 2>/dev/null
-    git -C "$repo_root" diff --name-only HEAD~1 2>/dev/null; } \
-    | awk 'NF' | sort -u | grep -E "$(gate_core_paths)" 2>/dev/null || true
+core_changed_files() { # -> newline list of core files (staged face; HEAD~1 unless staged)
+  if [[ "${_AG_CURRENT_STAGE:-}" == "staged" ]]; then
+    { git -C "$repo_root" diff --name-only 2>/dev/null
+      git -C "$repo_root" diff --name-only --cached 2>/dev/null; } \
+      | awk 'NF' | sort -u | grep -E "$(gate_core_paths)" 2>/dev/null || true
+  else
+    { git -C "$repo_root" diff --name-only 2>/dev/null
+      git -C "$repo_root" diff --name-only --cached 2>/dev/null
+      git -C "$repo_root" diff --name-only HEAD~1 2>/dev/null; } \
+      | awk 'NF' | sort -u | grep -E "$(gate_core_paths)" 2>/dev/null || true
+  fi
 }
 tracked_tree_sha() { # -> content hash of the tracked working tree (receipt freshness)
   ( cd "$repo_root" && git ls-files -z | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}' )
@@ -1225,7 +1233,7 @@ core_gate_check() { # <change-id> — E149 receipt / E150 red→green / E151 ind
   local id="$1" d core f
   d=$(change_dir "$id" 2>/dev/null) || return 0
   [[ -d "$d" ]] || return 0
-  core=$(core_changed_files)
+  core=$(core_changed_files)  # staged face (worktree+index) when _AG_CURRENT_STAGE=staged
   [[ -n "$core" ]] || return 0
   local core_list
   core_list=$(printf '%s' "$core" | tr '\n' ' ')

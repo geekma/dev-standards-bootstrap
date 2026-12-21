@@ -128,7 +128,13 @@ if [[ -n "$_pc_id" ]]; then
   fi
   if [[ "$_pc_has_begin" -eq 0 || "$_pc_streak" -ge 2 ]]; then
     echo "pre-commit: RETROACTIVE_PROBE defense triggered (change=$_pc_id streak=$_pc_streak begin_receipt=$_pc_has_begin) — running preflight" >&2
-    scripts/agent-gate preflight "$_pc_id" >&2 || true
+    # v5.2.10 (CHG-190, REQ-1903): preflight is an ARTIFACT-ONLY diagnosis lane —
+    # it never overrides the staged verdict below, and its green lines must not
+    # be readable as a pass (observed: GATE-E150 fatal alongside "all artifact
+    # gates clean" confused the retry loop). Label every diagnosis output and
+    # restate the blocking rc so the signal stays unambiguous.
+    echo "pre-commit: RETROACTIVE_PROBE diagnosis is artifact-only; commit remains blocked by staged rc=$_pc_rc" >&2
+    scripts/agent-gate preflight "$_pc_id" 2>&1 | sed 's/^agent-gate: preflight:/preflight-diagnosis (non-blocking):/' >&2 || true
     printf '%s\t%s\t%s\t%s\t%s\n' "RETROACTIVE_PROBE" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$_pc_id" "PROBE" "streak=$_pc_streak begin=$_pc_has_begin" >> ".agent-state/gate-friction.tsv" 2>/dev/null || true
   fi
 fi

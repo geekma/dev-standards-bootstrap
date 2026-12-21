@@ -35,6 +35,12 @@
 # 隐私开关：.agent-governance.yml 的 `provenance.include_email: false` →
 #   email 写为 <redacted>（作者、提交者、主机信息保留）。默认 true。
 #
+# 闭合变更拒章（v5.2.10，CHG-190/REQ-1901）：已闭合（HEAD 已含其 09-changelog.md
+# 或带锚点 05-delivery.md）且未 `agent-gate reopen` 的变更拒章——A20 修复指引
+# 「补章」会把人领进 GATE-E71 红线（闭合变更不可重开，pre-commit 必死于 E71）。
+# 判据与 lib-gate-staged.sh check_closed_chg_lock() 同口径（含批次分支）；豁免 =
+# 历史 A20 目录登记 allowlist（一行 `A20 <dir>`）或 `agent-gate reopen`。
+#
 # 零依赖：bash 3.2+、sed、awk、grep；git / hostname / uname / date 缺失时降级为
 #   显式 unknown，不猜、不编。
 set -euo pipefail
@@ -77,6 +83,7 @@ Usage: scripts/stamp-provenance.sh <CHG-id> [file ...]
         scripts/stamp-provenance.sh --bug <BUG-id>
        scripts/stamp-provenance.sh --print <CHG-id>
        scripts/stamp-provenance.sh --check <file>
+       (closed-CHG exemptions: allowlist row 'A20 <id>' or 'agent-gate reopen', v5.2.10 CHG-190)
 
 Writes a provenance block (author / committer / host / platform / UTC time),
 read from the environment — never hand-written. Idempotent: an existing block is
@@ -331,10 +338,70 @@ else
   CHG_DIR=$(resolve_dir "$chg")
 fi
 
+# v5.2.10 (CHG-190, REQ-1901): closed-CHG stamping guard — mirrors
+# check_closed_chg_lock() (lib-gate-staged.sh) criteria exactly: closed = HEAD
+# carries the dir's 09-changelog.md OR an anchor-bearing 05-delivery.md, and the
+# id is not in .agent-state/reopened-changes.tsv. Stamping a closed change leads
+# the A20 fix path straight into GATE-E71 at pre-commit (tool must not guide into
+# the red line). Exemptions: the A20 allowlist row for this dir, or 'agent-gate reopen'.
+# Zero-dependency: git absence / non-repo → guard vacuous (same degradation as
+# the rest of this script).
+sp_closed_chg_guard() { # <chg-id> <chg-dir>
+  command -v git >/dev/null 2>&1 || return 0
+  git rev-parse --git-dir >/dev/null 2>&1 || return 0
+  local cid="$1" d="$2" allowlisted="" _allow
+  _rbase=".agent-state/reopened-changes.tsv"
+  [[ -s "$_rbase" ]] && grep -qE "^${cid}[[:space:]]" "$_rbase" 2>/dev/null && return 0
+  [[ -s "$ROOT/$_rbase" ]] && grep -qE "^${cid}[[:space:]]" "$ROOT/$_rbase" 2>/dev/null && return 0
+  local _allow=""
+  for _allow in "$ROOT/$BUGS_ROOT/.gate-allowlist" "$BUGS_ROOT/.gate-allowlist" "$CHANGE_ROOT/.gate-allowlist"; do
+    [[ -s "$_allow" ]] && break
+  done
+  # allowlist row shapes: 'A20 <id>' or 'A20 <id> <reason…>' (space or tab sep)
+  if [[ -n "$_allow" && -s "$_allow" ]]; then
+    grep -vE '^[[:space:]]*(#|$)' "$_allow" 2>/dev/null \
+      | awk '{print $1"\t"$2}' | grep -Fx "A20	$cid" >/dev/null 2>&1 && allowlisted=1
+  fi
+  [[ -n "$allowlisted" ]] && return 0
+  local closed=0
+  # batch branch mirrors check_closed_chg_lock() batch criteria: a committed
+  # batch closes ALL its members — either the member's anchor is in the batch's
+  # committed 09/05, or the batch dir itself is addressed by this id.
+  if [[ "$(basename "$d")" =~ ^BATCH-[0-9]{8}$ ]]; then
+    local _batch_closed=0
+    if git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null; then
+      git show "HEAD:$d/09-changelog.md" 2>/dev/null | grep -qE "^##[[:space:]]+$cid([[:space:]]|\$)" && _batch_closed=1
+      [[ "$(basename "$d")" == "$cid" ]] && _batch_closed=1
+    fi
+    if [[ "$_batch_closed" -eq 0 ]] && git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null; then
+      git show "HEAD:$d/05-delivery.md" 2>/dev/null | grep -qE "^##[[:space:]]+$cid([[:space:]]|\$)" && _batch_closed=1
+      [[ "$(basename "$d")" == "$cid" ]] && _batch_closed=1
+    fi
+    [[ "$_batch_closed" -eq 1 ]] || return 0
+    closed=1
+  elif git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null; then
+    closed=1
+  elif git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null \
+    && git show "HEAD:$d/05-delivery.md" 2>/dev/null | grep -qE "^##[[:space:]]+$cid([[:space:]]|$)"; then
+    closed=1
+  fi
+  [[ "$closed" -eq 1 ]] || return 0
+  echo "stamp-provenance: REFUSED — change $cid is closed and committed ($d); stamping is immutable-by-history (GATE-E71 will reject any re-edit at pre-commit)" >&2
+  echo "stamp-provenance:   fix: for a NEW change open a new CHG id; to reopen: scripts/agent-gate reopen $cid --reason <text>" >&2
+  echo "stamp-provenance:   fix: for a legacy half-stamped dir, register an allowlist row 'A20 $cid' with a reason instead of backfilling stamps" >&2
+  return 1
+}
+
 # v3.42.0 --trace: derive-only mode (no provenance stamping).
 if [[ "$stamp_trace" == true ]]; then
   derive_trace_block "$chg" "$CHG_DIR"
   exit 0
+fi
+
+# CHG-190 (REQ-1901): refuse to stamp a closed change (bug groups are exempt —
+# their allowlist lane is A21 and --bug groups are standalone by design).
+if [[ "$stamp_bug" != true ]]; then
+  sp_closed_chg_guard "$chg" "$CHG_DIR" || exit 2
 fi
 
 if [[ "$#" -gt 0 ]]; then
