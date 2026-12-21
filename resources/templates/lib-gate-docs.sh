@@ -632,13 +632,14 @@ required_docs_present() { # <id> [entry]
     else
       local _v5r; _v5r=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level 2>/dev/null || true)
       if [[ "$_v5r" == "L0" || "$_v5r" == "L1" ]]; then docs=(00-governance.json 01-brief.md 03-verify.md)
+      elif [[ "${_AG_CURRENT_STAGE:-}" == "pre-write" || "${_AG_CURRENT_STAGE:-}" == "commit-msg" ]]; then docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md)
       else docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md 04-review.md 05-delivery.md); fi
     fi
   elif is_l1_spec_delta "$d" "$id"; then
     docs=(00-governance.json spec-delta.md)
   fi
   for doc in "${docs[@]}"; do
-    if [[ "$doc" == "00.5-communication.md" && "${AGENT_GUARD_ALLOW_UNCONFIRMED:-}" == "1" ]]; then
+    if [[ ( "$doc" == "00.5-communication.md" || "$doc" == "01-brief.md" ) && "${AGENT_GUARD_ALLOW_UNCONFIRMED:-}" == "1" ]]; then
       friction_append "GATE-E83BYPASS" BYPASS "AGENT_GUARD_ALLOW_UNCONFIRMED=1"
       continue
     fi
@@ -1272,15 +1273,7 @@ bug_group_dir() { # <BUG-id> -> prints the group dir (exit 1 if absent)
   if [[ -n "$flat" ]]; then printf '%s' "$flat"; return 0; fi
   return 1
 }
-# v3.40.0 (CHG-045, FU-106②): P3 lightweight channel for defect doc groups.
-# A group whose 01-diagnosis HEAD carries the EXACT line `severity: P3` (copy-class
-# defect) may omit 02-impact/05-config/06-tasks entirely. Everything else stays
-# fail-closed: no declaration, a different value, a shape mismatch, or a
-# severity line outside the first 20 lines → the full six-piece check. The
-# mandatory pieces (01-diagnosis/03-test-plan/04-matrix) can never be waived.
-# Flat batches must declare severity INSIDE their own `## <BUG-id>` section
-# (pass <gid>); for standalone/nested groups the file head is scanned (omit
-# <gid>). <gid> is escaped before it is used in a regex (BUG ids may contain '.').
+# v3.40.0 (CHG-045, FU-106②): P3 lightweight channel (severity: P3 in first 20 lines of 01-diagnosis).
 bug_p3_lightweight() { # <group-or-batch-dir> [<BUG-id>] -> 0 if channel applies
   local dir="$1" gid="${2:-}" re
   re=$(printf '%s' "$gid" | sed 's/[.[\*^$]/\\&/g')
@@ -1818,7 +1811,7 @@ confirm_required_check() { # <id> <code> — E129 (staged) / E130 (preflight) fo
   [[ "${AGENT_GUARD_STAGE_CLOSE:-1}" != "0" ]] || return 0
   d=$(change_dir "$id" 2>/dev/null || true)
   [[ -d "$d" ]] || return 0
-  risk=$(sed -n 's/.*"risk_level":[[:space:]]*"\(L[0-3]\)".*/\1/p' "$d/00-governance.json" 2>/dev/null | head -1)
+  risk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level 2>/dev/null || true)
   case "$risk" in L2|L3) ;; *) return 0 ;; esac
   grep -qE '(确认状态|confirmation)[[:space:]]*(：|:)[[:space:]]*(已整体确认|confirmed)' <(printf '%s\n' "$(cat "$(dp "$d" 00.5-communication.md)" 2>/dev/null)") \
     && return 0

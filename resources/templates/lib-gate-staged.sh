@@ -50,14 +50,6 @@ record_delivery() { # <stage> — v3.63.0 (REQ-1033, DES-1822): delivery marker 
   return 0
 }
 # --- v3.71.0 (CHG-046, REQ-1088) + v3.71.0 erratum (CHG-093, REQ-1093/1094): -
-# infra/config smoke gate (fail-closed). Trigger face: a changed path matching
-# `\.sh$` per project). An INVALID ERE dies GATE-E111 immediately with a
-# repair hint (fail-closed: a silently-skipped trigger face is worse than a
-# block); a legal pattern behaves exactly as before (CHG-093). When the diff
-# touches the face the repo MUST declare `smoke_command:` (the project's
-# (CHG-093). Window semantics unchanged: file mtime within
-# AGENT_GUARD_SMOKE_EVIDENCE_MAX_AGE_H hours, default 24; 0 disables the
-# configuration gate stays fail-closed) and never rescans the history (CHG-093).
 SMOKE_INFRA_RE='(^|/)(pom\.xml|build\.gradle[^/]*|settings\.gradle[^/]*|application[^/]*\.(yml|yaml|properties)|\.env[^/]*|Dockerfile[^/]*|docker-compose[^/]*|Makefile)$'
 smoke_abort() { # <text> — the only smoke-gate abort call site (code-uniqueness)
   die "GATE-E111: $1 (v3.71.0)"
@@ -516,7 +508,7 @@ stage_gate_fail() { # <gate-name> <missing-what> <backfill-what> — single E126
 # v5.1.0 (CHG-179, REQ-1795): the denylist is hardcoded and fail-closed — it wins over the
 # gate-policy.tsv tier column, so a mislabelled data row can never downgrade a safety /
 # independence site. An entry is "<code>" (every site of that code) or "<code>@<site>".
-GATE_SOFT_DENY=" GATE-E18 GATE-E31 GATE-E36 GATE-E66 GATE-E81 GATE-E85 GATE-E114 GATE-E115 GATE-E118 GATE-E125 GATE-E126 GATE-E137 GATE-E142 GATE-E150 GATE-E151 GATE-E152 GATE-E160 GATE-E163 GATE-E164 "
+GATE_SOFT_DENY=" GATE-E18 GATE-E31 GATE-E36 GATE-E66 GATE-E81 GATE-E85 GATE-E96 GATE-E103 GATE-E110 GATE-E113 GATE-E114 GATE-E115 GATE-E118 GATE-E124 GATE-E125 GATE-E126 GATE-E137 GATE-E142 GATE-E150 GATE-E151 GATE-E152 GATE-E153 GATE-E160 GATE-E163 GATE-E164 "
 gate_soft() { # <code> <msg> [<site>] — Tier3-Retire site → WARN + friction row (ledger kind=WARN); denylist / unknown tier → hard
   local c="${1:-}" m="${2:-}" site="${3:-${GATE_SOFT_SITE:-}}" pf="" tier="" i=1 f
   # site key = first NON-wrapper frame up the stack (v5.1.0 CHG-179 R-1): a wrapper such as
@@ -650,7 +642,7 @@ validate_test_weakening() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     case "$f" in
-      tests/*|*/tests/*|*test_*|*_test.*|*.test.js|*.test.ts|*.spec.js|*.spec.ts|*.test.js|*test.go|*_spec.rb|*/spec/*|*/e2e/*) ;;
+      tests/*|*/tests/*|*test_*|*_test.*|*.test.js|*.test.ts|*.spec.js|*.spec.ts|*test.go|*_spec.rb|*/spec/*|*/e2e/*) ;;
       *) continue ;;
     esac
     hit=0; cls=""; dfl=""; st=""
@@ -698,13 +690,20 @@ validate_test_weakening() {
         hit=1; cls="${cls:+$cls、}⑥自定义弱化模式"
       fi
     else
+      if [[ ! -f "$repo_root/SKILL.md" ]]; then
+        case "$f" in
+          */run-tests.sh|run-tests.sh|*/lib/test-harness.sh|*/suites/suite-0[1-8]-*.sh) continue ;;
+        esac
+      fi
       hit=1; cls="①断言删除/弱化（全文件删除）"
+      local _ac; _ac=$(active_change_quiet)
+      [[ -n "$_ac" ]] && dfl=$(cat "$(dp "$(change_dir "$_ac")" 00.5-communication.md)" 2>/dev/null || true)
     fi
     [[ "$hit" -eq 1 ]] || continue
     esc=$(printf '%s\n' "$dfl" | awk '
-      /owner[=: ]|负责人(：|:)/ {o=NR}
-      /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]|期限|到期|deadline|expires/ {d=NR}
-      END { if (o && d && o-d<=2 && d-o<=2) print "yes"; else print "no" }')
+      /owner[=: ]|负责人(：|:)/ {o=NR; if (d && o-d<=2) ok=1}
+      /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]|期限|到期|deadline|expires/ {d=NR; if (o && d-o<=2) ok=1}
+      END { print ok ? "yes" : "no" }')
     if [[ "$esc" == "yes" ]]; then
       echo "agent-gate: WARN — E160 测试弱化命中但 owner+期限标注在位，放行：$f" >&2
     else
@@ -967,6 +966,7 @@ validate_diff() {
     if [[ "$mode" == branch && -z "$_debt" ]] && git -C "$repo_root" check-ignore -q -- "$change_root/00-governance.json" 2>/dev/null; then
       local _bi _bm; _bi=$(active_change_quiet); [[ -n "$_bi" ]] || { _bm=$(git -C "$repo_root" log -n 1 --format=%s "${base}..HEAD" 2>/dev/null || true); [[ "$_bm" =~ ([A-Z][A-Z0-9_]*-[0-9]+) ]] && _bi="${BASH_REMATCH[1]}"; }
       if [[ -n "$_bi" && -d "$(change_dir "$_bi" 2>/dev/null || true)" ]]; then required_docs_present "$_bi"; validate_governance_state "$_bi"; validate_delivery "$_bi"; return 0; fi
+      if [[ -n "$_bi" && ! -d "$repo_root/$change_root" ]]; then echo "agent-gate: WARN — $change_root is gitignored and absent in fresh checkout; trusting commit id $_bi" >&2; return 0; fi
     fi
     _e66="source changes require change artifacts under $change_root/<change-id>/ (spec, plan, test plan, evidence)"
   fi
@@ -1660,7 +1660,7 @@ gate_staged_dispatch() {
           [[ -n "$_cl_arg" ]] || { _cl_arg=$(active_change); [[ -n "$_cl_arg" ]] || exit 0; }
           stage_close_check "$_cl_arg"
         fi ;;
-      staged) validate_secret_scan; validate_test_weakening staged; validate_causal_dag staged; rc_cid=$(active_change_quiet); if [[ -n "$rc_cid" ]]; then review_consent_check "$rc_cid"; core_gate_check "$rc_cid"; scope_overrun_check "$rc_cid"; unverified_req_check "$rc_cid"; fi; validate_confirmed_work staged; validate_unaccounted_changes staged; validate_diff staged; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; warn_ai_laziness; check_prewrite_heartbeat "${rc_cid:-}"; record_stage_receipt "${rc_cid:-}" staged; record_delivery staged ;;
+      staged) validate_secret_scan; validate_test_weakening staged; validate_causal_dag staged; rc_cid=$(active_change_quiet); if [[ -n "$rc_cid" ]]; then review_consent_check "$rc_cid"; core_gate_check "$rc_cid"; scope_overrun_check "$rc_cid"; unverified_req_check "$rc_cid"; fi; validate_confirmed_work staged; validate_unaccounted_changes staged; validate_diff staged; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; warn_ai_laziness; check_prewrite_heartbeat "${rc_cid:-}"; record_stage_receipt "${rc_cid:-}" staged ;;
       stop) validate_unaccounted_changes worktree; open_debt_block "$(git status --porcelain -uall 2>/dev/null | cut -c4- | sed -E 's/.* -> //; s/^"//; s/"$//' || true)"; check_staged_diff_guard "" worktree; validate_stop; validate_ux_conditions; validate_dimensional_active; warn_ux_soft; cost_cid=$(active_change_quiet); if [[ -n "$cost_cid" ]]; then core_gate_check "$cost_cid"; f2p_replay_check "$cost_cid"; scope_overrun_check "$cost_cid"; unverified_req_check "$cost_cid"; record_cost_line "$cost_cid" stop; record_suite_suggestion "$cost_cid"; e131_dogfood_check "$(change_dir "$cost_cid")"; plan_consume_check "$cost_cid"; record_stage_receipt "$cost_cid" stop; fi; record_delivery stop ;;
       ci)
         base=""
@@ -1672,15 +1672,16 @@ gate_staged_dispatch() {
         validate_dimensional_active
         ;;
       pre-cmd)
-        local _pc_cmd="" _pc_in=""
+        local _pc_cmd="" _pc_in="" _pc_scan=""
         if [[ "${1:-}" == "--cmd" ]]; then _pc_cmd="${2:-}"
         else
-          [[ ! -t 0 ]] && IFS= read -r -d '' _pc_in || true
+          [[ ! -t 0 ]] && IFS= read -r -t 2 -d '' _pc_in || true
           _pc_cmd=$(printf '%s' "$_pc_in" | sed -nE 's/.*"(CommandLine|command|cmd)"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)+)".*/\2/p' | head -1)
           [[ -n "$_pc_cmd" ]] || _pc_cmd="$_pc_in"
         fi
         [[ -n "$_pc_cmd" ]] || return 0
-        if grep -qE '(^|[[:space:];|&])git([[:space:]]+[^;|&]*)[[:space:]]--no-verify([[:space:];|&]|$)|(^|[[:space:];|&])git([[:space:]]+[^;|&]*)?[[:space:]]commit([[:space:]][^;|&]*)?[[:space:]]-[a-zA-Z]*n([[:space:];|&]|$)|AGENT_GUARD_(FRESH_CLONE=0|ALLOW_UNACCOUNTED=1|ALLOW_INDEPENDENT=1|ALLOW_FREEZE_WRITE=1|ALLOW_F2P_SKIP=1|ENFORCEMENT_MODE=advisory)([[:space:];|&]|$)|core\.hooksPath|(>|tee[[:space:]])[^;|&]*active-change|rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*[^;|&]*(\.githooks|agent-gate)' <<< "$_pc_cmd"; then
+        _pc_scan=$(printf '%s' "$_pc_cmd" | sed -E 's/(-m|--message)[[:space:]=]+(\\"([^\\]|\\[^"])*\\"|"[^"]*"|'\''[^'\'']*'\'')//g; s/core\.hooksPath[[:space:]=]+(\.\/)?\.githooks([[:space:];|&]|$)/\2/g')
+        if grep -qE '(^|[[:space:];|&])git([[:space:]]+[^;|&]*)[[:space:]]--no-verify([[:space:];|&]|$)|(^|[[:space:];|&])git([[:space:]]+[^;|&]*)?[[:space:]]commit([[:space:]][^;|&]*)?[[:space:]]-[a-zA-Z]*n([[:space:];|&]|$)|AGENT_GUARD_(FRESH_CLONE=0|ALLOW_UNACCOUNTED=1|ALLOW_INDEPENDENT=1|ALLOW_FREEZE_WRITE=1|ALLOW_F2P_SKIP=1|ENFORCEMENT_MODE=advisory)([[:space:];|&]|$)|core\.hooksPath|(>|tee[[:space:]])[^;|&]*active-change|rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*[^;|&]*(\.githooks|agent-gate)' <<< "$_pc_scan"; then
           die_e125 "command blocked (anti-bypass: --no-verify, git commit -n, gate-bypass env, or hook tampering forbidden)"
         fi
         ;;

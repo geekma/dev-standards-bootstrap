@@ -282,7 +282,7 @@ if cfg and os.path.exists(cfg):
             'provider': str(m.get('provider', '')),
             'cli': str(m.get('cli', '')),
             'tier': str(m.get('tier', 'standard')),
-            'approval': bool(m.get('approval', False)),
+            'approval': bool(m.get('requires_user_approval', m.get('approval', False))),
             'strengths': strengths,
             'note': str(m.get('note', '')),
         })
@@ -293,7 +293,7 @@ for r in roles:
     if cand:
         selected[r] = cand[0]['id']
 chosen = [m for m in models if m['id'] in selected.values()]
-order = {'economy': 0, 'standard': 1, 'deep': 2}
+order = {'fast': 0, 'economy': 0, 'standard': 1, 'deep': 2}
 tier = 'economy'
 for m in chosen:
     if order.get(m['tier'], 1) > order.get(tier, 0):

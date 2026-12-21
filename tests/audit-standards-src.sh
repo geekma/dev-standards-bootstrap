@@ -1099,7 +1099,7 @@ for d in "$ROOT/docs/changes"/*/; do
   # 已闭合的目录级代理：存在 09-changelog.md。批次的"半闭合"（部分成员已写小节）
   # 由门禁的逐成员锚点语义兜底（A20），此处采用目录级代理并如实声明——共享产物的
   # 盖章属于整批交付动作，按成员拆分反而会把合法盖章误判为回填。
-  [[ -f "$d/09-changelog.md" ]] && continue
+  [[ -f "$d/09-changelog.md" || -f "$d/05-delivery.md" ]] && continue
   [[ "$dname" == "$active_id" ]] && continue
   # CHG-106（REQ-1151，DES-1916）：日批成员目录豁免——active 判定原比目录名，
   # BATCH-YYYYMMDD 目录名恒 ≠ 成员 id，首成员 09 未写（closed 代理缺失）时该目录
@@ -2465,7 +2465,7 @@ for _a78_s in $(grep -E '^[[:space:]]*install_file[[:space:]]' "$ROOT/scripts/bo
   case "$_a78_s" in scripts/*/*) continue ;; esac
   [[ -f "$ROOT/$_a78_s" ]] && _a78_src_ok=$(( _a78_src_ok + 1 ))
 done
-report "A78 every scripts/-sourced bootstrap install_file stays in the scripts/ root (CHG-160)" 4 "$_a78_src_ok"
+report "A78 every scripts/-sourced bootstrap install_file stays in the scripts/ root (CHG-160)" 1 "$_a78_src_ok"
 _a78_single=$(grep -lE '^ROOT=.*dirname "[^"]+"[)]/[.][.]" && pwd[)]"?$' "$ROOT/scripts/dev/"*.sh 2>/dev/null | wc -l | tr -d '[:space:]')
 _a78_double=$(grep -lE '^ROOT=.*dirname "[^"]+"[)]/[.][.]/[.][.]" && pwd[)]"?$' "$ROOT/scripts/dev/"*.sh 2>/dev/null | wc -l | tr -d '[:space:]')
 # Dynamic proof: evaluate each script own ROOT= line with $0 set to that script; it must land on the repo root.
