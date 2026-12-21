@@ -310,7 +310,7 @@ extract_file_from_hook_input() {
 _freeze_abs() { # <path> -> absolute physical path
   local p="$1" tail="" anc
   case "$p" in
-    /*) ;;
+    /*|[A-Za-z]:/*) ;;
     *) p="$(pwd -P 2>/dev/null || pwd)/$p" ;;
   esac
   while :; do
@@ -434,7 +434,7 @@ case "$command" in
       if [[ "${1:-}" == "--file" ]]; then file="${2:-}"; else file=$(extract_file_from_hook_input); fi
       [[ -n "$file" ]] || die "GATE-E76: cannot determine the target file from hook input"
       validate_freeze_window "$file"
-      file=$(_freeze_norm "$(_freeze_abs "$file")"); [[ "$file" == "$repo_root"/* ]] && file="${file#"$repo_root"/}"; [[ "$file" == /* ]] && exit 0
+      file=$(_freeze_norm "$(_freeze_abs "$file")"); _pw_root=$(_freeze_norm "$(_freeze_abs "$repo_root")"); [[ "$file" == "$_pw_root"/* ]] && file="${file#"$_pw_root"/}"; [[ "$file" == /* ]] && exit 0
       if is_code_path "$file"; then
         _pw_bd="$repo_root/${bugs_root:-docs/bugs}/BATCH-$(date -u +%Y%m%d)/01-diagnosis.md"
         [[ -z "$(active_change_quiet)" && -s "$_pw_bd" ]] && grep -qE '^##[[:space:]]+BUG-[0-9A-Za-z_-]+' "$_pw_bd" 2>/dev/null && exit 0

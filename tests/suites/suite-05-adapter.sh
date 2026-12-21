@@ -318,20 +318,20 @@ _t49_setup_stub
 mkdir -p .claude && printf '{}\n' > .claude/settings.json
 out=$(bash scripts/install-hook-adapter --client claude 2>&1); rc=$?
 report "TC-1620a install rc0" 0 "$rc"
-report "TC-1620a all six commands are anchored to the project root" 6 "$(_c162_anchor_n .claude/settings.json)"
+report "TC-1620a all six commands are anchored to the project root" 7 "$(_c162_anchor_n .claude/settings.json)"
 report "TC-1623b claude self-proof line still printed" 1 "$(printf '%s' "$out" | grep -c 'self-proof: claude wiring verified')"
 _c162_root="$PWD"
 mkdir -p "$_c162_root/sub/deep"
 _c162_stub_scripts "$_c162_root"
-report "TC-1620b anchored commands run from a subdirectory (0 failures of 6)" "0:6" "$(_c162_run_all "$_c162_root/.claude/settings.json" "$_c162_root/sub/deep" "$_c162_root")"
-report "TC-1620c anchored commands run from the root with the variable unset (fallback, 0 failures of 6)" "0:6" "$(_c162_run_all "$_c162_root/.claude/settings.json" "$_c162_root")"
+report "TC-1620b anchored commands run from a subdirectory (0 failures of 6)" "0:7" "$(_c162_run_all "$_c162_root/.claude/settings.json" "$_c162_root/sub/deep" "$_c162_root")"
+report "TC-1620c anchored commands run from the root with the variable unset (fallback, 0 failures of 6)" "0:7" "$(_c162_run_all "$_c162_root/.claude/settings.json" "$_c162_root")"
 ( cd "$_c162_root/sub/deep" && bash -c 'scripts/session-gate.sh start' >/dev/null 2>&1 ); _c162_ctl=$?
 report "TC-1620b control: the old relative form fails from a subdirectory (rc 127)" 127 "$_c162_ctl"
 
 # TC-1622a：项目根路径含空格
 _c162_sp=$(mktemp -d "${TMPDIR:-/tmp}/c162 sp.XXXXXX")
 _c162_stub_scripts "$_c162_sp"; mkdir -p "$_c162_sp/sub"
-report "TC-1622a project root with spaces: commands run from a subdirectory (0 failures of 6)" "0:6" "$(_c162_run_all "$_c162_root/.claude/settings.json" "$_c162_sp/sub" "$_c162_sp")"
+report "TC-1622a project root with spaces: commands run from a subdirectory (0 failures of 6)" "0:7" "$(_c162_run_all "$_c162_root/.claude/settings.json" "$_c162_sp/sub" "$_c162_sp")"
 rm -rf "$_c162_sp"
 
 # TC-1621a/d/c：旧版双份相对形态升级 → 每键 1 条且全部锚定；用户 hook 保留；二次运行字节不变
@@ -340,7 +340,7 @@ _c161_fixture_dup
 bash scripts/install-hook-adapter --client claude >/dev/null 2>&1; rc=$?
 report "TC-1621a dup fixture upgrade rc0" 0 "$rc"
 report "TC-1621a each project wiring exactly once" "1:1" "$(_c161_counts .claude/settings.json)"
-report "TC-1621a all six migrated to the anchored form" 6 "$(_c162_anchor_n .claude/settings.json)"
+report "TC-1621a all six migrated to the anchored form" 7 "$(_c162_anchor_n .claude/settings.json)"
 report "TC-1621a no relative project command left" 0 "$(_c162_all_cmds .claude/settings.json | grep -cE '^(bash )?(\./)?scripts/')"
 report "TC-1621d user-own Stop hook preserved" 1 "$(grep -c 'user-own-stop-hook' .claude/settings.json)"
 _c162_sum1=$(cksum < .claude/settings.json); _c162_bak1=$(ls .claude/settings.json.bak-* 2>/dev/null | wc -l | tr -d ' ')
@@ -353,7 +353,7 @@ _t49_setup_stub
 _c162_fixture_rel6
 bash scripts/install-hook-adapter --client claude >/dev/null 2>&1
 report "TC-1621b relative single-copy: each wiring exactly once" "1:1" "$(_c161_counts .claude/settings.json)"
-report "TC-1621b relative single-copy migrated to the anchored form" 6 "$(_c162_anchor_n .claude/settings.json)"
+report "TC-1621b relative single-copy migrated to the anchored form" 7 "$(_c162_anchor_n .claude/settings.json)"
 
 # TC-1621e：锚定与相对并存 → 去重为每键 1 条
 _t49_setup_stub
@@ -363,7 +363,7 @@ cat > .claude/settings.json <<'JSON'
 JSON
 bash scripts/install-hook-adapter --client claude >/dev/null 2>&1
 report "TC-1621e anchored + relative coexisting dedupe to exactly once" "1:1" "$(_c161_counts .claude/settings.json)"
-report "TC-1621e result is all anchored" 6 "$(_c162_anchor_n .claude/settings.json)"
+report "TC-1621e result is all anchored" 7 "$(_c162_anchor_n .claude/settings.json)"
 
 # TC-1622b：Windows 前缀 + 裸形态 → 前缀在前、锚定在后，去重且二次运行字节不变
 _t49_setup_stub
@@ -373,7 +373,7 @@ cat > .claude/settings.json <<'JSON'
 JSON
 AGENT_GUARD_FORCE_OS=MINGW64 bash scripts/install-hook-adapter --client claude >/dev/null 2>&1
 report "TC-1622b windows form: each wiring exactly once" "1:1" "$(_c161_counts .claude/settings.json)"
-report "TC-1622b windows form: all six carry the prefix then the anchor" 6 "$(_c162_all_cmds .claude/settings.json | grep -cE '^MSYS_NO_PATHCONV=1 .* "\$\{CLAUDE_PROJECT_DIR:-\.\}"/scripts/')"
+report "TC-1622b windows form: all six carry the prefix then the anchor" 7 "$(_c162_all_cmds .claude/settings.json | grep -cE '^MSYS_NO_PATHCONV=1 .* "\$\{CLAUDE_PROJECT_DIR:-\.\}"/scripts/')"
 _c162_sum2=$(cksum < .claude/settings.json)
 AGENT_GUARD_FORCE_OS=MINGW64 bash scripts/install-hook-adapter --client claude >/dev/null 2>&1
 report "TC-1622b windows form: second run byte-identical" "$_c162_sum2" "$(cksum < .claude/settings.json)"
@@ -394,7 +394,7 @@ JSON
 AGENT_GUARD_FORCE_OS=MINGW64 bash scripts/install-hook-adapter --client claude >/dev/null 2>&1; rc=$?
 report "TC-1630a spaced dir with scripts/ segment upgrades rc0" 0 "$rc"
 report "TC-1630a dedupes to exactly once" "1:1" "$(_c161_counts .claude/settings.json)"
-report "TC-1630a all six migrated to anchored form" 6 "$(_c162_anchor_n .claude/settings.json)"
+report "TC-1630a all six migrated to anchored form" 7 "$(_c162_anchor_n .claude/settings.json)"
 report "TC-1630a no leftover scripts/bin/bash fragment" 0 "$(grep -c 'scripts/bin/bash' .claude/settings.json 2>/dev/null || true)"
 
 # TC-1630b（L2）：Windows 带空格 bash.exe 路径加双引号且幂等去重
@@ -406,7 +406,7 @@ chmod +x "$_c163_sp/My Git/bin/bash.exe"
 mkdir -p .claude && printf '{}\n' > .claude/settings.json
 DEV_STANDARDS_HOOK_BASH="$_c163_sp/My Git/bin/bash.exe" AGENT_GUARD_FORCE_OS=MINGW64 bash scripts/install-hook-adapter --client claude >/dev/null 2>&1; rc=$?
 report "TC-1630b claude spaced bash.exe install rc0" 0 "$rc"
-report "TC-1630b all six quote spaced bash.exe before anchor" 6 "$(_c162_all_cmds .claude/settings.json | grep -cE '^MSYS_NO_PATHCONV=1 "[^"]*My Git/bin/bash\.exe" "\$\{CLAUDE_PROJECT_DIR:-\.\}"/scripts/')"
+report "TC-1630b all six quote spaced bash.exe before anchor" 7 "$(_c162_all_cmds .claude/settings.json | grep -cE '^MSYS_NO_PATHCONV=1 "[^"]*My Git/bin/bash\.exe" "\$\{CLAUDE_PROJECT_DIR:-\.\}"/scripts/')"
 report "TC-1630b each project wiring exactly once" "1:1" "$(_c161_counts .claude/settings.json)"
 _c163_sum=$(cksum < .claude/settings.json)
 DEV_STANDARDS_HOOK_BASH="$_c163_sp/My Git/bin/bash.exe" AGENT_GUARD_FORCE_OS=MINGW64 bash scripts/install-hook-adapter --client claude >/dev/null 2>&1
