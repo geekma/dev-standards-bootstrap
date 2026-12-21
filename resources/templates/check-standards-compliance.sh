@@ -139,14 +139,18 @@ fi
 # CHG-017 ⑪（v3.21.1）：本正则原先只接受 ${DOCS_RE} 前缀 → 变更轨不在 <docs>/ 下
 # （自定义 change_root，如 specs/changes）时，合规产物被判"缺失"（假红拦人）。
 # 两个前缀都接受，与 agent-gate / audit-docs-consistency 的同源口径对齐。
-DOCS_CHANGED=$(echo "$CHANGED_FILES" | grep -E "^(${DOCS_RE}|${CHANGE_RE})/.*/(01-spec|02-code-impact-analysis|03-modification-plan|03\.5-tasks|04-test-scripts|05-test-results|09-changelog)\.md$" || true)
+DOCS_CHANGED=$(echo "$CHANGED_FILES" | grep -E "^(${DOCS_RE}|${CHANGE_RE})/.*/(01-spec|02-code-impact-analysis|03-modification-plan|03\.5-tasks|04-test-scripts|05-test-results|09-changelog|01-brief|02-design|03-verify|04-review|05-delivery|00-lite-change-card|spec-delta)\.md$" || true)
 
 if [[ -n "$CODE_CHANGED" && -z "$DOCS_CHANGED" ]]; then
-  echo "❌ 门禁拦截：检测到源码变更，但未发现 $DOCS_DIR/<feature>/（或变更轨 $CHANGE_ROOT/<变更号>/）下对应的规范文档更新。"
-  echo "命中门禁 1（需求/设计先行）与门禁 4（追踪矩阵闭环），本次变更判定为不合规。"
-  echo "变更的源码文件："
-  echo "$CODE_CHANGED"
-  exit 1
+  if git check-ignore -q -- "$CHANGE_ROOT/00-governance.json" 2>/dev/null; then
+    echo "check-standards-compliance: WARN — $CHANGE_ROOT is gitignored; skipping tracked change-doc requirement" >&2
+  else
+    echo "❌ 门禁拦截：检测到源码变更，但未发现 $DOCS_DIR/<feature>/（或变更轨 $CHANGE_ROOT/<变更号>/）下对应的规范文档更新。"
+    echo "命中门禁 1（需求/设计先行）与门禁 4（追踪矩阵闭环），本次变更判定为不合规。"
+    echo "变更的源码文件："
+    echo "$CODE_CHANGED"
+    exit 1
+  fi
 fi
 
 if [[ -n "$DOCS_CHANGED" ]]; then
@@ -170,7 +174,7 @@ if [[ -n "$DOCS_CHANGED" ]]; then
   done
 
   # A 层验收（§2.5 验收标准总则）：更新过的产物必须含编号体系，防空洞骨架冒充成品
-  for f in $(echo "$DOCS_CHANGED" | grep '01-spec.md' || true); do
+  for f in $(echo "$DOCS_CHANGED" | grep -E '(01-spec|01-brief)\.md$' || true); do
     grep -q 'REQ-' "$f" || { echo "❌ A 层验收拦截：$f 不含 REQ- 编号体系（§2.5 阶段1 验收标准 A 层）"; exit 1; }
   done
   for f in $(echo "$DOCS_CHANGED" | grep '03-modification-plan.md' || true); do

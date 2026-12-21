@@ -800,7 +800,7 @@ if [[ -f "$BFLOG" ]]; then
   #   · "每条已登记 BUG 都被某 CHG 引用" → **假红**（CHG 明明引用了，却找不到 changelog）；
   #   · "每条 CHG 的 BUG 行都已登记 log" → **空转假绿**（一个 changelog 都没读到，unlogged 恒为 0）。
   # v3.21.0 修正。
-  all_changelogs=$(find "$DOCS" -name '09-changelog.md' -type f 2>/dev/null || true)
+  all_changelogs=$(find "$DOCS" \( -name '09-changelog.md' -o -name '05-delivery.md' \) -type f 2>/dev/null || true)
   # v4.6.0 (CHG-151, REQ-1410): single-pass awk replaces O(bugs * changelogs) grep loop (~5,700 forks -> 1).
   g4_res="0 0"
   if [[ -n "$all_changelogs" ]]; then
@@ -976,9 +976,9 @@ if [[ -d "$CHANGES" ]]; then
             if (t == 0) continue
             sv = ""
             if (d in gov_raw) {
-              if (match(gov_raw[d], /"standard_version"[ \t]*:[ \t]*"v?[0-9.]+"/)) {
+              if (match(gov_raw[d], /"(standard_version|standards_version_at_begin)"[ \t]*:[ \t]*"v?[0-9.]+"/)) {
                 s = substr(gov_raw[d], RSTART, RLENGTH)
-                sub(/^"standard_version"[ \t]*:[ \t]*"v?/, "", s)
+                sub(/^"(standard_version|standards_version_at_begin)"[ \t]*:[ \t]*"v?/, "", s)
                 sub(/"$/, "", s)
                 sv = s
               }

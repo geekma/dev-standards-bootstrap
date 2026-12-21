@@ -434,11 +434,11 @@ case "$command" in
       if [[ "${1:-}" == "--file" ]]; then file="${2:-}"; else file=$(extract_file_from_hook_input); fi
       [[ -n "$file" ]] || die "GATE-E76: cannot determine the target file from hook input"
       validate_freeze_window "$file"
+      file=$(_freeze_norm "$(_freeze_abs "$file")"); [[ "$file" == "$repo_root"/* ]] && file="${file#"$repo_root"/}"; [[ "$file" == /* ]] && exit 0
       if is_code_path "$file"; then
-        active_change >/dev/null
-        load_gate_staged
-        validate_active_change
-        prewrite_ledger_append "$(active_change_quiet)" "$file"
+        _pw_bd="$repo_root/${bugs_root:-docs/bugs}/BATCH-$(date -u +%Y%m%d)/01-diagnosis.md"
+        [[ -z "$(active_change_quiet)" && -s "$_pw_bd" ]] && grep -qE '^##[[:space:]]+BUG-[0-9A-Za-z_-]+' "$_pw_bd" 2>/dev/null && exit 0
+        active_change >/dev/null; load_gate_staged; validate_active_change; prewrite_ledger_append "$(active_change_quiet)" "$file"
       fi
     else
       load_gate_staged

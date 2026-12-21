@@ -402,6 +402,7 @@ def norm(cmd):
 WIRINGS = [
     ("SessionStart", "", "scripts/session-gate.sh start"),
     ("PreToolUse", "Edit|Write", "scripts/agent-gate --stage pre-write"),
+    ("PreToolUse", "Bash", "scripts/agent-gate --stage pre-cmd"),
     ("Stop", None, "scripts/agent-gate --stage stop"),
     # v3.39.0（CHG-042）会话遥测：计数逻辑在 session-gate.sh 通用层，Claude 只做事件转发
     ("UserPromptSubmit", "", "scripts/session-gate.sh count turn"),
@@ -1343,31 +1344,32 @@ else
   fi
 fi
 
-installed=0
+installed=0; no_surface=0; hook_failed=0
 for c in $targets; do
   case "$c" in
-    claude)   adapter_claude   && installed=$((installed+1)) || note "claude wiring failed" ;;
+    claude)   adapter_claude   && installed=$((installed+1)) || { note "claude wiring failed"; hook_failed=1; } ;;
     opencode)
       OC_WROTE=false
       if adapter_opencode; then
         [[ "$OC_WROTE" == true ]] && installed=$((installed+1))
       else
-        note "opencode wiring failed"
+        note "opencode wiring failed"; hook_failed=1
       fi ;;
-    cursor)   static_schema cursor .cursor/hooks.json   && installed=$((installed+1)) || true ;;
+    cursor)   static_schema cursor .cursor/hooks.json   && installed=$((installed+1)) || hook_failed=1 ;;
     agents-hooks)
       if [[ -f .agents/hooks.json ]] && verify_wiring .agents/hooks.json >/dev/null 2>&1; then
         ok "agents-hooks -> .agents/hooks.json verified"
         installed=$((installed+1))
       else
-        note "agents-hooks wiring invalid or incomplete (.agents/hooks.json)"
+        note "agents-hooks wiring invalid or incomplete (.agents/hooks.json)"; hook_failed=1
       fi ;;
-    gemini)   no_hook_surface gemini ;;
-    codex)    adapter_codex ;;
+    gemini)   no_hook_surface gemini; no_surface=$((no_surface+1)) ;;
+    codex)    adapter_codex; no_surface=$((no_surface+1)) ;;
   esac
 done
 
 if [[ "$installed" -eq 0 ]]; then
+  [[ "$no_surface" -gt 0 && "$hook_failed" -eq 0 ]] && exit 0
   note "no config was written (static-schema conflicts need --force; see notes above)"
   exit 2
 fi

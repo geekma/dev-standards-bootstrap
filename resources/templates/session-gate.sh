@@ -707,32 +707,34 @@ if [[ "$mode" == "check" ]]; then
     # 流程动作本身永不拦：00-intent / 00-governance / 00.5 / 01-spec、bugs 根下、
     # 目标仓入口模板目录（<docs>/templates/ —— new-change 骨架生成面）
     case "$SG_FILE" in
-      */00-intent.md|*/00-governance.json|*/00.5-communication.md|*/01-spec.md) return 0 ;;
+      */00-intent.md|*/00-governance.json|*/00.5-communication.md|*/01-spec.md|*/01-brief.md) return 0 ;;
       "$BUGS_ROOT"/*|"$DOCS_ROOT"/templates/*) return 0 ;;
     esac
     # 路径归属：变更产物 02/03/04 面或源码面
-    local cid sgdir
+    local cid sgdir _sg_v5=0
     if [[ "$SG_FILE" =~ ^${CHANGE_ROOT_RE}/([^/]+)/ ]] && grep -qE '^(02|03|04)-' <<< "${SG_FILE##*/}"; then
-      # 02/03/04 阶段谓词（REQ-1203）：stage_gates=0 时整体跳过——
-      # 仅源码面保留无账判定（REQ-1199 语义），文档产物面回归放行
       [[ "$(_sg_stage_gates)" == "0" ]] && return 0
       cid="${BASH_REMATCH[1]}"
       sgdir=$(sg_change_dir "$cid")
+      [[ -s "$sgdir/01-brief.md" && ! -f "$sgdir/01-spec.md" ]] && _sg_v5=1
       case "$SG_FILE" in
         */02-*|*/03-*)
-          # G-规格门：该变更目录 01 REQ 表在位
-          if [[ ! -s "$sgdir/01-spec.md" ]] || ! grep -qE 'REQ-[0-9]+' "$sgdir/01-spec.md" 2>/dev/null; then
-            echo "session-gate: HARD STOP — 编辑 $SG_FILE 缺 G-规格门（docs/changes/$cid/01-spec.md 的 REQ 表在位即放行）；补 01-spec REQ-xxx 行后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层（理由登记 09）(standards §2.16.2/§2.17, v3.89.0 CHG-117)" >&2
+          local _sp="$sgdir/01-spec.md"; [[ "$_sg_v5" == 1 ]] && _sp="$sgdir/01-brief.md"
+          if [[ ! -s "$_sp" ]] || ! grep -qE 'REQ-[0-9]+' "$_sp" 2>/dev/null; then
+            echo "session-gate: HARD STOP — 编辑 $SG_FILE 缺 G-规格门（$_sp 的 REQ 表在位即放行）；补 REQ-xxx 行后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层（理由登记 09）(standards §2.16.2/§2.17, v3.89.0 CHG-117)" >&2
             exit 2
           fi ;;
         */04-*)
-          # G-设计门：该变更目录 02（三维+回滚）+03（选型/范式）+03.5（任务拆解）在位
           design_gate=1
-          [[ -s "$sgdir/02-code-impact-analysis.md" ]] || design_gate=0
-          [[ -s "$sgdir/03-modification-plan.md" ]] || design_gate=0
-          [[ -s "$sgdir/03.5-tasks.md" ]] || design_gate=0
+          if [[ "$_sg_v5" == 1 ]]; then
+            [[ -s "$sgdir/02-design.md" ]] || design_gate=0
+          else
+            [[ -s "$sgdir/02-code-impact-analysis.md" ]] || design_gate=0
+            [[ -s "$sgdir/03-modification-plan.md" ]] || design_gate=0
+            [[ -s "$sgdir/03.5-tasks.md" ]] || design_gate=0
+          fi
           if [[ "$design_gate" != 1 ]]; then
-            echo "session-gate: HARD STOP — 编辑 $SG_FILE 缺 G-设计门（docs/changes/$cid/ 02 三维影响+回滚、03 选型比较+既有范式关系 与 03.5 任务拆解 在位即放行）；补产物后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层（理由登记 09）(standards §2.16.2/§2.17, v3.89.0 CHG-117)" >&2
+            echo "session-gate: HARD STOP — 编辑 $SG_FILE 缺 G-设计门（docs/changes/$cid/ 设计产物在位即放行）；补产物后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层（理由登记 09）(standards §2.16.2/§2.17, v3.89.0 CHG-117)" >&2
             exit 2
           fi ;;
       esac
@@ -771,6 +773,11 @@ if [[ "$mode" == "check" ]]; then
          && grep -qE '"risk_level"[[:space:]]*:[[:space:]]*"L[01]"' "$src_dir/00-governance.json" 2>/dev/null \
          && grep -q "目标" "$src_dir/spec-delta.md" 2>/dev/null && grep -q "验证" "$src_dir/spec-delta.md" 2>/dev/null; then
         return 0
+      fi
+      if [[ -s "$src_dir/01-brief.md" && ! -f "$src_dir/01-spec.md" ]]; then
+        [[ -s "$src_dir/03-verify.md" ]] && return 0
+        echo "session-gate: HARD STOP — 源码编辑缺 G-测试门（$src_dir/03-verify.md 在位即放行）；补 03-verify.md 后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层 (standards §2.16.2/§2.17, v5)" >&2
+        exit 2
       fi
       d04="$src_dir/04-test-scripts.md"
       [[ -s "$d04" ]] || ok4=0

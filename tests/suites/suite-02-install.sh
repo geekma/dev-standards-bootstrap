@@ -451,11 +451,7 @@ if [[ -f "$BOOT_SRC" ]]; then
   ( cd "$_d1" && git init -q && git config user.email t@t && git config user.name t )
   bash "$BOOT_SRC" --all "$_d1" >/dev/null 2>&1
   report "T15 TC-1484a bootstrap --all exits 0 on a fresh repo" 0 $?
-  _d1_n=0
-  for _f in lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh; do
-    [[ -f "$_d1/scripts/$_f" ]] && _d1_n=$(( _d1_n + 1 ))
-  done
-  report "T15 TC-1484a bootstrap --all ships the 4 scripts/-sourced files" 4 "$_d1_n"
+  report "T15 TC-1484a bootstrap --all ships lib-suite-tree-fingerprint.sh and retires source-only suite helpers" "1:0:0:0" "$([[ -f "$_d1/scripts/lib-suite-tree-fingerprint.sh" ]] && echo 1 || echo 0):$([[ -f "$_d1/scripts/lib-suite-lock.sh" ]] && echo 1 || echo 0):$([[ -f "$_d1/scripts/shard-sum.sh" ]] && echo 1 || echo 0):$([[ -f "$_d1/scripts/evidence-round.sh" ]] && echo 1 || echo 0)"
   report "T15 TC-1484a bootstrap --all does not ship scripts/dev" 0 "$([[ -e "$_d1/scripts/dev" ]] && echo 1 || echo 0)"
   report "T15 TC-1484a bootstrap --all does not ship archive/" 0 "$([[ -e "$_d1/archive" ]] && echo 1 || echo 0)"
   # CHG-160 FU-1606 (TC-1472a): on the real installed repo the smoke passes, and fails once lib-gate-staged is gone
@@ -1137,7 +1133,7 @@ if [[ -f "$ROOT/scripts/install.sh" && -f "$BOOT_SRC" ]]; then
   # TC-141 离线全量安装
   out=$(bash "$ROOT/scripts/install.sh" --from "$FAKE_SRC" "$TGT" 2>&1); rc=$?
   report "T21 install.sh --from performs a full offline install" 0 "$rc"
-  for f in AGENTS.md docs/DEVELOPMENT_STANDARDS.md scripts/agent-gate scripts/lib-json.sh scripts/lib-gov-paths.sh scripts/lib-gate-staged.sh scripts/lib-gate-cold.sh scripts/lib-suite-tree-fingerprint.sh scripts/lib-suite-lock.sh .githooks/pre-commit \
+  for f in AGENTS.md docs/DEVELOPMENT_STANDARDS.md scripts/agent-gate scripts/lib-json.sh scripts/lib-gov-paths.sh scripts/lib-gate-staged.sh scripts/lib-gate-cold.sh scripts/lib-suite-tree-fingerprint.sh .githooks/pre-commit \
            .agent-governance.yml tests/governance-smoke.sh tests/fresh-clone-check.sh; do
     [[ -e "$TGT/$f" ]] || { echo "T21 missing after install: $f" >&2; rc=1; }
   done

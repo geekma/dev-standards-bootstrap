@@ -18,8 +18,17 @@ fi
 # (T55 TC-1257), so without this line a push can bypass the handoff requirement
 # entirely. `--stage shift` is cheap (no suite) and fails open when no change was
 # delivered in this session.
+_has_branch_push=0; _saw_ref=0
+if [[ ! -t 0 ]]; then
+  while read -r _lr _ls _rr _rs; do
+    [[ -n "${_lr:-}" ]] || continue; _saw_ref=1
+    case "$_rr" in refs/tags/*) continue ;; esac
+    [[ "$_lr" == "(delete)" || "$_ls" == "0000000000000000000000000000000000000000" ]] && continue
+    _has_branch_push=1
+  done
+fi
+[[ "$_saw_ref" -eq 1 && "$_has_branch_push" -eq 0 ]] && exit 0
 scripts/agent-gate --stage shift
 scripts/agent-gate --stage ci --base "$base"
-# v5.2.7 (CHG-187): auto-close active change after a verified push with a real
-# outgoing diff ($base != HEAD) so later unrelated work cannot ride on it.
+# v5.2.7/v5.2.9: auto-close active change on a real branch push ($base != HEAD) so later unrelated work cannot ride on it.
 [[ "$base" != "HEAD" ]] && scripts/agent-gate end >/dev/null 2>&1 || true

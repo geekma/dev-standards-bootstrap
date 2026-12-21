@@ -51,12 +51,15 @@ chk() {
 }
 
 chk "AGENTS.md exists" "$([[ -s AGENTS.md ]] && echo 0 || echo 1)"
-chk "$DOCS_DIR/DEVELOPMENT_STANDARDS.md exists" "$([[ -s "$DOCS_DIR/DEVELOPMENT_STANDARDS.md" ]] && echo 0 || echo 1)"
-
-v_ag=$(grep -oE '当前对应规范版本：v[0-9]+\.[0-9]+\.[0-9]+' AGENTS.md 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | tail -n 1 || true)
-[[ -n "$v_ag" ]] || v_ag=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' AGENTS.md 2>/dev/null | tail -n 1 || true)
-v_ds=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' "$DOCS_DIR/DEVELOPMENT_STANDARDS.md" 2>/dev/null | tail -n 1 || true)
-chk "AGENTS & DEVELOPMENT_STANDARDS footer versions match (${v_ds:-?})" "$([[ -n "$v_ag" && "$v_ag" == "$v_ds" ]] && echo 0 || echo 1)" "$v_ag vs $v_ds"
+if [[ ! -s "$DOCS_DIR/DEVELOPMENT_STANDARDS.md" ]] && git check-ignore -q -- "$DOCS_DIR/DEVELOPMENT_STANDARDS.md" 2>/dev/null; then
+  chk "$DOCS_DIR/DEVELOPMENT_STANDARDS.md gitignored (skip version parity)" 0
+else
+  chk "$DOCS_DIR/DEVELOPMENT_STANDARDS.md exists" "$([[ -s "$DOCS_DIR/DEVELOPMENT_STANDARDS.md" ]] && echo 0 || echo 1)"
+  v_ag=$(grep -oE '当前对应规范版本：v[0-9]+\.[0-9]+\.[0-9]+' AGENTS.md 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | tail -n 1 || true)
+  [[ -n "$v_ag" ]] || v_ag=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' AGENTS.md 2>/dev/null | tail -n 1 || true)
+  v_ds=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' "$DOCS_DIR/DEVELOPMENT_STANDARDS.md" 2>/dev/null | tail -n 1 || true)
+  chk "AGENTS & DEVELOPMENT_STANDARDS footer versions match (${v_ds:-?})" "$([[ -n "$v_ag" && "$v_ag" == "$v_ds" ]] && echo 0 || echo 1)" "$v_ag vs $v_ds"
+fi
 
 for req_s in "$SCRIPTS_DIR/agent-gate" "$SCRIPTS_DIR/lib-json.sh" "$SCRIPTS_DIR/lib-gate-staged.sh" "$SCRIPTS_DIR/lib-gate-docs.sh" "$SCRIPTS_DIR/lib-gate-evidence.sh" "$SCRIPTS_DIR/lib-gate-review.sh" "$SCRIPTS_DIR/lib-gate-ui.sh" "$SCRIPTS_DIR/lib-gate-cold.sh"; do
   chk "$req_s present and parses" "$([[ -f "$req_s" ]] && /bin/bash -n "$req_s" 2>/dev/null && echo 0 || echo 1)"
