@@ -66,8 +66,7 @@ Flags (layers; default --core when none given):
                <githooks>/ (pre-commit/pre-push/commit-msg),
                <scripts>/uninstall-standards (一键卸载: 三层分类+标记核验+共享资产备份移动, v3.41.0),
                <github>/workflows/agent-governance.yml (按目标仓默认分支动态适配),
-               .agent-governance.yml, <tests>/run-tests.sh + <tests>/lib/test-harness.sh + <tests>/suites/suite-01..08 (治理自测试随强制包, §2.17.4 / v4.13.0),
-               <tests>/governance-smoke.sh (目标仓轻量冒烟自检, v4.9.0),
+               .agent-governance.yml, <tests>/governance-smoke.sh (目标仓轻量冒烟自检, v4.9.0; 源仓 run-tests.sh + suite-01..08 自 v5.2.8 起不再下发),
                <tests>/fresh-clone-check.sh (G-ENV 环境等价检查, 随强制包, v3.92.3),
                <scripts>/lib-suite-tree-fingerprint.sh (收据树指纹 lib, 随 run-tests.sh 同包, v3.79.0),
                <scripts>/lib-suite-lock.sh (全量套件工作区锁 lib, 随 run-tests.sh 同包, v3.86.0),
@@ -1389,16 +1388,20 @@ run_layer() {
       install_file - "$SCRIPTS_DIR/generate-reading-pack.sh" resources/templates/generate-reading-pack.sh 755
       install_file - "$SCRIPTS_DIR/uninstall-standards" resources/templates/uninstall-standards.sh 755
       install_file agent-governance-yml .agent-governance.yml resources/templates/agent-governance.yml
-      install_file - "$TESTS_DIR/run-tests.sh" tests/run-tests.sh 755
-      install_file - "$TESTS_DIR/lib/test-harness.sh" tests/lib/test-harness.sh 644
-      install_file - "$TESTS_DIR/suites/suite-01-core.sh" tests/suites/suite-01-core.sh 644
-      install_file - "$TESTS_DIR/suites/suite-02-install.sh" tests/suites/suite-02-install.sh 644
-      install_file - "$TESTS_DIR/suites/suite-03-session.sh" tests/suites/suite-03-session.sh 644
-      install_file - "$TESTS_DIR/suites/suite-04-gates.sh" tests/suites/suite-04-gates.sh 644
-      install_file - "$TESTS_DIR/suites/suite-05-adapter.sh" tests/suites/suite-05-adapter.sh 644
-      install_file - "$TESTS_DIR/suites/suite-06-runner.sh" tests/suites/suite-06-runner.sh 644
-      install_file - "$TESTS_DIR/suites/suite-07-adapt.sh" tests/suites/suite-07-adapt.sh 644
-      install_file - "$TESTS_DIR/suites/suite-08-infra.sh" tests/suites/suite-08-infra.sh 644
+      # v5.2.8 (CHG-188): source-only run-tests.sh + suite-01..08 are no longer shipped to target repos.
+      if [[ "$upgrade" == true && "$dry_run" != true && "${manifest_mode:-false}" != true && "$(cd "$target" && pwd)" != "$SKILL_ROOT" ]]; then
+        for _ret_f in "$TESTS_DIR/run-tests.sh" "$TESTS_DIR/lib/test-harness.sh" \
+          "$TESTS_DIR/suites/suite-01-core.sh" "$TESTS_DIR/suites/suite-02-install.sh" \
+          "$TESTS_DIR/suites/suite-03-session.sh" "$TESTS_DIR/suites/suite-04-gates.sh" \
+          "$TESTS_DIR/suites/suite-05-adapter.sh" "$TESTS_DIR/suites/suite-06-runner.sh" \
+          "$TESTS_DIR/suites/suite-07-adapt.sh" "$TESTS_DIR/suites/suite-08-infra.sh"; do
+          if [[ -f "$target/$_ret_f" ]] && { grep -qF "\"path\":\"$_ret_f\"" "$target/governance.manifest.json" 2>/dev/null || grep -qF "\"path\": \"$_ret_f\"" "$target/governance.manifest.json" 2>/dev/null || awk -F'\t' -v p="$_ret_f" '$1==p{f=1} END{exit(f?0:1)}' "$target/.dev-standards-manifest" 2>/dev/null; }; then
+            rm -f "$target/$_ret_f" && echo "pruned (retired source-only suite)  $_ret_f"
+            if [[ -f "$target/.dev-standards-manifest" ]]; then awk -F'\t' -v p="$_ret_f" '$1!=p' "$target/.dev-standards-manifest" > "$target/.dev-standards-manifest.tmp" && mv "$target/.dev-standards-manifest.tmp" "$target/.dev-standards-manifest"; fi
+          fi
+        done
+        rmdir "$target/$TESTS_DIR/suites" "$target/$TESTS_DIR/lib" 2>/dev/null || true
+      fi
       install_file - "$TESTS_DIR/fresh-clone-check.sh" tests/fresh-clone-check.sh 755
       install_file - "$SCRIPTS_DIR/lib-suite-tree-fingerprint.sh" scripts/lib-suite-tree-fingerprint.sh 755
       install_file - "$SCRIPTS_DIR/lib-suite-lock.sh" scripts/lib-suite-lock.sh 755

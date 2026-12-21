@@ -805,13 +805,14 @@ report "T48 TC-1862 v5 preflight emits zero Tier3-Retire E09/E10/E11/E17 and zer
 # E160 标注（owner: geekma 期限: 2027-06-30）：AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY=1 为 -T auto 只读决策测试缝，非门禁绕过
 _tgt_rt=$(mktemp -d); ( cd "$_tgt_rt" && git init -q && git config user.email t@t && git config user.name t && echo hi > README.md && git add -A && git commit -qm init )
 bash "$ROOT/scripts/bootstrap.sh" --all "$_tgt_rt" >/dev/null 2>&1
-( cd "$_tgt_rt" && git add -A && git commit -qm bs && echo x > app.py && echo y > tests/test_app.sh && echo z > scripts/deploy.sh && git add app.py tests/test_app.sh scripts/deploy.sh )
-_tgt_auto=$(AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY=1 bash "$_tgt_rt/tests/run-tests.sh" -T auto 2>&1); _tgt_arc=$?
-_tgt_fc=$(bash "$_tgt_rt/tests/fresh-clone-check.sh" --root "$_tgt_rt" --sections NONE 2>&1); _tgt_fcrc=$?
-_tgt_fcok=$(python3 -c 'import json; d=json.load(open("'"$_tgt_rt"'/.agent-state/fresh-clone-receipt.json")); print(1 if d.get("sections")=="NONE" and d.get("suite_rc")==0 else 0)' 2>/dev/null || echo 0)
-report "T48 TC-1863 target-repo -T auto resolves product/test/script files to NONE and fresh-clone handles sections=NONE" "0:1:0:1" "$_tgt_arc:$(printf '%s\n' "$_tgt_auto" | grep -c 'auto-resolve-only: NONE' || true):$_tgt_fcrc:$_tgt_fcok"
-_tgt_full=$(bash "$_tgt_rt/tests/run-tests.sh" 2>&1); _tgt_frc=$?
-report "T48 TC-1864 target-repo full run-tests delegates cleanly to governance-smoke" "0:1" "$_tgt_frc:$(printf '%s\n' "$_tgt_full" | grep -cE '^governance-smoke: [0-9]+ passed, 0 failed$' || true)"
+_tgt_nosrc=$([[ ! -e "$_tgt_rt/tests/run-tests.sh" && ! -e "$_tgt_rt/tests/lib/test-harness.sh" && ! -d "$_tgt_rt/tests/suites" && -x "$_tgt_rt/tests/governance-smoke.sh" ]] && echo 1 || echo 0)
+mkdir -p "$_tgt_rt/tests/suites"; echo '# old' > "$_tgt_rt/tests/suites/suite-01-core.sh"; echo '# user' > "$_tgt_rt/tests/run-tests.sh"; sed -i.bak 's|"files":\[|"files":[{"path":"tests/suites/suite-01-core.sh","sha256":"x"},|' "$_tgt_rt/governance.manifest.json" 2>/dev/null || true; rm -f "$_tgt_rt/governance.manifest.json.bak"
+( cd "$_tgt_rt" && git add -A && git commit -qm bs ); bash "$ROOT/scripts/bootstrap.sh" --upgrade "$_tgt_rt" >/dev/null 2>&1
+_tgt_pruned=$([[ ! -e "$_tgt_rt/tests/suites/suite-01-core.sh" && -f "$_tgt_rt/tests/run-tests.sh" ]] && echo 1 || echo 0)
+report "T48 TC-1863 bootstrap skips source-only suites on target repo and --upgrade prunes managed retired suites while keeping unmanaged files" "1:1" "$_tgt_nosrc:$_tgt_pruned"
+rm -f "$_tgt_rt/tests/run-tests.sh"; ( cd "$_tgt_rt" && git add -A && git commit -qm clean ); _tgt_fc=$(bash "$_tgt_rt/tests/fresh-clone-check.sh" --root "$_tgt_rt" 2>&1); _tgt_fcrc=$?
+_tgt_fcok=$(python3 -c 'import json; d=json.load(open("'"$_tgt_rt"'/.agent-state/fresh-clone-receipt.json")); print(1 if d.get("sections")=="SMOKE" and d.get("suite_rc")==0 and d.get("passed",0)>0 else 0)' 2>/dev/null || echo 0)
+report "T48 TC-1864 target-repo fresh-clone-check without run-tests.sh auto-delegates to governance-smoke (sections=SMOKE)" "0:1" "$_tgt_fcrc:$_tgt_fcok"
 rm -rf "$_tgt_rt"
 _hk_tmp=$(mktemp -d); mkdir -p "$_hk_tmp/.agents" "$_hk_tmp/scripts"; printf '#!/usr/bin/env bash\nexit 0\n' > "$_hk_tmp/scripts/session-gate.sh"; cp "$_hk_tmp/scripts/session-gate.sh" "$_hk_tmp/scripts/agent-gate"
 printf '{"hooks":{"SessionStart":[{"matcher":"","hooks":[{"type":"command","command":"bash scripts/session-gate.sh start"}]}],"PreToolUse":[{"matcher":"write_file|edit_file","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-write"}]}]}}\n' > "$_hk_tmp/.agents/hooks.json"

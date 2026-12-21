@@ -1031,7 +1031,7 @@ report "bootstrap legacy --force syncs and rebuilds manifest" 0 $?
 BT2=$(mktemp -d)
 bash "$BOOT_SRC" --guard "$BT2" >/dev/null 2>&1
 report "bootstrap guard installs enforcement package" 0 $?
-[[ -x "$BT2/scripts/agent-gate" && -x "$BT2/.githooks/pre-commit" && -x "$BT2/tests/run-tests.sh" ]]
+[[ -x "$BT2/scripts/agent-gate" && -x "$BT2/.githooks/pre-commit" && -x "$BT2/tests/governance-smoke.sh" && ! -e "$BT2/tests/run-tests.sh" ]]
 report "bootstrap guard lands executable gate+hooks+self-tests" 0 $?
 
 BT3=$(mktemp -d)

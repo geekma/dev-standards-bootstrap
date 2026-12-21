@@ -2566,7 +2566,7 @@ report "T53 TC-1691a bootstrap --all custom dirs lands ui-probe & fresh-clone-ch
 check_output "T53 TC-1691a custom --scripts-dir rewrites eval-cases in github-reviewer-rescore.yml" 'tools_c/eval-cases' "$(cat "$_r69_b/.github/workflows/github-reviewer-rescore.yml" 2>/dev/null || true)"
 check_output "T53 TC-1691a custom --tests-dir rewrites fresh-clone-check in pre-push" 'qa_c/fresh-clone-check\.sh' "$(cat "$_r69_b/.githooks/pre-push" 2>/dev/null || true)"
 check_output "T53 TC-1691a bootstrap --help --guard lists ui-probe.sh" 'ui-probe\.sh' "$(bash "$ROOT/scripts/bootstrap.sh" --help 2>&1)"
-check_output "T53 TC-1691a bootstrap --help --guard lists tests/suites" 'suites/suite-' "$(bash "$ROOT/scripts/bootstrap.sh" --help 2>&1)"
+check_output "T53 TC-1691a bootstrap --help --guard lists governance-smoke.sh" 'governance-smoke\.sh' "$(bash "$ROOT/scripts/bootstrap.sh" --help 2>&1)"
 ( cd "$_r69_b" && bash tools_c/uninstall-standards >/dev/null 2>&1 )
 report "T53 TC-1691a uninstall Tier1 removes all 6 guard libs & tests/fresh-clone-check" 0 "$([[ ! -e "$_r69_b/tools_c/evidence-round.sh" && ! -e "$_r69_b/tools_c/behavior-extract.sh" && ! -e "$_r69_b/qa_c/fresh-clone-check.sh" ]] && echo 0 || echo 1)"
 report "T53 TC-1691a uninstall Tier2 cleans untouched 01.5-rtvm-matrix.md" 0 "$([[ ! -e "$_r69_b/docs_c/templates/entry/01.5-rtvm-matrix.md" ]] && echo 0 || echo 1)"

@@ -1835,7 +1835,7 @@ grep -qF '"passed"' "$a56_gen" && a56_delegate=$(( a56_delegate + 1 ))
 report "A56 the generator delegates receipt trust to the single implementation (CHG-115)" 0 "$a56_delegate"
 
 # v3.93.0 (CHG-130) -> CHG-175 F1 single-source convergence in lib-gov-paths.sh:
-a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh run-and-stamp.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh run-tests.sh audit-docs-consistency.sh fresh-clone-check.sh lib-fastpath.py lib-gate-staged.sh lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh lib-gate-cold.sh gate-policy.tsv AGENTS.lite.md test-harness.sh suite-01-core.sh suite-02-install.sh suite-03-session.sh suite-04-gates.sh suite-05-adapter.sh suite-06-runner.sh suite-07-adapt.sh suite-08-infra.sh'
+a59_required='agent-gate lib-gov-paths.sh session-gate.sh install-hook-adapter install-ci-adapter check-standards-compliance.sh stamp-provenance.sh run-and-stamp.sh generate-reading-pack.sh behavior-extract.sh ui-probe.sh mcp-governance-server.sh lib-suite-tree-fingerprint.sh lib-suite-lock.sh shard-sum.sh evidence-round.sh audit-docs-consistency.sh fresh-clone-check.sh governance-smoke.sh lib-fastpath.py lib-gate-staged.sh lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate-ui.sh lib-gate-cold.sh gate-policy.tsv AGENTS.lite.md'
 a59_gp="$ROOT/resources/templates/lib-gov-paths.sh"
 a59_body=$(grep -m1 '\.agents/' "$a59_gp" 2>/dev/null || true)
 a59_body=${a59_body//\\/}
