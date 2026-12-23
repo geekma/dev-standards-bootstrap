@@ -1,21 +1,6 @@
 #!/usr/bin/env bash
 # suite-07-adapt.sh — domain suite module (v4.13.0, CHG-158)
-
 section_T63() {
-# ------------------------------------------------ T63 CHG-102 新面 golden（v3.78.0，REQ-1129~1139）
-# 四个面合并成节的原因：都属"本变更新增的断言面"，且各自小而独立（hook 是下发面、
-# 评测面口径是行为面、UAC 形态是收口面、台账是回填面），单开四节只会摊薄 SECTIONS 可读性。
-#   ①下发 hook golden（TC-1372）：教训 = `<githooks>/` 两个 hook 是**下发面**（bootstrap
-#     --guard 复制），却长期没有 golden——模板被改动只靠安装清单行数旁证。而 hook 里的
-#     调用串正是门禁的本地入口（`--stage ci --base` 分支门、`--stage commit-msg "$1"`
-#     归属门）：漂移 = 本地静默放过，CI 才发现。锁四件事：落点 + 可执行 + 关键调用串 +
-#     与源模板逐字节一致；另加非默认根用例（安装期路径改写必须进 hook 本体）。
-#   ②评测面取样口径（TC-1358~1360）：原按源仓 `resources/**` 取样 → 目标仓面清单为空，
-#     漂移告警**恒不触发**（fail-open）。三条用例 = 装点面可漂移 / `paths.docs` 真生效
-#     （差分：改默认 docs 不翻、改 specs 才翻） / 源仓回落不回归。
-#   ③UAC 并行形态（TC-1368/1369）：`-j` 只在**收口脚本内嵌全跑**打通，套件自身默认仍
-#     串行（receipt 语义零触碰）；此处钉静态形态，行为等价由 T9 三连跑实证承载（05 证据）。
-#   ④源层台账回填（TC-1374）：P10 缺口说明 + 回填行、P09 FU-902~945 块与 FU-943 承接行。
 if [[ -f "$BOOT_SRC" ]]; then
   t63_tpl="$ROOT/resources/templates"
   t63_bt=$(mktemp -d)
@@ -128,10 +113,6 @@ fi
 t63_p10="$ROOT/docs/project/P10-change-ledger.md"
 t63_p09="$ROOT/docs/project/P09-risk-register.md"
 # v3.91.2 (CHG-127 self-audit): these assertions read the repo's PRIVATE masters
-# (docs/ is gitignored and was reset once by the fixture write-through incident).
-# A fresh clone legitimately has no such files; a reset workspace has stubs. Judge
-# them only when the historical blocks are actually present — otherwise SKIP with
-# the reason, never fail on absent private data.
 if [[ -f "$t63_p10" && -f "$t63_p09" ]] \
    && grep -q '缺口说明' "$t63_p10" \
    && grep -q 'FU-902~945 回溯回填' "$t63_p09"; then
@@ -453,12 +434,6 @@ section_T68() {
     "$(printf '%s\n' "$t68_shard" | grep -cE '^shard-resolve-only:.* T5 T22a T16( |$)')"
   report "T68 N=6 plan covers every section exactly once" 103 \
     "$(printf '%s\n' "$t68_shard" | sed -n 's/^shard-resolve-only: //p' | tr ' ' '\n' | grep -c .)"
-  # v3.97.0 (CHG-134, REQ-1344): the plan is machine-written — the BEGIN/END
-  # markers must appear exactly once so `scripts/dev/shard-plan.sh --write` can never
-  # rewrite the wrong block, and both new source tools must route to T87 under
-  # `-T auto` (an unmapped governance tool silently falls back to a wider run).
-  # Anchored to the block's own indentation: the marker strings also appear as
-  # literals in the planner's pins, so an unanchored count would drift.
   report "T68 the shard plan block carries one BEGIN marker" 1 \
     "$(grep -c '^  # SHARD_PLAN_6_BEGIN$' "$ROOT/tests/run-tests.sh")"
   report "T68 the shard plan block carries one END marker" 1 \

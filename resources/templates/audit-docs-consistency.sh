@@ -1085,12 +1085,24 @@ if [[ -d "$PROJECT_DIR" ]]; then
   # 编号序：取「有 09 的最大编号」目录（先按数字后缀、再按前缀），任何 touch/
   # restore 都不翻转结论）。
   g9_ledger=0
-  latest_chg=$(ls -1d "$CHANGES"/*/ 2>/dev/null | while read -r cd2; do cd2=${cd2%/}; [[ -s "$cd2/09-changelog.md" ]] && printf '%s\n' "$cd2"; done | grep -E '/(CHG|BUG|BATCH)-[0-9]+$' \
-    | awk -F/ '{n=$NF; num=n; sub(/^.*-/, "", num); pre=n; sub(/-[0-9]+$/, "", pre); printf "%010d\t%s\t%s\n", num+0, pre, n}' \
-    | sort -k1,1n -k2,2 | tail -1 | awk -F'\t' '{print $3}')
+  latest_chg=$(
+    for cd2 in "$CHANGES"/*; do
+      [[ -d "$cd2" ]] || continue
+      n=${cd2##*/}
+      [[ "$n" =~ ^(CHG|BUG|BATCH)-[0-9]+$ ]] || continue
+      cf="$cd2/09-changelog.md"
+      [[ -s "$cf" ]] || { cf="$cd2/05-delivery.md"; [[ -s "$cf" ]] && grep -qE '^##[[:space:]]+CHG-[0-9]+([[:space:]]|$)' "$cf"; } || continue
+      num=${n##*-}
+      if [[ "$n" == BATCH-* ]]; then
+        num=$(grep -oE '^##[[:space:]]+CHG-[0-9]+' "$cf" | grep -oE '[0-9]+$' | sort -n | tail -1 || true)
+        num=${num:-0}
+      fi
+      printf '%s\t%s\n' "$num" "$cf"
+    done | sort -t $'\t' -k1,1n -k2,2 | tail -1 | cut -f2-
+  )
   if [[ -n "$latest_chg" ]]; then
-    grep -q "项目总册回填清单" "$latest_chg/09-changelog.md" || g9_ledger=1
-    report "G9 latest change carries 项目总册回填清单 ($(basename "$latest_chg"))" 0 "$g9_ledger"
+    grep -q "项目总册回填清单" "$latest_chg" || g9_ledger=1
+    report "G9 latest change carries 项目总册回填清单 ($(basename "$(dirname "$latest_chg")"))" 0 "$g9_ledger"
   else
     report "G9 latest-change ledger check VACUOUS SKIP — no change dirs with 09 yet" ok ok
   fi

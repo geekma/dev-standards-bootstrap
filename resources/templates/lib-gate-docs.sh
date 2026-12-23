@@ -55,11 +55,6 @@ validate_dimensional_begin() { # <change-dir>
   fi
   return 0
 }
-# v3.89.0 (CHG-117, DES-1960): E113 TC-landing extracted from
-# validate_dimensional_stop — same scan, same single die literal, two
-# callers: the stop lane (require-section=0 keeps the legacy soft warn for 04
-# files without the section) and the testplan stage gate (require-section=1
-# demands the section before source edits).
 tc_landing_check() { # <04-file> <require-section:0|1>
   local f="$1" req="$2" tcl tc_path tc_id e113
   if grep -q '^## TC 落点清单' "$f" 2>/dev/null; then
@@ -103,10 +98,6 @@ entry_gate_docs_present() { # <id> — narrowed begin face (v3.89.0, DES-1960)
   # SAME content checks as the legacy full gate, just scoped to three docs.
   required_docs_present "$1" entry
 }
-# v3.91.5 (2026-10-27 user directive): stage delivery, not post-hoc backfill.
-# A stage gate may only open when the PREVIOUS stage's deliverables are actually
-# on disk — including the RTVM row it owes. Placeholder shapes (<REQ-xxx>) do
-# not count; only numbered ids do.
 rtvm_has() { # <file> <REQ|DES|T|TC> -> 0 when a numbered id exists (rtvm.json preferred)
   local f="$1" dim="$2" rj="$(dirname "$1")/rtvm.json" src
   if [[ -s "$rj" ]] && command -v rtvm_json_has >/dev/null 2>&1; then rtvm_json_has "$rj" "$dim"; return $?; fi
@@ -123,11 +114,6 @@ rtvm_has() { # <file> <REQ|DES|T|TC> -> 0 when a numbered id exists (rtvm.json p
     *) return 0 ;;
   esac
 }
-# v3.91.6 (CHG-127, user directive 2026-10-27): every artifact declares BOTH its
-# delivery trigger (when it is produced + which stage consumes it) and its
-# background input (which upstream artifact + business/requirement context was
-# actually read before the stage started). PMP chain rule — the next stage's
-# input IS the previous stage's output — is enforced here, not narrated.
 marker_text() { # <file> <label> -> the marker line's payload (empty when absent)
   # Use `(：|:)` alternation, never a multibyte bracket class — the latter
   # silently fails under LANG=C (regression-pinned).
@@ -147,10 +133,139 @@ delivery_markers_ok() { # <file> -> 0 when 交付触发点 + 背景输入 both c
 marker_cites() { # <file> <upstream-anchor ERE> -> 0 when 背景输入 names that input
   grep -qE "$2" <(marker_text "$1" "背景输入")
 }
+light_verify_result_ok() { # <03-verify.md> — the final recorded run must succeed
+  [[ -s "$1" ]] || return 1
+  awk '
+    /^## .*实跑原始输出|^## .*执行记录/ { section=1; fence=0; next }
+    section && /^## / { section=0 }
+    section && /^[[:space:]]*```/ {
+      if (fence) { valid=(command && result == "0" && !failed); fence=0 }
+      else { fence=1; command=0; result=""; failed=0; seen_exit=0; valid=0 }
+      next
+    }
+    section && fence && /^[[:space:]]*(cmd|command)[=:]/ {
+      command=($0 ~ /[=:][[:space:]]*[^[:space:]]/ && $0 !~ /<[^>]*>/)
+      result=""; failed=0; seen_exit=0
+    }
+    section && fence && /^[[:space:]]*exit_code[[:space:]]*[=:]/ {
+      if (seen_exit++ || $0 !~ /^[[:space:]]*exit_code[[:space:]]*[=:][[:space:]]*[0-9]+[[:space:]]*$/) failed=1
+      result=$0; sub(/^.*[=:][[:space:]]*/, "", result); sub(/[[:space:]]+$/, "", result)
+    }
+    section && fence && /(^|[[:space:]])(FAIL|ERROR|FAILED)([[:space:]:]|$)/ { failed=1 }
+    END { exit !(valid && !fence) }
+  ' "$1"
+}
+stage_plan_text() { # <verify file> — exclude execution results from the plan
+  _hol_no_comments "$1" | awk '
+    /^[[:space:]]*(```|~~~)/ {
+      line=$0; sub(/^[[:space:]]*/, "", line); ch=substr(line,1,1)
+      match(line,/^`+|^~+/); n=RLENGTH
+      if (!fence) { fence=ch; size=n }
+      else if (ch==fence && n>=size && substr(line,n+1) ~ /^[[:space:]]*$/) fence=""
+      next
+    }
+    fence { next }
+    /^##[[:space:]]/ { skip=($0 ~ /(执行记录|实跑原始输出|测试结果)/) }
+    !skip && NF
+  '
+}
+stage_id_re() { printf '(^|[^A-Za-z0-9_-])%s([^A-Za-z0-9_-]|$)' "$1"; }
+# v5 stages share files, so validate their sections before issuing a receipt.
+v5_stage_check() { # <stage> <dir>
+  local st="$1" d="$2" f req specs matrix
+  case "$st" in
+    spec)
+      f="$d/01-brief.md"
+      specs=$(awk -F'|' '
+        function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+        /^\|/ {
+          a=trim($2); b=trim($3); c=trim($4)
+          if (a=="REQ" && b=="描述" && c ~ /^验收/) { table=1; next }
+          if (table && a ~ /^:?-+:?$/) next
+          if (table && a ~ /^REQ-[0-9]+$/) {
+            if (NF!=5 || b=="" || c=="" || b ~ /<[^>]*>|待填|TBD/ || c ~ /<[^>]*>|待填|TBD/ || seen[a]++) bad=1
+            else { print a; n++ }
+            next
+          }
+          table=0
+        }
+        !/^\|/ { table=0 }
+        END { if (!n || bad) exit 1 }
+      ' "$f" 2>/dev/null) || stage_gate_fail "G-规格门 (spec)" "brief lacks a complete, unique REQ description and acceptance row" "a REQ table with descriptions and acceptance criteria"
+      [[ "$(req_seq_gaps "$f" REQ)" == 0 ]] && rtvm_json_validate "$d/rtvm.json" \
+        || stage_gate_fail "G-规格门 (spec)" "REQ numbering or RTVM is invalid" "continuous REQ rows and valid rtvm.json"
+      delivery_markers_ok "$f" && marker_cites "$f" 'P01|P12|业务' \
+        || stage_gate_fail "G-规格门 (spec)" "brief lacks upstream context" "delivery and background markers"
+      validate_entry_confirmation "$(active_change)" "$d"
+      [[ "$(json_field "$(cat "$d/rtvm.json")" change_id)" == "$(active_change)" ]] \
+        || stage_gate_fail "G-规格门 (spec)" "RTVM belongs to another change" "matching change_id"
+      matrix=$(_rtvm_row_check_awk rows "$d/rtvm.json") || stage_gate_fail "G-规格门 (spec)" "invalid RTVM rows" "complete mappings"
+      [[ -n "$matrix" ]] || stage_gate_fail "G-规格门 (spec)" "RTVM has no rows" "complete mappings"
+      while IFS= read -r req; do
+        awk -F'\t' -v r="$req" '$1==r {found=1} END{exit !found}' <<< "$matrix" \
+          || stage_gate_fail "G-规格门 (spec)" "$req has no RTVM row" "an aligned rtvm.json row"
+      done <<< "$specs"
+      while IFS=$'\t' read -r req _; do
+        grep -qxF "$req" <<< "$specs" || stage_gate_fail "G-规格门 (spec)" "$req has no brief requirement" "aligned REQ and RTVM rows"
+      done <<< "$matrix"
+      ;;
+    design)
+      f="$d/02-design.md"
+      for req in '业务影响' '风险' '回滚策略' '既有范式关系' '历史相似检索'; do
+        if ! awk -v k="$req" '
+          index($0,k) && (/^#+[[:space:]]/ || /^[[:space:]]*[-*]/) {
+            l=$0; sub(/^[^:：]*[:：]/,"",l); if (l != $0 && l ~ /[^ <>`*[:space:]]/ && l !~ /<[^>]*>|待填|TBD/) ok=1
+            active=($0 ~ /^#+[[:space:]]/); next
+          }
+          active && /^#+[[:space:]]/ { active=0 }
+          active && /[^-#*[:space:]]/ && !/<[^>]*>|待填|TBD/ { ok=1 }
+          END { exit !ok }' "$f" 2>/dev/null; then
+          stage_gate_fail "G-设计门 (design)" "02 has no completed $req" "a concrete $req assessment"
+        fi
+      done
+      rtvm_json_has "$d/rtvm.json" DES && rtvm_json_has "$d/rtvm.json" T \
+        || stage_gate_fail "G-设计门 (design)" "RTVM lacks design or task rows" "DES and T mappings"
+      while IFS=$'\t' read -r req des task tc _; do
+        [[ "$des" =~ ^DES-[0-9]+$ && "$task" =~ ^T-?[0-9]+$ ]] \
+          || stage_gate_fail "G-设计门 (design)" "$req lacks a design or task ID" "DES and T mappings"
+        grep -qE "$(stage_id_re "$des")" < <(grep -E "$(stage_id_re "$req")" < <(grep -vE '<[^>]*>|^>' "$f")) \
+          || stage_gate_fail "G-设计门 (design)" "$req lacks its $des link" "a design linked to each requirement"
+        grep -qE "$(stage_id_re "$task")" < <(grep -E "$(stage_id_re "$req")" "$f") || stage_gate_fail "G-设计门 (design)" "$req lacks its task" "a task for each requirement"
+      done < <(_rtvm_row_check_awk rows "$d/rtvm.json")
+      ;;
+    testplan)
+      f="$d/03-verify.md"
+      rtvm_json_has "$d/rtvm.json" TC || stage_gate_fail "G-测试门 (testplan)" "RTVM lacks TC" "mapped test cases"
+      while IFS=$'\t' read -r req des task tc _; do
+        [[ "$tc" != "-" ]] || stage_gate_fail "G-测试门 (testplan)" "$req lacks TC" "a mapped test case"
+        for t in $(printf '%s' "$tc" | tr ',' ' '); do
+          grep -qE 'cmd:[[:space:]]*[^<[:space:]].*expect:[[:space:]]*[^<[:space:]]' < <(grep -E "$(stage_id_re "$t")" < <(grep -E "$(stage_id_re "$req")" < <(stage_plan_text "$f"))) \
+            || stage_gate_fail "G-测试门 (testplan)" "$req / $t lacks a command or expectation" "a planned command and expected result"
+        done
+      done < <(_rtvm_row_check_awk rows "$d/rtvm.json")
+      ;;
+  esac
+}
 stage_gate_check() { # <spec|design|testplan> — active-change scoped, disk anchors only
-  local stage="$1" id d gaps
+  local stage="$1" id d gaps risk previous=""
   id=$(active_change)
   d=$(change_dir "$id")
+  if is_v5_core_layout "$d"; then
+    case "$stage" in
+      design) stage_receipt_valid "$id" spec || stage_gate_fail "G-设计门 (design)" "spec receipt missing or stale" "run --stage spec" ;;
+      testplan) stage_receipt_valid "$id" design || stage_gate_fail "G-测试门 (testplan)" "design receipt missing or stale" "run --stage design" ;;
+    esac
+    v5_stage_check "$stage" "$d"
+    record_stage_receipt "$id" "$stage"
+    echo "agent-gate: stage gate $stage green ($id)"
+    return 0
+  fi
+  risk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level)
+  if [[ "$risk" == L2 || "$risk" == L3 ]]; then
+    case "$stage" in design) previous=spec ;; testplan) previous=design ;; esac
+    [[ -z "$previous" ]] || stage_receipt_valid "$id" "$previous" \
+      || stage_gate_fail "G-阶段门 ($stage)" "$previous receipt missing or stale" "run --stage $previous"
+  fi
   case "$stage" in
     spec)
       [[ -s "$(dp "$d" 01-spec.md)" ]] \
@@ -228,17 +343,6 @@ stage_gate_check() { # <spec|design|testplan> — active-change scoped, disk anc
   record_stage_receipt "$id" "$stage"
   echo "agent-gate: stage gate $stage green ($id)"
 }
-# v3.68.0 (CHG-043): G13/G14 stop lane — the delivery backstop for the
-# reference-corruption incident class (all downstream checks validated against
-# a lossy transcription; nobody compared back to the approved origin artifact):
-# declared-missing behaviors (E101), three-way reconciliation orphans (E102),
-# demo-script replay evidence (E103), per-UJ runtime evidence (E104), review
-# journey evidence (E107), waiver transitivity (E108). Prints upstream-error
-# counters on success (all-zero is a danger signal — playbook stage 8).
-# v3.71.0 (CHG-046, REQ-1090): stop-lane shift enforcement — closes the GATE-E89
-# blind spot (E89 fires only at begin; same-change long sessions never re-run
-# begin). v3.91.7 (CHG-127): extracted into a single function so `--stage shift`
-# (pre-push) reuses the SAME die site — push no longer bypasses handoff.
 shift_gate_check() { # <change-id> — E112 single die site
   local id="$1" d lastd lc l_started l_delivered ch
   d=$(change_dir "$id")
@@ -345,18 +449,12 @@ validate_dimensional_stop() { # <change-dir>
         e104_msg="05 lacks runtime evidence row for $uj (HTTP/响应体/DB/快照/点击链路/截图/几何断言 + timestamp, grep-verifiable) — incident-hardened delivery gate (standards §2.5 stage 7, v3.68.0/v3.99.1)"
       elif ! grep -E "$uj.*(DB|响应体|快照|点击链路|截图|几何断言)" "$res05" >/dev/null 2>&1 \
         && ! grep -E "$uj.*([^A-Za-z0-9_][0-9]+(\.[0-9]+)?(ms|s)([^A-Za-z0-9_]|$)|(耗时|max-time)(:|：|=|[[:space:]])*[0-9]+)" "$res05" >/dev/null 2>&1; then
-        # v4.5.0/v4.5.1 (CHG-149/150, REQ-1388/1402): bare HTTP 200 masks 90s+ hung/empty pages —
-        # a UJ row matching HTTP must also carry body/DOM/interaction evidence
-        # (DB/响应体/快照/点击链路/截图/几何断言) or an explicit numeric latency/timeout measure.
         e104_msg="05 runtime evidence for $uj relies on bare HTTP without body/DOM/click-chain/screenshot or latency measure — HTTP 200 alone cannot prove availability (standards §0.6/§2.5 stage 7, v4.5.0)"
       fi
       [[ -z "$e104_msg" ]] || die_e104 "$e104_msg"
     done <<EOF
 $ujs
 EOF
-    # v4.5.0 (CHG-149, REQ-1385): GATE-E161 outbound exit inventory (conditional
-    # on section presence so legacy fixtures stay green; once present, every row
-    # must bind to UJ-xxx / 豁免 / 降级 without placeholders).
     local osec="" e161_msg="" _kv_o=""
     osec=$(awk '/^##+ .*出站出口/{f=1;next} f && /^## /{exit} f{print}' "$spec" 2>/dev/null \
       | sed 's/<!--[^>]*-->//g' || true)
@@ -372,9 +470,6 @@ EOF
       fi
       [[ -z "$e161_msg" ]] || die "GATE-E161: $e161_msg"
     fi
-    # v4.5.0 (CHG-149, REQ-1386): GATE-E162 entry-owns-exit delivery completeness —
-    # forbid marking 已交付 while an exposed downstream page is hung/unreachable
-    # or deferred via 挂接待其 owner without entry degradation or blocking status.
     local c09; c09=$(dp "$d" 09-changelog.md)
     if [[ -s "$c09" ]]; then
       local _c09_t="" _e162_all="" _deliv_kv="" _down_kv="" _deg_kv=""
@@ -403,9 +498,6 @@ EOF
         || e107="07 运行时走查 lacks a traceable ses-/task- id"
     fi
     if [[ -z "$e107" ]]; then
-      # v3.99.1: section-scoped read (whole-file grep would false-green on an
-      # unrelated 07 section mentioning 截图). awk slices the 运行时走查 section;
-      # herestring greps avoid the pipefail/SIGPIPE false-red (CHG-127 lesson).
       local _kv_self="" _kv_miss="" _kv_vpack="" _kv_gap="" _kv_verd=""
       jsec=$(awk '/^## .*运行时走查/{f=1;next} f && /^## /{exit} f{print}' "$res07" 2>/dev/null)
       _kv_self=$(kv_field "$jsec" "self_evidence")
@@ -416,9 +508,6 @@ EOF
         || grep -qE '截图|浏览器|视觉证据包' <<< "$jsec" \
         || { grep -q '工具面缺失' <<< "$jsec" && grep -q '视觉证据包' <<< "$jsec"; } \
         || e107="07 「运行时走查」节内 lacks a self-produced evidence marker (截图/浏览器), and no 工具面缺失声明+视觉证据包补偿 pair — 走查证据须评审会话自产 (session-produced), 结论所见即所评 (standards §2.5 stage 8, v3.99.1)"
-      # v4.5.0 (CHG-149, REQ-1387): compensation coverage reconciliation — when
-      # 工具面缺失 compensation reports a non-empty uncovered gap, 07 must not
-      # conclude bare PASS/通过 (must be 有条件通过/CONDITIONAL/退回).
       _kv_gap=$(kv_field "$jsec" "compensation_uncovered_gap")
       if [[ -z "$e107" ]] && { [[ "$_kv_miss" == "true" ]] || grep -q '工具面缺失' <<< "$jsec"; } \
         && { [[ "$_kv_gap" =~ ^(non_empty|non-empty|open|pending)$ ]] || grep -qE '未覆盖差集.*(非空|待补|未覆盖)|差集非空' <<< "$jsec"; }; then
@@ -433,11 +522,6 @@ EOF
     fi
     [[ -z "$e107" ]] \
       || die "GATE-E107: $e107 (standards §2.5 stage 8, v3.68.0/v3.99.1)"
-    # v3.71.0 (CHG-046, REQ-1087): restoration-assertion gate — the E92–E98/E104
-    # family checks artifact EXISTENCE only (external-project retro: five review rounds
-    # all returned "build+unit green ≠ done"); the restoration bar must be
-    # machine-checkable. 05 carries 「还原度断言」: either a waiver declaration
-    # or a pointer to a real test file (exists + a test-assertion marker).
     local ra ra_file e110=""
     ra=$(grep -E '^[[:space:]]*-[[:space:]]*\*\*还原度断言\*\*(：|:)' "$res05" 2>/dev/null | head -1 || true)
     if [[ -z "$ra" ]]; then
@@ -464,18 +548,7 @@ EOF
   _sg_id=$(active_change_quiet)
   [[ -n "$_sg_id" ]] || _sg_id=$(basename "$d")
   shift_gate_check "$_sg_id"
-  # v3.71.0 (CHG-046, REQ-1091): TC-landing gate — blocks "test planning posing
-  # as tests" (external-project retro: 04 promised ~25 test files, zero materialized).
-  # v3.89.0 (CHG-117, DES-1960): the row-level scan moved into tc_landing_check
-  # so the testplan stage gate reuses the SAME die site (E113 single-source).
-  # 「人工」-typed entries are skipped (manual walkthroughs have no executable
-  # file); automated entries must point at an existing file carrying a
-  # test-assertion marker.
   tc_landing_check "$(dp "$d" 04-test-scripts.md)" 0
-  # G14d waiver transitivity (v3.70.0，CHG-045 收窄)：①「行为豁免」表行只允许出现在
-  # 01-spec「拆除/豁免登记簿」节内——节外豁免行直接 E108（堵"节外豁免行躲检"）；
-  # ②触真实业务链的节内豁免行须行内同时含 00.5 引用与「确认」——静默扩大豁免范围
-  # 是本门禁族要杀的语义漂移失效形态。单一 die 点（码唯一性）。
   e108=""
   led=$(awk '/^#{1,6} /{f=($0 ~ /拆除\/豁免登记簿/); next} f' "$spec")
   if grep -qE '^\|.*行为豁免' <(awk '/^#{1,6} /{f=($0 ~ /拆除\/豁免登记簿/); next} !f' "$spec"); then
@@ -502,10 +575,6 @@ EOF
   fi
   return 0
 }
-# v3.68.0 (CHG-043): resolve the active change and run the G13/G14 BEGIN lane
-# at staged/stop as well — begin gates them before coding, this catches
-# mid-flight anchor rot (prototype edited after extraction) at commit staging
-# and re-verifies at delivery. Dormant without an active change.
 validate_dimensional_active() {
   local af id d
   af=$(git rev-parse --git-path agent-governance/active-change 2>/dev/null || true)
@@ -516,9 +585,6 @@ validate_dimensional_active() {
   [[ -n "$d" && -d "$d" ]] || return 0
   validate_dimensional_begin "$d"
 }
-# v3.55.0 (CHG-068): communication-first gate semantics, single source —
-# shared by validate_artifact_content (GATE-E83 die) and the check-confirm
-# subcommand (exit-code protocol). Sets CONFIRM_REASON ("" = confirmed).
 confirmation_gate_reason() { # <id> <dir>
   local id="$1"
   local d="$2"
@@ -548,20 +614,10 @@ confirmation_gate_reason() { # <id> <dir>
         scope05=$(awk -v cur="^##[[:space:]]+${id}([[:space:]]|\$)" '$0 ~ cur {f=1; next} f' "$comm05")
       fi
     else
-      # v3.61.1 (FU-916): message no longer presumes batch membership — this
-      # branch fires whenever 00-intent carries the anchor, even for a
-      # single-member/独立 directory; the roster-accurate wording lives in the
-      # roster branch below.
       CONFIRM_REASON="$id declares a ## $id anchor in ${intent_f##*/} (batch-shaped) but its own ## $id anchor is missing in $comm05 — fail-closed: sibling/absent confirmations never count (§2.17.2d)"
       return 0
     fi
   else
-    # v3.61.1 (CHG-078, FU-913 closure): member detection now follows the
-    # authoritative roster (same source as GATE-E86) instead of the 00-intent
-    # anchor scan — a multi-member batch member without its own 00.5 anchor
-    # used to fall back to whole-file scope here (a sibling's confirmation
-    # could satisfy this gate). Independent dirs / single-member batches keep
-    # the whole-file fallback: the file IS this change's scope.
     local others05b
     others05b=$( (change_ids_in_dir "$d" | grep -vx "$id" || true) | sort -u | tr '\n' '|')
     others05b="${others05b%|}"
@@ -589,10 +645,6 @@ confirmation_gate_reason() { # <id> <dir>
     CONFIRM_REASON="no user-overall-confirmation marker under 用户整体确认记录 in $comm05"
   fi
   [[ -z "$CONFIRM_REASON" ]] || return 0
-  # v3.60.0 (REQ-1009): five-element substance extension — a bare
-  # confirmation marker on an otherwise hollow 00.5 must not pass (the
-  # round-1 communication carries 需求理解/影响/风险/方案/测试思路 per
-  # §2.17.2d). L0 single-line declaration stays exempt (checked above).
   if [[ "$risk05" != "L0" ]]; then
     local a05
     for a05 in 影响范围 风险 候选方案与取舍 测试思路; do
@@ -675,10 +727,6 @@ validate_entry_content() { # <id> — shared by the entry gate and the full gate
     || die_e04 "$d/00-intent.md missing expected-outcome section (A-layer acceptance, standards §2.5)"
   grep -q "开放问题" "$(dp "$d" 00-intent.md)" \
     || die_e05 "$d/00-intent.md missing open-questions section (A-layer acceptance, standards §2.5)"
-  # v3.52.0 communication-first gate (standards §2.17.2d): 00.5 must exist and
-  # carry a non-empty user-overall-confirmation record before any batch doc
-  # body or source edit. Semantics live in confirmation_gate_reason (single
-  # source, shared with the check-confirm subcommand, v3.55.0).
   validate_entry_confirmation "$id" "$d"
 }
 validate_artifact_content() {
@@ -693,9 +741,6 @@ validate_artifact_content() {
     || die_e06 "$d/01-spec.md has no REQ- numbering (A-layer acceptance, standards §2.5)"
   grep -qE "DES-[0-9]+" "$(dp "$d" 03-modification-plan.md)" \
     || gate_soft GATE-E07 "$d/03-modification-plan.md has no DES- numbering (A-layer acceptance, standards §2.5)"
-  # v3.84.0 (CHG-111, REQ-1165, N4): every new write path must declare its
-  # relation to existing same-family implementations (reuse + anchor, or why
-  # different). Comment legends don't count — strip before grep (E93 lesson).
   grep -q "既有范式关系" <(sed 's/<!--[^>]*-->//g' "$(dp "$d" 03-modification-plan.md)" 2>/dev/null) \
     || gate_soft GATE-E122 "$d/03-modification-plan.md missing 既有范式关系 section or declaration (standards §2.5 stage 3, v3.84.0 CHG-111)"
   grep -qE "TC-[0-9]+" "$(dp "$d" 04-test-scripts.md)" \
@@ -725,18 +770,8 @@ validate_artifact_content() {
   # v3.48.0 (CHG-058): 延伸发现即时落盘（标题或"未发现"声明行均含关键词）
   require_section_or_decl "$(dp "$d" 02-code-impact-analysis.md)" "延伸发现" \
     || gate_soft GATE-E80 "$d/02-code-impact-analysis.md missing 延伸发现 section (A-layer, standards §2.5 stage 2, v3.48.0; renumbered from E15 in v3.48.1, CHG-060 — E15/E16 collide with pre-existing stage-3 codes)"
-  # v3.54.0 (CHG-067, REQ-998): stage-2 历史相似检索 step machine-checked like
-  # its sibling 延伸发现 (E80) — section heading OR an explicit
-  # 未命中（<检索词>） declaration line. Single die point keeps code uniqueness.
   require_section_or_decl "$(dp "$d" 02-code-impact-analysis.md)" "历史相似检索" '未命中（[^）]+）' \
     || gate_soft GATE-E84 "$d/02-code-impact-analysis.md missing 历史相似检索 section (or 未命中（检索词） declaration) (A-layer, standards §2.5 stage 2, v3.54.0 CHG-067)"
-  # v3.94.0 (CHG-131, REQ-1314): dispatch contract v2 — five labels, real
-  # values (placeholders are not declarations). The v2 lane runs OUTSIDE the
-  # 直接实施/未拆任务 exemption below (review F1): an exemption from task
-  # breakdown must not silently bypass the dispatch input contract. Changes
-  # WITHOUT the dispatch_contract field keep the v3.39.0 substring judgement:
-  # tightening it would red every pre-v3.94 artifact set and fixture at once.
-  # ONE die site per E-code: every E17 branch passes its detail here.
   e17_refuse() { gate_soft GATE-E17 "$d/03.5-tasks.md $1 (A-layer, standards §2.2 input contract; ref: standards §2.2 / review-intelligence §2 / CHG-131)"; }
   dc=$(sed -n 's/.*"dispatch_contract"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$d/00-governance.json" 2>/dev/null | head -1 || true)
   if [[ "$dc" == "v2" && "${AGENT_GUARD_DISPATCH_CONTRACT:-v2}" != "v1" ]]; then
@@ -764,10 +799,6 @@ validate_artifact_content() {
     grep -q "里程碑" "$(dp "$d" 03.5-tasks.md)" \
       || gate_soft GATE-E16 "$d/03.5-tasks.md missing milestone (里程碑) info (A-layer, standards §2.5 stage 3)"
     if [[ "$dc" != "v2" ]]; then
-      # v3.39.0 (CHG-041): review/test subagents must receive their evidence
-      # pack from the orchestrator, not re-explore the repo for it. The
-      # legacy field is only demanded on non-trivial task lists — the
-      # lightweight one-line channel above stays exempt.
       grep -q "评审输入" "$(dp "$d" 03.5-tasks.md)" \
         || e17_refuse "missing review-input (评审输入) field (v3.39.0)"
     elif [[ "${AGENT_GUARD_DISPATCH_CONTRACT:-v2}" == "v1" ]]; then
@@ -782,12 +813,6 @@ validate_artifact_content() {
     # v2 with the env unset: the five labels were already enforced above,
     # outside this exemption — nothing left to check here.
   fi
-  # v3.67.0 (CHG-090, REQ-1053): requirements carry UX when the change touches a
-  # user-visible interface — every REQ block must anchor to a UJ-xxx user task.
-  # Block = from a REQ- mention to the next REQ-/top-level section; the anchor
-  # may sit on the REQ line itself or on a later line inside the block (template
-  # form: `**挂靠 UJ**：UJ-001`). An unfilled `UJ-xxx` placeholder anchor fails.
-  # Non-UI changes stay exempt (conditional gate keyed off 01-spec ui_change).
   if [[ -s "$(dp "$d" 01-spec.md)" ]] && ui_change_true "$(dp "$d" 01-spec.md)"; then
     unanchored=$(awk '
       /REQ-[0-9A-Za-z]+/ { if (pending && !anchored) bad++; pending=1 }
@@ -798,9 +823,6 @@ validate_artifact_content() {
     [[ "$unanchored" == 0 ]] \
       || gate_soft GATE-E90 "$d/01-spec.md declares ui_change: true but $unanchored REQ block(s) carry no UJ-xxx anchor (A-layer, standards §2.5 stage 1, v3.67.0)"
   fi
-  # v3.69.0 (CHG-044): G13/G14 begin lane — G14e element dimension ships inside
-  # the same inventory (kind=element rows; word table = behavior-extract.sh
-  # header, single source — A43 forbids copying it into narrative layers).
   validate_dimensional_begin "$d"
 }
 # Placeholder owner values are governance debt, not a real assignment: an
@@ -813,22 +835,7 @@ reject_placeholder_owner() { # file field value
     PENDING|TODO|TBD|*待定*) die "GATE-E18: $file field '$field' must name a concrete owner (placeholder '$value' rejected)" ;;
   esac
 }
-# v3.17.0 file provenance (standards §1.1). The block is written by
-# scripts/stamp-provenance.sh from the RUNNING ENVIRONMENT (git identity,
-# hostname, platform, UTC time) — values a hand-writer cannot know, which is
-# exactly what makes them evidence rather than a claim. What a gate can check is
-# therefore: the block exists, its fields are filled, `generated_at` looks like a
-# real ISO date, and `generated_by` names the script — a hand-written block
-# naming itself something else fails here. Truthfulness of `author` itself is not
-# machine-verifiable; the producer requirement is what narrows the gap.
 provenance_block() { # file -> block lines, or empty
-  # v3.62.2 (CHG-082, REQ-1029): fence-aware extraction. The old sed range
-  # grabbed EVERY `<!-- provenance`..`-->` span — a fenced EXAMPLE block in
-  # the document body (docs showing what a block looks like) was extracted
-  # instead of (or in addition to) the real block. ``` state tracking keeps
-  # the real block (never inside a fence: it is written right after the H1)
-  # and ignores fenced sample markers; \r is tolerated on read (CRLF files)
-  # without rewriting the file.
   awk '
     { sub(/\r$/, "") }
     !inblk && /^[[:space:]]*```/ { infence = !infence; next }
@@ -861,11 +868,7 @@ validate_governance_state() {
   d=$(change_dir "$id")
   [[ -d "$change_root/$id" ]] || { [[ "$(git diff --cached --name-status -- "$change_root/$id" 2>/dev/null | head -1 | cut -f1)" == D ]] && d="$change_root/$id"; }   # own dir deleted in this commit: no batch fallback (else E24 is under-reported)
   file="$d/00-governance.json"
-  [[ -s "$file" ]] || die "GATE-E24: missing required artifact: $file"
-  # CHG-121 (batch 0): structural validation. 12/12 batch rosters failed an
-  # external json.load (bare concatenated objects); the internal reader tolerates
-  # that shape, so the breakage stayed invisible. Brace/quote parity plus a
-  # read-back per declared id turns it into a loud refusal.
+  [[ -s "$file" ]] || artifact_error "missing required artifact: $file"
   local _opens _closes _quotes _gid _bad=""
   _opens=$(tr -cd '{' < "$file" 2>/dev/null | wc -c | tr -d ' ')
   _closes=$(tr -cd '}' < "$file" 2>/dev/null | wc -c | tr -d ' ')
@@ -893,11 +896,6 @@ validate_governance_state() {
   [[ "$declared_id" == "$id" ]] || die "GATE-E26: $file must declare change_id '$id'"
   risk=$(json_field "$rec" risk_level)
   [[ "$risk" =~ ^L[0-3]$ ]] || die "GATE-E27: $file must declare risk_level L0, L1, L2, or L3"
-  # v3.18.0 change batches are L0/L1 ONLY (standards §1.1). Bundling weakens the
-  # per-change evidence boundary — artifacts of several changes share one file —
-  # which is tolerable for low-risk work and not for anything needing role
-  # independence or release authorization. Enforced here, on the record, so it
-  # cannot be bypassed by simply dropping artifacts into a BATCH-*/ directory.
   if is_batch_dir "$d" && [[ "$risk" != L0 && "$risk" != L1 ]]; then
     die_e28 "$d is a change batch but '$id' declares risk_level $risk — batches are L0/L1 only; move '$id' to $change_root/$id/ (standards §1.1)"
   fi
@@ -919,12 +917,6 @@ validate_governance_state() {
     fi
     scope_resolved=1
   else
-    # v3.61.0 (FU-912): fail-closed alignment with GATE-E83. A batch member
-    # without its own anchor section used to fall back to whole-file scope,
-    # letting a sibling's placement declaration satisfy this gate (fail-open
-    # asymmetry). Multi-member batch + missing anchor => die; independent dir
-    # (or single-member batch) whole-file fallback is the legitimate form and
-    # stays (the file IS this change's scope, no ambiguity).
     others_i=$( (change_ids_in_dir "$d" | grep -vx "$id" || true) | sort -u | tr '\n' '|')
     others_i="${others_i%|}"
     if [[ -n "$others_i" ]]; then
@@ -944,14 +936,6 @@ validate_governance_state() {
     [[ -n "$reason86" ]] || [[ "$risk" =~ ^L[01]$ ]] || reason86="'$id' risk $risk cannot declare BATCH placement — batches are L0/L1 only"
   elif grep -q '独立目录' <<< "$decl86"; then
     is_batch_dir "$d" && reason86="'$id' declares 独立目录 placement but lives in batch dir $d — declaration and directory disagree"
-    # v3.62.2 (CHG-082, REQ-1028): L0/L1 must never declare independent
-    # placement — standards §1.1 first-of-day rule (v3.61.2) makes the day
-    # batch the ONLY legal form for L0/L1, both forward (a same-day batch
-    # exists and must be joined) and reverse (no batch yet: the FIRST L0/L1
-    # of the day creates it). E73 enforces this on directory reality at
-    # begin only; this declaration-level check closes the reverse direction
-    # and the stop/CI paths (validate_governance_state callers). The CHG-081
-    # 立项 interception was the live proof of the gap.
     if [[ -z "$reason86" && "$risk" =~ ^L[01]$ && "${AGENT_GUARD_ALLOW_INDEPENDENT:-}" != "1" ]]; then
       if [[ -d "$change_root/BATCH-$(date -u +%Y%m%d)" ]]; then
         reason86="'$id' risk $risk declares 独立目录 placement while $change_root/BATCH-$(date -u +%Y%m%d) exists — same-day L0/L1 changes must join the batch (standards §1.1); set AGENT_GUARD_ALLOW_INDEPENDENT=1 only with a recorded justification"
@@ -968,10 +952,6 @@ validate_governance_state() {
   implementation=$(json_field "$rec" implementation_owner)
   [[ -n "$implementation" ]] || die "GATE-E29: $file must declare implementation_owner"
   reject_placeholder_owner "$file" implementation_owner "$implementation"
-  # v3.33.0 (FU-039/FU-041, CHG-033): standards §2.1 rule 10 (one role per
-  # subject) enforced on the record — the spec/document author must be
-  # declared at every level, differ from the reviewer at the lowest bar, and
-  # differ from all three owners for L2/L3 (two-batch separation, §2.2).
   spec_author=$(json_field "$rec" spec_author)
   [[ -n "$spec_author" ]] || die "GATE-E30: $file must declare spec_author (standards §2.1 rule 10: author, implementer, tester, reviewer are distinct subjects)"
   reject_placeholder_owner "$file" spec_author "$spec_author"
@@ -984,36 +964,12 @@ validate_governance_state() {
     [[ "$implementation" != "$test_owner" && "$implementation" != "$review_owner" && "$test_owner" != "$review_owner" ]] || die "GATE-E32: $file requires distinct implementation, test, and review owners for $risk"
     [[ "$spec_author" != "$implementation" && "$spec_author" != "$test_owner" && "$spec_author" != "$review_owner" ]] || die "GATE-E33: $file requires spec_author distinct from implementation, test, and review owners for $risk (standards §2.1 rule 10)"
   else
-    # v3.61.1 (CHG-078, REQ-1016): lowest-bar closure — DS §0.5.2 requires an
-    # independent review subject even at L0/L1 ("评审不可与作者/开发合并"),
-    # so an undeclared review_owner used to skip E34/E35 entirely. Declare it
-    # mandatory here; the distinctness checks below now always run.
     review_owner=$(json_field "$rec" review_owner)
     [[ -n "$review_owner" ]] || die "GATE-E88: $file must declare review_owner for $risk (lowest bar: the review subject itself is mandatory — review may not merge with author/implementer, standards §0.5.2, v3.61.1)"
     reject_placeholder_owner "$file" review_owner "$review_owner"
     [[ "$spec_author" != "$review_owner" ]] || die "GATE-E34: $file: spec_author must differ from review_owner (lowest bar, standards §2.1 rule 10)"
     [[ "$implementation" != "$review_owner" ]] || die "GATE-E35: $file: review_owner must differ from implementation_owner (reviewer independence at the lowest bar, standards §2.1 rule 10)"
   fi
-  # v3.5.0 L3 release authorization: flat string fields, not a nested object —
-  # the record is extracted with a single-line sed, so nested JSON cannot parse.
-  if [[ "$risk" == L3 ]]; then
-    local auth_by auth_at auth_ev
-    auth_by=$(json_field "$rec" release_authorized_by)
-    auth_at=$(json_field "$rec" release_authorized_at)
-    auth_ev=$(json_field "$rec" release_authorization_evidence)
-    [[ -n "$auth_by" ]] || die "GATE-E36: $file must declare release_authorized_by for L3"
-    reject_placeholder_owner "$file" release_authorized_by "$auth_by"
-    [[ -n "$auth_at" ]] || die "GATE-E37: $file must declare release_authorized_at for L3"
-    [[ -n "$auth_ev" ]] || die "GATE-E38: $file must declare release_authorization_evidence for L3"
-  fi
-  # v3.6.0 bug document set: bug_ref binds this change to defect document group(s)
-  # under <bugs_root>/<bug_ref>/; when declared, the six-piece set must exist and
-  # be non-empty (standards §2.5 stage 6). v3.28.0 (CHG-071 复盘): the check was
-  # FAIL-OPEN — it only parsed flat strings, so changes declaring an array
-  # ("bug_ref": ["BUG-040", …]) extracted empty and SKIPPED validation entirely.
-  # Now both forms parse; a declared-but-unparseable bug_ref dies (fail-closed).
-  # Validated refs are exported in bug_refs_current for the stop-stage
-  # provenance check (stamp-provenance.sh --bug).
   local bug_ref _r
   bug_refs_current=""
   if grep -q '"bug_ref"' <<< "$rec"; then
@@ -1098,13 +1054,6 @@ check_delivery_doc() { # change-dir legacy-filename content-regex label
   grep -qE "$pat" "$f" \
     || die "GATE-E46: cannot finish: $f must declare '未命中，不适用' with evidence, or carry real $label rows (standards §1.1)"
 }
-# REQ-962 (v3.44.0): a lightweight-channel declaration stub may only carry the
-# delivery bar for L0 (standards §1.1 two-tier non-placeholder sets). Off-L0 it
-# is the channel escaping its lane → literal GATE-E52 (static gate-code literal check).
-# The stub test is deliberately SHAPE-AGNOSTIC (review P1 fix): one content line
-# (HTML comment spans stripped — single-line and multi-line, so a `<!-- x -->`
-# prefix cannot blind the counter) containing 未命中 in any bracket variant is
-# still a stub. L0's own admission stays on the strict §1.1 declaration shape.
 stub_guard() { # file risk id
   local f="$1" risk="$2" id="$3" stub
   stub=$(awk '
@@ -1138,6 +1087,17 @@ stub_guard() { # file risk id
 #   validate_delivery_shape_back  — E114/E115/E117/E50/E51/E46/masters/E82/provenance
 # Stop-lane call order and every die site stay byte-identical; the preflight
 # probe (v3.82.0) reuses both faces verbatim so shape feedback is second-level.
+validate_release_authorization() { # <id> — required at delivery
+  local d rec risk key value code
+  d=$(change_dir "$1"); rec=$(gov_record "$d/00-governance.json" "$1"); risk=$(json_field "$rec" risk_level)
+  [[ "$risk" == L3 ]] || return 0
+  for key in release_authorized_by release_authorized_at release_authorization_evidence; do
+    value=$(json_field "$rec" "$key")
+    case "$key" in release_authorized_by) code=GATE-E36 ;; release_authorized_at) code=GATE-E37 ;; *) code=GATE-E38 ;; esac
+    [[ -n "${value//[[:space:]]/}" ]] || die "$code: $d/00-governance.json must declare $key for L3 delivery"
+    reject_placeholder_owner "$d/00-governance.json" "$key" "$value"
+  done
+}
 validate_delivery() { # change-id
   local id="$1" d rv
   d=$(change_dir "$id")
@@ -1151,6 +1111,7 @@ validate_delivery() { # change-id
   validate_delivery_shape_back "$id"
 }
 validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side effects)
+  validate_release_authorization "$1"
   local id="$1" d rec risk="" l1sd=0 cr tr ch rv \
     dcl='^[[:space:]]*-[[:space:]]*\*\*.*\*\*(：|:)[[:space:]]*未命中，不适用（.+）'
   d=$(change_dir "$id")
@@ -1160,7 +1121,10 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
     [[ -s "$d/03-verify.md" ]] || die_e48 "cannot finish: missing $d/03-verify.md (v5 layout)"
     # the v5 light channel (01-brief + 03-verify) stays L0/L1-only; L2/L3 falls
     # through to the shared body below and is held to the legacy bar.
-    [[ "$risk" == "L0" || "$risk" == "L1" ]] && return 0
+    if [[ "$risk" == "L0" || "$risk" == "L1" ]]; then
+      light_verify_result_ok "$d/03-verify.md" || die_e48 "light change requires a successful command and exit_code=0 in 03-verify.md"
+      return 0
+    fi
   fi
   is_l1_spec_delta "$d" "$id" && l1sd=1
   cr=$(dp "$d" 04.5-coding-record.md); tr=$(dp "$d" 05-test-results.md)
@@ -1199,6 +1163,10 @@ validate_delivery_shape_back() { # change-id — probe-safe face 2 (no side effe
   fi
   rec=$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)
   [[ -n "$rec" ]] && risk=$(json_field "$rec" risk_level)
+  if { is_v5_core_layout "$d" && [[ "$risk" == L2 || "$risk" == L3 ]]; } || is_change_reopened "$id"; then
+    grep -qE "$(anchor_re "$id")" "$ch" 2>/dev/null \
+      || die_e49 "$id requires a closure anchor in $ch"
+  fi
   # v5 light channel (L0/L1) keeps its two-piece shape; L2/L3 runs the full body.
   if is_v5_core_layout "$d" && [[ "$risk" == "L0" || "$risk" == "L1" ]]; then return 0; fi
   grep -q "Observation" "$ch" \
@@ -1206,10 +1174,14 @@ validate_delivery_shape_back() { # change-id — probe-safe face 2 (no side effe
   local req hit
   for req in $(grep -oE 'REQ-[0-9]+' "$ch" | sort -u); do
     hit=0
-    for m in "$(dp "$d" 01.5-rtvm-matrix.md)" "$docs_dir"/*/01.5-rtvm-matrix.md "$change_root"/*/01.5-rtvm-matrix.md; do
-      [[ -f "$m" ]] || continue
-      grep -qE "^\| \`?${req}\`?" "$m" && { hit=1; break; }
-    done
+    if is_v5_core_layout "$d"; then
+      _rtvm_row_check_awk rows "$d/rtvm.json" | awk -F'\t' -v r="$req" '$1==r {ok=1} END{exit !ok}' && hit=1
+    else
+      for m in "$(dp "$d" 01.5-rtvm-matrix.md)" "$docs_dir"/*/01.5-rtvm-matrix.md "$change_root"/*/01.5-rtvm-matrix.md; do
+        [[ -f "$m" ]] || continue
+        awk -F'|' -v r="$req" '{gsub(/[[:space:]`]/,"",$2); if ($2==r) found=1} END {exit !found}' "$m" && { hit=1; break; }
+      done
+    fi
     [[ "$hit" == 1 ]] || die "GATE-E51: cannot finish: REQ $req referenced in changelog but not backfilled in $docs_dir/<feature>/01.5-rtvm-matrix.md (gate 4)"
   done
   if ! is_l1_spec_delta "$d" "$id"; then
@@ -1232,15 +1204,6 @@ validate_delivery_shape_back() { # change-id — probe-safe face 2 (no side effe
     validate_provenance "$pf"
   done
 }
-# v3.35.0 (BUG-005, standards §1.1): defect doc groups live in a per-day batch;
-# v3.36.0 (BUG-006, standards §1.1): the batch is FLAT — six pieces live DIRECTLY
-# in <bugs_root>/BATCH-YYYYMMDD/ and same-day members are separated by
-# `## <BUG-id>` anchors (isomorphic with the change track). THREE legal layouts
-# resolve through THIS function, exactly one must match; two at once is a
-# fail-closed defect, not a warning:
-#   1. standalone  <bugs_root>/<BUG-id>/            (legacy + single-of-day)
-#   2. nested      <bugs_root>/BATCH-*/<BUG-id>/    (v3.35.0 form, legacy-legal)
-#   3. flat        <bugs_root>/BATCH-*/ (anchors)   (v3.36.0 default)
 bug_group_dir() { # <BUG-id> -> prints the group dir (exit 1 if absent)
   local id="$1" standalone="" nested="" flat="" b
   [[ -d "$bugs_root/$id" ]] && standalone="$bugs_root/$id"
@@ -1506,14 +1469,6 @@ f2p_replay_check() { # <change-id> [base-sha]
   fi
   die_e150 "$id F2P replay failed (status=$_F2P_STATUS): $_F2P_DETAIL — expected: baseline+test=red-assertion and fixed=rc0; allowed: AGENT_GUARD_ALLOW_F2P_SKIP=1 with reason in 09「重要上下文」; ref: CHG-165 REQ-1651"
 }
-# v3.28.0 (CHG-071 / BUG-040~055 复盘): defect doc groups are enforced by
-# EXISTENCE of <bugs_root>/<BUG-id>/, not only through a change's bug_ref —
-# 16 groups shipped with only 01-diagnosis.md (and self-checked "[x] done" in
-# the log) because every machine check was scoped to the change track. The
-# sweep runs at staged / stop / CI so pure bug-track处置 hits the same bar.
-# Escape hatch: <bugs_root>/.gate-allowlist lists legacy incomplete groups,
-# one id per line, reason in a trailing comment — listed groups WARN (visible,
-# counted by audit G8), unlisted groups die.
 validate_bug_groups() {
   local group doc missing allow listed gid e57_all=""
   [[ -d "$bugs_root" ]] || return 0
@@ -1545,19 +1500,8 @@ validate_bug_groups() {
 defect group $gid is missing:$missing — complete the six-piece set (standards §2.5 stage 6) or register a reason in $allow"
     fi
   done
-  # v3.36.0 (BUG-006): FLAT day-batches — the six pieces live directly in
-  # BATCH-YYYYMMDD/ and members are `## <BUG-id>` anchor sections (isomorphic
-  # with change batches). Completeness is ANCHOR-based: every id anchored in
-  # 01-diagnosis.md must carry its own section in all six pieces. Legacy
-  # day-folders that only ever held a merged single file are caught here too —
-  # that is the backfill list (§2.14), with the allowlist as the escape hatch.
   for batch in "$bugs_root"/BATCH-*/; do
     [[ -s "${batch}01-diagnosis.md" ]] || continue
-    # v3.61.1 (CHG-078, REQ-1015): roster-diff guard. The per-gid loop below
-    # only iterates ids anchored in 01-diagnosis.md — a BUG id anchored in a
-    # sibling doc but missing from 01-diagnosis escaped both bug_group_dir and
-    # E57 entirely. Union across the six docs and die on the diff (this
-    # is E87's single die site).
     local diag_ids all_ids stray
     diag_ids=$(sed -nE 's/^##[[:space:]]+(BUG-[A-Za-z0-9._-]+)([[:space:]].*)?$/\1/p' "${batch}01-diagnosis.md" | sort -u)
     all_ids=$( (cat "${batch}01-diagnosis.md" "${batch}02-impact.md" "${batch}03-test-plan.md" "${batch}04-matrix.md" "${batch}05-config.md" "${batch}06-tasks.md" 2>/dev/null || true) | sed -nE 's/^##[[:space:]]+(BUG-[A-Za-z0-9._-]+)([[:space:]].*)?$/\1/p' | sort -u)
@@ -1585,26 +1529,12 @@ defect group $gid is missing:$missing — complete the six-piece set (standards 
       if [[ -n "$listed" ]]; then
         echo "agent-gate: WARN defect group $gid incomplete (allowlisted):$missing"
       else
-        # v3.84.0 (CHG-111): ACCUMULATE instead of first-die — external-incident
-        # lesson (14 defects iterated 6 rounds because each run surfaced one
-        # incomplete group). Collect every incomplete group across every batch
-        # and report them all in one E57 die.
         e57_all="$e57_all
 GATE-E57: defect group $gid is missing:$missing — complete the six-piece anchor set in $batch (standards §2.5 stage 6, v3.36.0 flat form) or register a reason in $allow"
       fi
     done
   done
   [[ -z "$e57_all" ]] || gate_soft GATE-E56 "$e57_all"
-  # v3.35.0 (BUG-005): the day-batch default is ENFORCED, mirroring the change
-  # track (v3.27.0) — a defect group created TODAY outside the day batch must
-  # join it. Detection uses the group's provenance block (script-written UTC
-  # date; un-stamped groups are skipped here and caught by the delivery-time
-  # stamping checks instead).
-  # v3.62.2 (CHG-082, REQ-1028): the check now runs BOTH directions,
-  # mirroring GATE-E86 on the change track — forward (batch exists: today's
-  # standalone groups must join) and reverse (no batch yet: the FIRST L0/L1
-  # defect of the day creates the day batch, standards §1.1 first-of-day
-  # rule, v3.61.2). The old `|| return 0` silently passed the reverse shape.
   if [[ "${AGENT_GUARD_ALLOW_INDEPENDENT:-}" != "1" ]]; then
     local today pb pdate batch_exists e58_why
     today=$(date -u +%Y-%m-%d)
@@ -1631,11 +1561,6 @@ GATE-E57: defect group $gid is missing:$missing — complete the six-piece ancho
     done
   fi
 }
-# v3.28.0: defect groups bound to the active change (bug_ref) must carry the
-# provenance header on all six pieces — stamp with
-# `scripts/stamp-provenance.sh --bug <BUG-id>` at delivery time. Relies on
-# bug_refs_current set by validate_governance_state (stop stage only; begin
-# must not demand provenance on freshly created groups).
 validate_bug_ref_provenance() {
   local ref doc gdir _brc="${bug_refs_current:-}"
   [[ -z "${_brc// /}" ]] && return 0
@@ -1646,10 +1571,6 @@ validate_bug_ref_provenance() {
     done
   done
 }
-# v3.35.0 (standards §1.3): the changelog of a delivered change must carry the
-# project-master backfill checklist — one row per master P00..P12, each either
-# `[x]` (backfilled) or explicitly `未命中（理由）`. An unchecked `[ ]` row
-# without a reason is an open loop, not a completion.
 enterprise_masters_active() {
   [[ -f ".agent-governance.yml" ]] && grep -qE '^[[:space:]]*governance_profile:[[:space:]]*enterprise-audit([[:space:]]|$)' ".agent-governance.yml" 2>/dev/null && return 0
   [[ -f "$docs_dir/project/P00-project-charter.md" ]] && return 0
@@ -1691,10 +1612,6 @@ stage_history_last() { # <change> <field> [stage] -> last matching value
     $2==c && (w=="" || $3==w) { v=$fld } END { if (v!="") print v }' "$hf"
 }
 stage_backfilled() { # <d> <stage> <change> -> csv of Pxx backfilled at this stage FOR THIS CHANGE
-  # v3.90.5: project masters are repo-global. A `filled-at` line must name the
-  # change it belongs to, otherwise CHG-A's stage-1 marker would leak into
-  # CHG-B's stage-2 close (and every [x] row in 09 would be re-attributed on
-  # every close). The 09 checklist is deliberately NOT used here.
   local d="$1" n="$2" cid="$3" out="" p f pdir="$docs_dir/project"
   if [[ -d "$pdir" ]]; then
     for f in "$pdir"/P*.md; do
@@ -1740,9 +1657,6 @@ stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 o
   n="$argn"
   [[ "$n" =~ ^[1-8]$ ]] || n=$(( $(stage_history_last "$id" 3) + 1 ))
   [[ "$n" -ge 1 && "$n" -le 8 ]] || n=1
-  # v3.91.5 (2026-10-27 user directive): closing a stage CERTIFIES that stage's
-  # RTVM dimension is already backfilled. Late "fill the matrix at the end" is
-  # rejected here, at the stage boundary, not only at stop.
   case "$n" in
     2) rtvm_has "$(dp "$d" 01.5-rtvm-matrix.md)" REQ \
          || stage_gate_fail "G-RTVM门 (stage 2)" "01.5 has no REQ row — the spec stage was not backfilled" "01.5 REQ-xxx row, filled before closing stage 2" ;;

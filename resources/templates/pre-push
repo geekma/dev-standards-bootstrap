@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Git hooks are a fast local signal. CI remains the authoritative merge gate.
-# v3.5.0: pre-push runs the strict branch gate over outgoing commits
-# ($base...HEAD, i.e. merge-base semantics): delivery evidence must travel
-# with the change it justifies. Without an upstream, the gate degrades to an
-# empty diff (no-op) instead of blocking the very first push.
-base="$(git rev-parse -q --verify '@{upstream}' 2>/dev/null || echo HEAD)"
+# Validate each outgoing branch against its actual remote tip.
 # v3.92.0 (CHG-128, REQ-1282): G-FEED — feedback loop first. Non-blocking reminder
 # only (never a gate, never a network call): on a GitHub remote a non-main branch
 # without a PR means CI is not seeing this batch. No CI? use tests/fresh-clone-check.sh.
@@ -18,17 +14,32 @@ fi
 # (T55 TC-1257), so without this line a push can bypass the handoff requirement
 # entirely. `--stage shift` is cheap (no suite) and fails open when no change was
 # delivered in this session.
-_has_branch_push=0; _saw_ref=0
-if [[ ! -t 0 ]]; then
-  while read -r _lr _ls _rr _rs; do
-    [[ -n "${_lr:-}" ]] || continue; _saw_ref=1
-    case "$_rr" in refs/tags/*) continue ;; esac
-    [[ "$_lr" == "(delete)" || "$_ls" == "0000000000000000000000000000000000000000" ]] && continue
-    _has_branch_push=1
-  done
-fi
-[[ "$_saw_ref" -eq 1 && "$_has_branch_push" -eq 0 ]] && exit 0
-scripts/agent-gate --stage shift
-scripts/agent-gate --stage ci --base "$base"
-# v5.2.7/v5.2.9: auto-close active change on a real branch push ($base != HEAD) so later unrelated work cannot ride on it.
-[[ "$base" != "HEAD" ]] && scripts/agent-gate end >/dev/null 2>&1 || true
+_checked_shift=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ -n "${local_ref:-}" ]] || continue
+  case "$remote_ref" in refs/tags/*) continue ;; esac
+  [[ "$local_ref" != "(delete)" && ! "$local_sha" =~ ^0+$ ]] || continue
+  head=$(git rev-parse HEAD)
+  if [[ "$local_sha" != "$head" ]]; then
+    echo "pre-push: $local_ref is not the checked-out commit; check it out and push it separately" >&2
+    exit 2
+  fi
+  base="$remote_sha"
+  if [[ "$base" =~ ^0+$ ]]; then
+    base="${AGENT_GUARD_PUSH_BASE:-}"
+    if [[ -z "$base" && -n "${1:-}" ]]; then
+      base=$(git rev-parse -q --verify "refs/remotes/$1/HEAD" 2>/dev/null || true)
+    fi
+  fi
+  if [[ -z "$base" ]] || ! git rev-parse -q --verify "$base^{commit}" >/dev/null; then
+    echo "pre-push: no local baseline for $remote_ref; fetch the remote base or set AGENT_GUARD_PUSH_BASE" >&2
+    exit 2
+  fi
+  if [[ "$_checked_shift" == 0 ]]; then
+    scripts/agent-gate --stage shift </dev/null
+    _checked_shift=1
+  fi
+  scripts/agent-gate --stage ci --base "$base" </dev/null
+done
+# The remote can still reject this push. Keep the active change until the
+# successful push is confirmed and the operator runs agent-gate end.

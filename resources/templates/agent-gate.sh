@@ -7,7 +7,8 @@ case "${AGENT_GUARD_FORCE_OS:-${OSTYPE:-$(uname -s 2>/dev/null || echo unknown)}
 esac
 
 [[ "${BASH_SOURCE[0]}" == */* ]] && _AG_SELF_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)" || _AG_SELF_DIR="$PWD"
-_AG_SELF_BIN="${BASH_SOURCE[0]}"
+_AG_SELF_BIN="$_AG_SELF_DIR/${BASH_SOURCE[0]##*/}"
+_AG_INVOCATION_DIR=$(pwd -P)
 for _ag_jlib in "$_AG_SELF_DIR/lib-json.sh" "$_AG_SELF_DIR/../resources/templates/lib-json.sh"; do
   [[ -f "$_ag_jlib" ]] && { . "$_ag_jlib"; break; }
 done
@@ -116,10 +117,9 @@ die() {
   exit 2
 }
 
-_ag_git_info=$(git rev-parse --show-toplevel --git-path agent-governance/active-change 2>/dev/null) || die "GATE-E01: run inside a Git repository"
-repo_root="${_ag_git_info%%$'\n'*}"
-active_file="${_ag_git_info#*$'\n'}"
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || die "GATE-E01: run inside a Git repository"
 cd "$repo_root"
+active_file=$(git rev-parse --git-path agent-governance/active-change)
 [[ "$active_file" == /* ]] || active_file="$repo_root/$active_file"
 
 _AG_YML_DOCS="" _AG_YML_SCRIPTS="" _AG_YML_TESTS="" _AG_YML_GITHOOKS=""
@@ -294,19 +294,6 @@ active_change_quiet() {
   printf '%s' "${c//[[:space:]]/}"
 }
 
-extract_file_from_hook_input() {
-  local input=""
-  IFS= read -r -d '' input || true
-  if [[ "$input" =~ \"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
-    local val="${BASH_REMATCH[2]}"
-    if [[ "$val" != *\\* ]]; then
-      printf '%s\n' "$val"
-      return 0
-    fi
-  fi
-  printf '%s' "$input" | sed -nE 's/.*"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)"[[:space:]]*:[[:space:]]*"([^"\\]+)".*/\2/p' | head -n 1
-}
-
 _freeze_abs() { # <path> -> absolute physical path
   local p="$1" tail="" anc
   case "$p" in
@@ -405,6 +392,11 @@ runtime_status() {
   echo "status: handshake=$hand model=${mid:-unknown} window=${mwin:-unknown}"
 }
 
+if [[ "${1:-}" == --cursor-hook ]]; then
+  load_gate_staged
+  cursor_hook "${2:-}"
+  exit $?
+fi
 command="${1:-help}"
 unset AGENT_GUARD_DIM_PROBE 2>/dev/null || true
 case "$command" in
@@ -431,15 +423,22 @@ case "$command" in
     [[ $# -ge 2 && -n "${2:-}" ]] || { load_gate_staged; unknown_stage "${2:-}"; }
     if [[ "$2" == "pre-write" ]]; then
       shift 2; _AG_CURRENT_STAGE="pre-write"; file=""
-      if [[ "${1:-}" == "--file" ]]; then file="${2:-}"; else file=$(extract_file_from_hook_input); fi
-      [[ -n "$file" ]] || die "GATE-E76: cannot determine the target file from hook input"
+      _pw_cwd="$_AG_INVOCATION_DIR"
+      if [[ "${1:-}" == "--file" ]]; then _pw_files="${2:-}"; else
+        load_gate_staged; read_hook_targets
+      fi
+      [[ -n "$_pw_files" ]] || die "GATE-E76: cannot determine the target file from hook input"
+      while IFS= read -r file; do
+      [[ -n "$file" ]] || continue
+      [[ "$file" == /* ]] || file="$_pw_cwd/$file"
       validate_freeze_window "$file"
-      file=$(_freeze_norm "$(_freeze_abs "$file")"); _pw_root=$(_freeze_norm "$(_freeze_abs "$repo_root")"); [[ "$file" == "$_pw_root"/* ]] && file="${file#"$_pw_root"/}"; [[ "$file" == /* ]] && exit 0
+      file=$(_freeze_norm "$(_freeze_abs "$file")"); _pw_root=$(_freeze_norm "$(_freeze_abs "$repo_root")"); [[ "$file" == "$_pw_root"/* ]] && file="${file#"$_pw_root"/}"; [[ "$file" == /* ]] && continue
       if is_code_path "$file"; then
         _pw_bd="$repo_root/${bugs_root:-docs/bugs}/BATCH-$(date -u +%Y%m%d)/01-diagnosis.md"
-        [[ -z "$(active_change_quiet)" && -s "$_pw_bd" ]] && grep -qE '^##[[:space:]]+BUG-[0-9A-Za-z_-]+' "$_pw_bd" 2>/dev/null && exit 0
-        active_change >/dev/null; load_gate_staged; validate_active_change; prewrite_ledger_append "$(active_change_quiet)" "$file"
+        [[ -z "$(active_change_quiet)" && -s "$_pw_bd" ]] && grep -qE '^##[[:space:]]+BUG-[0-9A-Za-z_-]+' "$_pw_bd" 2>/dev/null && continue
+        active_change >/dev/null; load_gate_staged; validate_active_change; stage_ready_for_code "$(active_change_quiet)"; prewrite_ledger_append "$(active_change_quiet)" "$file"
       fi
+      done <<< "$_pw_files"
     else
       load_gate_staged
       gate_staged_dispatch --stage "${@:2}"

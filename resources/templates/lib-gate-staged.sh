@@ -10,6 +10,58 @@ for _ag_sub in lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate
   done
   [[ "$_ag_found" -eq 1 ]] || { echo "agent-gate: cannot locate $_ag_sub" >&2; exit 2; }
 done
+extract_file_from_hook_input() {
+  local input=""
+  IFS= read -r -d '' input || true
+  if [[ "$input" =~ \"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
+    local val="${BASH_REMATCH[2]}"
+    if [[ "$val" != *\\* ]]; then
+      printf '%s\n' "$val"
+      return 0
+    fi
+  fi
+  printf '%s' "$input" | sed -nE 's/.*"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)"[[:space:]]*:[[:space:]]*"([^"\\]+)".*/\2/p' | head -n 1
+}
+extract_hook_targets() {
+  local input=""
+  IFS= read -r -d '' input || true
+  if has_real_python3 && [[ "$input" == *'"apply_patch"'* ]]; then
+    printf '%s' "$input" | python3 -c '
+import json, re, sys
+try:
+    event = json.load(sys.stdin)
+    patch = event["tool_input"]["command"]
+    paths = re.findall(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", patch, re.M)
+    if not paths or any("\r" in p for p in paths):
+        sys.exit(1)
+    print("\n".join(paths))
+except (ValueError, KeyError, TypeError):
+    sys.exit(1)
+'
+  else
+    extract_file_from_hook_input <<< "$input"
+  fi
+}
+read_hook_targets() {
+  local input event_cwd
+  input=$(cat)
+  _pw_files=$(extract_hook_targets <<< "$input") || _pw_files=""
+  if has_real_python3; then
+    event_cwd=$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("cwd","") if isinstance(d,dict) else "")' <<< "$input" 2>/dev/null || true)
+    [[ "$event_cwd" != /* || ! -d "$event_cwd" ]] || _pw_cwd="$event_cwd"
+  fi
+}
+cursor_hook() {
+  local stage="$1" _cursor_out
+  case "$stage" in pre-write|pre-cmd|stop) ;; *) return 2 ;; esac
+  if _cursor_out=$(cd "$_AG_INVOCATION_DIR" && bash "$_AG_SELF_BIN" --stage "$stage" 2>&1); then
+    [[ "$stage" == stop ]] && printf '{}\n' || printf '{"permission":"allow"}\n'
+  elif [[ "$stage" == stop ]]; then
+    printf '{"followup_message":"%s"}\n' "$(json_escape "${_cursor_out:0:1000}")"
+  else
+    printf '{"permission":"deny","user_message":"%s"}\n' "$(json_escape "${_cursor_out:0:1000}")"
+  fi
+}
 _gate_policy_file() { # locate gate-policy.tsv alongside caller or repo root
   local sd="" p=""
   [[ "${BASH_SOURCE[0]:-}" == */* ]] && sd="${BASH_SOURCE[0]%/*}" || sd="."
@@ -43,6 +95,9 @@ record_delivery() { # <stage> — v3.63.0 (REQ-1033, DES-1822): delivery marker 
   [[ -s "$ac" ]] || return 0
   cid=$(tr -d '[:space:]' < "$ac" 2>/dev/null)
   [[ -n "$cid" ]] || return 0
+  if [[ "$1" == stop ]] && is_change_reopened "$cid"; then
+    printf '%s\t%s\tverified\tclosed\n' "$cid" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$repo_root/.agent-state/reopened-changes.tsv"
+  fi
   mkdir -p "$repo_root/.agent-state" 2>/dev/null || return 0
   printf '{"delivered_at":"%s","change":"%s","stage":"%s","session":""}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$cid" "$1" > "$repo_root/.agent-state/last-delivery.json" 2>/dev/null \
@@ -165,12 +220,6 @@ is_batch_dir() { # <dir> -> 0 if it is a BATCH-YYYYMMDD directory
 }
 # Section anchor pattern: `## <change-id>` (optionally followed by more words).
 anchor_re() { printf '^##[[:space:]]+%s([[:space:]]|$)' "$1"; }
-# v3.80.0 (CHG-107, REQ-1152, DES-1917): scaffold — batch-artifact skeleton
-# generator. One command emits the eight begin-stage artifacts with every gate
-# v3.80.0 (CHG-107, REQ-1152): global next-id cursor computed once per scaffold
-# run — REQ/DES/TC/SC continue the ledger max (change dir + STANDARDS_CHANGELOG),
-# pass without hand-grep. Empty ledger → e.g. REQ-1 (never empty string). NOTE:
-# next_id must stay invoked inside $() — a bare top-level call under set -e would
 next_id() { # <prefix> -> <prefix>-<max+1>
   local p="$1" m
   m=$( { grep -rhoE "${p}-[0-9]+" "$change_root" "$repo_root/resources/STANDARDS_CHANGELOG.md" 2>/dev/null || true; } \
@@ -260,11 +309,9 @@ scaffold_change() { # <id> <risk> — generate the eight begin-stage artifacts
 # GATE-E82 (专家评审记录): `platform / model / <trailing id>` with spaced
 # slashes. Second real use case extracted (CHG-071, CHG-068 single-source
 # precedent); the trailing id pattern and the die strings stay per-gate.
+# 证据行格式（唯一权威）：v3.99.1 扩两类，使用点击链路与视觉证据。
+# E103/E104 校验证据行格式，阶段文档引用此处。
 sig_head='[A-Za-z0-9][A-Za-z0-9 ._()-]* / [A-Za-z0-9._-]+ / '
-# v3.69.0 (CHG-044): 证据行格式（唯一权威）——E103/E104 机校 grep 形态的唯一叙事源；
-# STAGE_PLAYBOOK 阶段 7 只留指针（A43 单源纪律：格式细节不入叙事层）。
-#     v3.99.1 扩两类（DS 阶段 7 证据分层；无歧义标记词，禁裸动词——DES-2326）：
-#     - UJ-002：点击链路：<入口页>→点击 <控件>→提交→跳转 <完成态 URL> + <UTC 时间戳>
 anchors_in_file() { # <file> -> ids, one per line
   [[ -f "$1" ]] || return 0
   sed -nE 's/^##[[:space:]]+([A-Za-z0-9][A-Za-z0-9_-]*)([[:space:]].*)?$/\1/p' "$1" 2>/dev/null | sort -u
@@ -295,10 +342,8 @@ change_ids_in_dir() { # <dir> -> ids, one per line
     basename "$d"
   fi
 }
-# Format-agnostic record reader (v3.20.0): any valid JSON layout reads
-# identically — flatten, split on top-level object boundaries, select by
-# strings. Case study: SLOG v3.20.0 row.
-# no longer a PARSER; style rule, not a load-bearing one
+# JSON records split on top-level object boundaries, regardless of line layout.
+# The reader is no longer a PARSER for one-line records; one-line layout is a style rule, not a load-bearing one.
 gov_record() { # <governance-file> <change-id> -> that change's JSON object, one line
   local file="$1" id="$2"
   local flat
@@ -384,6 +429,64 @@ stage_receipt_file() { # <id>
   case "$d" in /*) ;; *) d="$repo_root/$d" ;; esac
   printf '%s/%s.tsv' "$d" "$1"
 }
+stage_input_sha() { # <change-dir> <stage> [change-id]
+  local d="$1" st="$2" id="${3:-${1##*/}}" f rec key
+  local files=()
+  case "$st" in spec|design|testplan) ;; *) return 1 ;; esac
+  files=("$(dp "$d" 01-spec.md)")
+  if ! is_v5_core_layout "$d"; then files+=("$d/00-intent.md" "$d/00.5-communication.md" "$d/01.5-rtvm-matrix.md"); fi
+  if [[ "$st" != spec ]]; then
+    files+=("$(dp "$d" 02-code-impact-analysis.md)")
+    if ! is_v5_core_layout "$d"; then files+=("$d/03-modification-plan.md" "$d/03.5-tasks.md"); fi
+  fi
+  [[ "$st" != testplan ]] || files+=("$(dp "$d" 04-test-scripts.md)")
+  {
+    printf 'change=%s\n' "$id"
+    rec=$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)
+    for key in risk_level spec_author implementation_owner test_owner review_owner; do
+      printf '%s=%s\n' "$key" "$(json_field "$rec" "$key" 2>/dev/null || true)"
+    done
+    for f in "${files[@]}"; do
+      [[ -f "$f" ]] || return 1
+      printf '%s\n' "${f##*/}"
+      if [[ "$f" == "$d/03-verify.md" ]]; then
+        stage_plan_text "$f"
+      else
+        _hol_no_comments "$f" | awk 'NF'
+      fi
+    done
+    if [[ -s "$d/rtvm.json" ]]; then
+      printf 'rtvm_change=%s\n' "$(json_field "$(cat "$d/rtvm.json")" change_id)"
+      _rtvm_row_check_awk rows "$d/rtvm.json" | awk -F'\t' -v st="$st" '{printf "%s", $1; if(st!="spec") printf "|%s|%s", $2,$3; if(st=="testplan") printf "|%s", $4; print ""}' || return 1
+      _rtvm_behavior_rows < "$d/rtvm.json"
+    fi
+  } | { if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi; } | awk '{print $1}'
+}
+stage_receipt_valid() { # <id> <stage>
+  local id="$1" st="$2" rf d old current
+  rf=$(stage_receipt_file "$id"); d=$(change_dir "$id" 2>/dev/null) || return 1
+  [[ -s "$rf" ]] || return 1
+  old=$(awk -F'\t' -v s="$st" '$2==s{v=$3} END{print v}' "$rf")
+  [[ -n "$old" && "$old" != none ]] || return 1
+  current=$(stage_input_sha "$d" "$st" "$id") || return 1
+  [[ -n "$current" && "$old" == "$current" ]]
+}
+stage_ready_for_code() { # <id>
+  local id="$1" d risk st
+  d=$(change_dir "$id" 2>/dev/null) || return 1
+  risk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level)
+  case "$risk" in L2|L3) ;; *) return 0 ;; esac
+  for st in spec design testplan; do
+    stage_receipt_valid "$id" "$st" || die "GATE-E126: $id $st receipt missing or stale — run scripts/agent-gate --stage $st before editing source"
+  done
+}
+is_v5_light_change() { # <id>
+  local d risk
+  d=$(change_dir "$1" 2>/dev/null) || return 1
+  is_v5_core_layout "$d" || return 1
+  risk=$(json_field "$(gov_record "$d/00-governance.json" "$1" 2>/dev/null || true)" risk_level)
+  [[ "$risk" == L0 || "$risk" == L1 ]]
+}
 record_stage_receipt() { # <id> <stage>
   local id="${1:-}" st="${2:-}" rf dir sha ts
   [[ -n "$id" && -n "$st" ]] || return 0
@@ -405,6 +508,7 @@ record_stage_receipt() { # <id> <stage>
       sha=$($sha_tool "$change_root/$id.md" 2>/dev/null | awk '{print $1}' || echo none)
     fi
   fi
+  case "$st" in spec|design|testplan) sha=$(stage_input_sha "$dir" "$st" "$id") || sha=none ;; esac
   printf '%s\t%s\t%s\n' "$ts" "$st" "${sha:-none}" >> "$rf" 2>/dev/null || true
 }
 check_stage_mtime() { # <id> — non-blocking WARN [MTIME]
@@ -486,7 +590,6 @@ require_section_or_decl() { # <file> <keyword> [decl_regex]
   if [[ -n "$decl" ]]; then grep -qE "$decl" "$f" 2>/dev/null && return 0; fi
   return 1
 }
-
 sha256_file() { # <file> -> hex digest or "" (v3.68.0 CHG-043; macOS/Linux portable)
   if command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$1" 2>/dev/null | awk '{print $1}' || true
@@ -496,18 +599,10 @@ sha256_file() { # <file> -> hex digest or "" (v3.68.0 CHG-043; macOS/Linux porta
     printf ''
   fi
 }
-
-# v3.68.0 (CHG-043): G13/G14 begin lane — source-dimension gates that must fire
-# v3.89.0 (CHG-117, REQ-1202, DES-1960): stateless stage gates. `--stage
-# spec|design|testplan` re-derives stage completion from disk anchors only —
 stage_gates_enabled() { [[ "$(_gate_opt stage_gates AGENT_GUARD_STAGE_GATES 1)" != "0" ]]; }
-
 stage_gate_fail() { # <gate-name> <missing-what> <backfill-what> — single E126 site
   gate_soft GATE-E126 "stage gate $1 not satisfied: $2 — backfill $3, then re-run (stateless/idempotent; standards §2.16.2, §2.17; v3.89.0 CHG-117; AGENT_GUARD_STAGE_GATES=0 restores the legacy full begin check)"
 }
-# v5.1.0 (CHG-179, REQ-1795): the denylist is hardcoded and fail-closed — it wins over the
-# gate-policy.tsv tier column, so a mislabelled data row can never downgrade a safety /
-# independence site. An entry is "<code>" (every site of that code) or "<code>@<site>".
 GATE_SOFT_DENY=" GATE-E18 GATE-E31 GATE-E36 GATE-E66 GATE-E81 GATE-E85 GATE-E96 GATE-E103 GATE-E110 GATE-E113 GATE-E114 GATE-E115 GATE-E118 GATE-E124 GATE-E125 GATE-E126 GATE-E137 GATE-E142 GATE-E150 GATE-E151 GATE-E152 GATE-E153 GATE-E160 GATE-E163 GATE-E164 "
 gate_soft() { # <code> <msg> [<site>] — Tier3-Retire site → WARN + friction row (ledger kind=WARN); denylist / unknown tier → hard
   local c="${1:-}" m="${2:-}" site="${3:-${GATE_SOFT_SITE:-}}" pf="" tier="" i=1 f
@@ -531,52 +626,42 @@ gate_soft() { # <code> <msg> [<site>] — Tier3-Retire site → WARN + friction 
 die_e85() { gate_soft GATE-E85 "$1"; }    # single E85 site; CHG-167 reuses it for G-6/G-9 (denylist → hard)
 die_e137() { gate_soft GATE-E137 "$1"; }  # single E137 site; CHG-167 reuses it for G-13 (denylist → hard)
 die_e152() { gate_soft GATE-E152 "$1"; }  # single E152 site; CHG-167 reuses it for G-3 (denylist → hard)
-
 unknown_stage() { # <stage> — single E78 die site
   local s="${1:-}" extra=""
   [[ -n "$s" ]] || { s="<none>"; extra=" (expected pre-write/staged/spec/design/testplan/stop/close/ci/core/scope/rtvm/commit-msg/shift)"; }
   die "GATE-E78: unknown stage '$s'$extra"
 }
-
 die_e104() { # <message> — single GATE-E104 die literal for code/assertion uniqueness
   die "GATE-E104: $1"
 }
-
 die_e03() { die "GATE-E03: $*"; }
 die_e04() { gate_soft GATE-E04 "$*"; }
 die_e05() { gate_soft GATE-E05 "$*"; }
 die_e06() { gate_soft GATE-E06 "$*"; }
 die_e02() { die "GATE-E02: $*"; }; die_e28() { die "GATE-E28: $*"; }; die_e48() { die "GATE-E48: $*"; }; die_e49() { die "GATE-E49: $*"; }
 die_e64() { die "GATE-E64: $*"; }; die_e71() { die "GATE-E71: $*"; }; die_e142() { die "GATE-E142: $*"; }; die_e150() { die "GATE-E150: $*"; }
-
 working_code_changed() {
   local files f
   files=$( {
-    git diff --name-only --diff-filter=ACMR
-    git diff --cached --name-only --diff-filter=ACMR
-    git ls-files --others --exclude-standard
+    git -c core.quotepath=false diff --name-only --diff-filter=ACMRDT
+    git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRDT
+    git -c core.quotepath=false ls-files --others --exclude-standard
   } | sort -u)
   while IFS= read -r f; do
     is_code_path "$f" && return 0
   done <<< "$files"
   return 1
 }
-
-# CHG-004 / REQ-022: the eight-category minimum doc set (standards §1.1) includes
-# 06.5-deployment-config.md and 06-delivery-summary.md. Neither had a template nor
-# *omitting the file* — the exact gap that let CHG-003 nearly ship without 06.5.
-# Both are delivery-bar items now. "Not hit" must be *declared*, and an unfilled
 changed_files() {
   local mode="$1" base="${2:-}"
   case "$mode" in
-    staged) git diff --cached --name-only --diff-filter=ACMRDT ;;   # deletions and type changes count: such a commit must still hit validate_diff / static_checks / the closed-change lock
+    staged) git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRDT ;;   # deletions and type changes count: such a commit must still hit validate_diff / static_checks / the closed-change lock
     branch)
-      if [[ -n "$base" ]]; then git diff --name-only --diff-filter=ACMRDT "$base"...HEAD
-      else git diff --name-only --diff-filter=ACMRDT HEAD~1...HEAD; fi ;;   # branch/CI lane uses the same filter as staged
+      if [[ -n "$base" ]]; then git -c core.quotepath=false diff --name-only --diff-filter=ACMRDT "$base"...HEAD
+      else git -c core.quotepath=false diff --name-only --diff-filter=ACMRDT HEAD~1...HEAD; fi ;;   # branch/CI lane uses the same filter as staged
     *) gate_soft GATE-E65 "unknown diff mode '$mode'" ;;
   esac
 }
-
 complete_valid_change_exists() {
   # True when at least one change directory carries the full required artifact
   # KNOWN LIMITATION (narrowed in v3.5.0): staged mode still cannot attribute
@@ -598,7 +683,13 @@ complete_valid_change_exists() {
         fi
       done
     fi
-    local docs=("${required_docs[@]}"); is_v5_core_layout "$dir" && docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md 04-review.md 05-delivery.md)
+    local docs=("${required_docs[@]}")
+    if is_v5_core_layout "$dir"; then
+      docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md 04-review.md 05-delivery.md)
+      local risk rid="${dir%/}"; rid="${rid##*/}"
+      risk=$(json_field "$(gov_record "$dir/00-governance.json" "$rid" 2>/dev/null || true)" risk_level)
+      [[ "$risk" != L0 && "$risk" != L1 ]] || docs=(00-governance.json 01-brief.md 03-verify.md)
+    fi
     for doc in "${docs[@]}"; do
       [[ "$doc" == "00.5-communication.md" && "${AGENT_GUARD_ALLOW_UNCONFIRMED:-}" == "1" ]] && continue
       [[ -s "$dir/$doc" ]] || { complete=false; break; }
@@ -614,13 +705,17 @@ complete_valid_change_exists() {
   done
   return 1
 }
-
 # v4.1.0 (CHG-145, FU-1011): E160 测试弱化五类 diff-watch —— review-intelligence
 # §8 守护行的 A 层执法。确定性纯文本启发式（无 LLM/无网络），仅作用于测试 path
 validate_test_weakening() {
   local f dfl="" del add num_d num_a hit cls esc st _dw_cfg_pat _dw_custom_re=""   # initialise: deleted test files skip the -f branch below
-  local files
-  files=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRDT 2>/dev/null || true)
+  local files ref=HEAD
+  local diff_args=(--cached)
+  if [[ "${1:-staged}" == ci ]]; then
+    ref=$(git merge-base "${2:-HEAD~1}" HEAD 2>/dev/null) || e66_block "cannot resolve CI diff baseline"
+    diff_args=("$ref" HEAD)
+  fi
+  files=$(git -c core.quotepath=false diff "${diff_args[@]}" --name-only --diff-filter=ACMRDT 2>/dev/null || true)
   [[ -n "$files" ]] || return 0
   _dw_cfg_pat=$(cfg_path test_weakening_patterns "" 2>/dev/null | sed 's/[[:space:]]//g' || true)
   if [[ -n "$_dw_cfg_pat" ]]; then
@@ -647,8 +742,8 @@ validate_test_weakening() {
     esac
     hit=0; cls=""; dfl=""; st=""
     if [[ -f "$f" ]]; then
-      st=$(git diff --cached --name-status -- "$f" 2>/dev/null | head -1 | cut -f1)
-      dfl=$(git diff --cached -U2 -- "$f" 2>/dev/null || true)
+      st=$(git diff "${diff_args[@]}" --name-status -- "$f" 2>/dev/null | head -1 | cut -f1)
+      dfl=$(git diff "${diff_args[@]}" -U2 -- "$f" 2>/dev/null || true)
       [[ -n "$dfl" ]] || continue
       # ①断言删除/弱化：删了断言行且本 diff 未新增断言行（前缀过滤法防吃首字母；
       local _dw_assert_re='ass''ert|exp''ect|sho''uld|req''uire'
@@ -692,7 +787,12 @@ validate_test_weakening() {
     else
       if [[ ! -f "$repo_root/SKILL.md" ]]; then
         case "$f" in
-          */run-tests.sh|run-tests.sh|*/lib/test-harness.sh|*/suites/suite-0[1-8]-*.sh) continue ;;
+          */run-tests.sh|run-tests.sh|*/lib/test-harness.sh|*/suites/suite-0[1-8]-*.sh)
+            local old_sum old_manifest
+            old_manifest=$(git show "$ref:.dev-standards-manifest" 2>/dev/null || true)
+            old_sum=$(awk -v p="$f" '$2==p{print $1;exit}' <<< "$old_manifest")
+            if [[ -n "$old_sum" && "$(git show "$ref:$f" 2>/dev/null | cksum | awk '{print $1}')" == "$old_sum" ]]; then continue; fi
+            ;;
         esac
       fi
       hit=1; cls="①断言删除/弱化（全文件删除）"
@@ -711,7 +811,6 @@ validate_test_weakening() {
     fi
   done <<< "$files"
 }
-
 # v4.7.0 (CHG-152, ITEM-31, REQ-1424): GATE-E164 zero-dep staged Secret / PII scan.
 validate_secret_scan() {
   local files f added sec_hits=""
@@ -734,7 +833,6 @@ validate_secret_scan() {
   done <<< "$files"
   [[ -z "$sec_hits" ]] || die "GATE-E164: staged diff contains unexempted secret/token/private-key pattern in: $sec_hits (standards §2.5 / v4.7.0)"
 }
-
 # v4.7.0 (CHG-152, ITEM-32, REQ-1425): non-blocking WARN for AI-laziness smells in staged source diffs.
 warn_ai_laziness() {
   local files f added
@@ -754,9 +852,8 @@ warn_ai_laziness() {
   done <<< "$files"
   return 0
 }
-
 is_change_reopened() { # <id> -> 0 if explicitly reopened via agent-gate reopen
-  [[ -s "$repo_root/.agent-state/reopened-changes.tsv" ]] && grep -qE "^${1}[[:space:]]" "$repo_root/.agent-state/reopened-changes.tsv" 2>/dev/null
+  [[ -s "$repo_root/.agent-state/reopened-changes.tsv" ]] && awk -F'\t' -v id="$1" '$1==id {open=($4!="closed")} END {exit !open}' "$repo_root/.agent-state/reopened-changes.tsv"
 }
 reopen_change_cmd() { # <CHG> [--reason <text>]
   local id="${1:-}" reason="explicit reopen"
@@ -797,13 +894,19 @@ check_staged_diff_guard() { # <files> [face] — real-diff risk escalation & sco
     [[ -z "$sens_hit" ]] && grep -qiE "$sens_re" <<< "$f" && sens_hit="$f"
   done <<< "$files"
   [[ "$code_n" -gt 0 ]] || return 0
-  if [[ "$face" == worktree ]]; then   # REQ-1804: staged + unstaged churn (git diff HEAD --numstat)
+  if [[ "$face" == branch ]]; then
+    local -a scoped_paths=()
+    while IFS= read -r f; do [[ -z "$f" ]] || scoped_paths+=("$f"); done <<< "$files"
+    loc=$(git diff "${3:-HEAD~1}...HEAD" --numstat -- "${scoped_paths[@]}" | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')
+    cal_note=" [caliber: branch diff]"
+  elif [[ "$face" == worktree ]]; then   # REQ-1804: staged + unstaged churn (git diff HEAD --numstat)
     loc=$(git diff HEAD --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}' || true)
     cal_note=" [caliber: staged + unstaged (git diff HEAD)]"
   else
     loc=$(git diff --cached --numstat 2>/dev/null | awk '$1~/^[0-9]+$/{s+=$1+($2~/^[0-9]+$/?$2:0)} END{print s+0}')   # staged-only, added+deleted lines (churn); identical source in review_plan_json
   fi
   local cur_id; cur_id=$(active_change_quiet)
+  [[ "$face" != branch || -z "${4:-}" ]] || cur_id="$4"
   if [[ -n "$sens_hit" && -n "$cur_id" && "${AGENT_GUARD_ALLOW_RISK_OVERRIDE:-0}" != "1" ]]; then
     local cd_dir rec rk low=0
     cd_dir=$(change_dir "$cur_id" 2>/dev/null || true)
@@ -825,7 +928,7 @@ check_staged_diff_guard() { # <files> [face] — real-diff risk escalation & sco
     # worktree（stop/ci）面比 worktree_loc（staged+unstaged）。旧 plan 无 worktree_loc 时回退 staged_loc。
     local _rp_want _rp_json
     _rp_json=$(cat "$repo_root/.agent-state/review-plan.json" 2>/dev/null || true)
-    if [[ "$face" == worktree ]]; then
+    if [[ "$face" == worktree || "$face" == branch ]]; then
       _rp_want=$(sed -nE 's/.*"worktree_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
       [[ -n "$_rp_want" ]] || _rp_want=$(sed -nE 's/.*"staged_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
     else
@@ -853,14 +956,9 @@ run_static_checks() { # .agent-governance.yml static_checks adapter (v4.25, Bug-
     [[ "$rc" -eq 0 ]] || die_e64 "static_checks failed (rc=$rc, cmd='$cmd') — output(truncated 2KB): $(printf '%s' "${out:-}" | head -c 2000 | tr '\n' ' ') — fix violation or update .agent-governance.yml static_checks (Bug-to-Rule Ratchet)"
   done <<< "$cmds"
 }
-
 e66_block() { # <msg> — the single GATE-E66 site (REQ-1791 extends its condition + message)
   die "GATE-E66: $1"
 }
-# v5.1.0 (CHG-179, REQ-1791): mechanism 1(c) — an L2/L3 change dir already tied to source work
-# but still missing its verify/review artifacts is open high-risk debt; a new unrelated
-# business commit must not ride on top of it. Closed / active / reopened / own-dir diffs are
-# never debt (false-positive guard, REQ-1791 判据 4/5).
 open_debt_ids() { # <files> -> space-separated open L2/L3 debt ids; empty when none
   local files="${1:-}" d id rk log_s out="" miss
   [[ -d "$change_root" ]] || return 0
@@ -880,7 +978,7 @@ open_debt_ids() { # <files> -> space-separated open L2/L3 debt ids; empty when n
     [[ -s "$d/07-review-report.md" || -s "$d/04-review.md" ]] || miss=1
     [[ "$miss" == 1 ]] || continue
     if [[ -n "$files" ]] && grep -qF -- "${d%/}/" <<< "$files"; then continue; fi
-    if [[ -s "$d/04.5-coding-record.md" || -s "$d/03-verify.md" ]] || grep -qwF -- "$id" <<< "$log_s" || [[ -n "$(git diff --name-only HEAD -- "$d" 2>/dev/null || true)" ]]; then out+="$id "; fi
+    if [[ -s "$d/04.5-coding-record.md" || -s "$d/03-verify.md" ]] || grep -qwF -- "$id" <<< "$log_s" || [[ -n "$(git -c core.quotepath=false diff --name-only HEAD -- "$d" 2>/dev/null || true)" ]]; then out+="$id "; fi
   done
   printf '%s' "$out"
 }
@@ -893,6 +991,7 @@ open_debt_block() { # <files> — REQ-1791 stop/ci entry; shares the single E66 
   e66_block "open high-risk debt on this branch: ${debt% } — backfill its verify (05-test-results.md / 03-verify.md) and review (07-review-report.md / 04-review.md) artifacts, or run 'scripts/agent-gate reopen <CHG>' / 'begin <CHG>' to fold this change into it (v5.1.0, REQ-1791)"
 }
 
+artifact_error() { die "GATE-E24: $1"; }
 validate_diff() {
   local mode="$1" base="${2:-}" files code_changed docs_changed f id dir_id seen_ids
   files=$(changed_files "$mode" "$base")
@@ -902,16 +1001,30 @@ validate_diff() {
   seen_ids=""
   while IFS= read -r f; do
     is_code_path "$f" && code_changed=true
+    if [[ "$mode" == staged && "$f" =~ ^${change_root_re}/([A-Za-z0-9_-]+)\.md$ ]]; then
+      dir_id="${BASH_REMATCH[1]}"
+      if [[ "$(git diff --cached --name-status -- "$f" | head -1 | cut -f1)" == D ]]; then
+        if [[ "$dir_id" == "$(active_change_quiet)" ]] || { [[ "$dir_id" == BATCH-* && -n "$(active_change_quiet)" ]] && grep -qF "\"$(active_change_quiet)\"" <(git show "HEAD:$change_root/$dir_id/00-governance.json" 2>/dev/null); }; then
+          artifact_error "cannot delete active change artifact from index: $f"
+        fi
+      fi
+    fi
     if [[ "$f" =~ ^${change_root_re}/([A-Za-z0-9_-]+)\.md$ ]] && is_change_card "${BASH_REMATCH[1]}"; then
       docs_changed=true
       dir_id="${BASH_REMATCH[1]}"
       validate_change_card "$dir_id"
+      seen_ids="$seen_ids $dir_id"
       continue
     fi
     if [[ "$f" =~ ^${change_root_re}/([A-Za-z0-9._-]+)/[A-Za-z0-9._-]+$ ]]; then
       docs_changed=true
       dir_id="${BASH_REMATCH[1]}"
-      [[ -d "$(dirname "$f")" ]] || { [[ "$(git diff --cached --name-status -- "$f" 2>/dev/null | head -1 | cut -f1)" == D ]] && { if [[ "$dir_id" == "$(active_change_quiet)" ]] || { [[ "$dir_id" == BATCH-* ]] && [[ -n "$(active_change_quiet)" ]] && grep -qF "\"$(active_change_quiet)\"" <(git show "HEAD:$(dirname "$f")/00-governance.json" 2>/dev/null); }; then validate_governance_state "$dir_id"; else seen_ids="$seen_ids $dir_id"; continue; fi; }; }   # staged deletion of a non-active change dir: skip re-validation but keep the id for the closed-change lock; the ACTIVE change dir falls through to the normal validation (missing 00-governance.json -> E24)
+      if [[ "$mode" == staged && "$(git diff --cached --name-status -- "$f" 2>/dev/null | head -1 | cut -f1)" == D ]]; then
+        if [[ "$dir_id" == "$(active_change_quiet)" ]] || { [[ "$dir_id" == BATCH-* && -n "$(active_change_quiet)" ]] && grep -qF "\"$(active_change_quiet)\"" <(git show "HEAD:$(dirname "$f")/00-governance.json" 2>/dev/null); }; then
+          artifact_error "cannot delete active change artifact from index: $f"
+        fi
+        seen_ids="$seen_ids $dir_id"; continue
+      fi
       # A batch artifact is SHARED by every bundled change, so a diff to it is
       # attributable to the whole roster. v3.19.0: read the roster from
       # 00-governance.json rather than off the `## <heading>` lines — the latter
@@ -945,12 +1058,49 @@ validate_diff() {
     check_closed_chg_lock $_cur_id $seen_ids   # also for docs-only diffs: deleting a closed change dir must trip the lock
     [[ "$code_changed" == true ]] && { check_staged_diff_guard "$files"; run_static_checks; }
   fi
+  if [[ "$mode" == branch && "$code_changed" == true ]]; then
+    local cc co cp
+    while IFS= read -r cc; do
+      cp=$(git -c core.quotepath=false diff-tree --root --cc --no-commit-id --name-only -r "$cc")
+      local has=0
+      while IFS= read -r f; do is_code_path "$f" && { has=1; break; }; done <<< "$cp"
+      [[ "$has" == 1 ]] || continue
+      co=$(git log -1 --format=%B "$cc" | grep -oE '[A-Z][A-Z0-9_]*-[0-9]+[A-Za-z0-9_-]*' | head -1 || true)
+      [[ -n "$co" && " $seen_ids " != *" $co "* ]] || continue
+      if is_change_card "$co"; then validate_change_card "$co"
+      elif [[ -d "$(change_dir "$co")" ]]; then validate_governance_state "$co"
+      else continue; fi
+      seen_ids="$seen_ids $co"
+    done < <(git rev-list "${base:-HEAD~1}..HEAD")
+    local branch_id=""
+    if [[ -z "${seen_ids// /}" ]]; then check_staged_diff_guard "$files" branch "$base"; fi
+    local scoped="" commit owner paths path
+    for branch_id in $seen_ids; do
+      scoped=""
+      if [[ $(wc -w <<< "$seen_ids") -eq 1 ]]; then scoped="$files"
+      else
+        while IFS= read -r commit; do
+          owner=$(git log -1 --format=%B "$commit" | grep -oE '[A-Z][A-Z0-9_]*-[0-9]+[A-Za-z0-9_-]*' | head -1 || true)
+          [[ "$owner" == "$branch_id" ]] || continue
+          paths=$(git -c core.quotepath=false diff-tree --root --cc --no-commit-id --name-only -r "$commit")
+          while IFS= read -r path; do
+            [[ -n "$path" ]] && grep -qxF -- "$path" <<< "$files" && scoped="${scoped}${path}"$'\n'
+          done <<< "$paths"
+        done < <(git rev-list "${base:-HEAD~1}..HEAD")
+      fi
+      scoped=$(printf '%s' "$scoped" | LC_ALL=C sort -u)
+      check_staged_diff_guard "$scoped" branch "$base" "$branch_id"
+    done
+  fi
 
   # v3.5.0: branch-mode CI additionally requires delivery evidence (test
   # results + changelog with ReAct Observation) for every change touched by
   if [[ "$mode" == branch ]]; then
     for id in $seen_ids; do
+      if is_change_card "$id"; then validate_change_card "$id" stop; continue; fi
       validate_delivery "$id"
+      load_gate_cold
+      _cold_hol_g6 "$(change_dir "$id")" "$id" "" ci
       bug_fingerprint_check "$id"
       f2p_replay_check "$id" "$base"
     done
@@ -958,6 +1108,10 @@ validate_diff() {
 
   local _e66="" _debt=""
   if [[ "$code_changed" == true ]]; then _debt=$(open_debt_ids "$files" 2>/dev/null || true); fi
+  if [[ "$mode" == staged && "$code_changed" == true && -z "$_debt" ]]; then
+    local _active; _active=$(active_change_quiet)
+    [[ -z "$_active" ]] || stage_ready_for_code "$_active"
+  fi
   if [[ "$code_changed" == true && "$docs_changed" != true ]]; then
     # Staged is a local hook: repo state is authoritative, so code may follow an
     if [[ "$mode" == staged && -z "$_debt" ]] && complete_valid_change_exists; then
@@ -965,7 +1119,7 @@ validate_diff() {
     fi
     if [[ "$mode" == branch && -z "$_debt" ]] && git -C "$repo_root" check-ignore -q -- "$change_root/00-governance.json" 2>/dev/null; then
       local _bi _bm; _bi=$(active_change_quiet); [[ -n "$_bi" ]] || { _bm=$(git -C "$repo_root" log -n 1 --format=%s "${base}..HEAD" 2>/dev/null || true); [[ "$_bm" =~ ([A-Z][A-Z0-9_]*-[0-9]+) ]] && _bi="${BASH_REMATCH[1]}"; }
-      if [[ -n "$_bi" && -d "$(change_dir "$_bi" 2>/dev/null || true)" ]]; then required_docs_present "$_bi"; validate_governance_state "$_bi"; validate_delivery "$_bi"; return 0; fi
+      if [[ -n "$_bi" && -d "$(change_dir "$_bi" 2>/dev/null || true)" ]]; then required_docs_present "$_bi"; validate_governance_state "$_bi"; validate_delivery "$_bi"; load_gate_cold; _cold_hol_g6 "$(change_dir "$_bi")" "$_bi" "" ci; return 0; fi
       if [[ -n "$_bi" && ! -d "$repo_root/$change_root" ]]; then echo "agent-gate: WARN — $change_root is gitignored and absent in fresh checkout; trusting commit id $_bi" >&2; return 0; fi
     fi
     _e66="source changes require change artifacts under $change_root/<change-id>/ (spec, plan, test plan, evidence)"
@@ -983,13 +1137,13 @@ validate_commit_msg() { # message-file
   # Ladder written in if-form: a bare `[[ x ]] && return` leaves the whole
   if [[ -f "$(git rev-parse --git-path MERGE_HEAD)" ]]; then return 0; fi
   if [[ "$msg" =~ ^Revert ]]; then return 0; fi
-  files=$(git diff --cached --name-only --diff-filter=ACMR)
+  files=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRDT)
   while IFS= read -r f; do
     if is_code_path "$f"; then code_found=true; fi
   done <<< "$files"
   if [[ "$code_found" != true ]]; then return 0; fi
   # `|| true` guards the pipefail case: grep exits 1 when the message carries
-  id=$(printf '%s\n' "$msg" | grep -Eo '[A-Z][A-Z0-9_]*-[0-9]+' | head -n 1 || true)
+  id=$(printf '%s\n' "$msg" | grep -Eo '[A-Z][A-Z0-9_]*-[0-9]+[A-Za-z0-9_-]*' | head -n 1 || true)
   if [[ -z "$id" ]]; then
     die "GATE-E68: code commit must reference its change id (e.g. 'feat: CHG-123 implement ...')"
   fi
@@ -999,6 +1153,8 @@ validate_commit_msg() { # message-file
   fi
   required_docs_present "$id"
   validate_governance_state "$id"
+  stage_ready_for_code "$id"
+  validate_causal_dag staged "$id"
 }
 
 # --- metrics ---------------------------------------------------------------
@@ -1097,10 +1253,6 @@ gate_staged_dispatch() {
     if [[ "$scaffold" = 1 ]]; then
       : "${srisk:=L1}"
       scaffold_change "$id" "$srisk"
-      # v3.91.1 (CHG-127 self-audit): `--scaffold` deliberately does not activate
-      # the change. It used to leave a STALE pointer silently in place, so a later
-      # `stop`/`preflight` consumed the wrong change (observed: CHG-125 was still
-      # active while CHG-127 was being tested). Visible, not silent.
       _sc_cur=$(tr -d '[:space:]' < "$active_file" 2>/dev/null || true)
       if [[ -n "$_sc_cur" && "$_sc_cur" != "$id" ]]; then
         echo "agent-gate: WARN — active change is still $_sc_cur; stop/preflight will consume THAT change until you run 'scripts/agent-gate begin $id' (or 'scripts/agent-gate end')" >&2
@@ -1142,10 +1294,6 @@ gate_staged_dispatch() {
       required_docs_present "$id"
     fi
     validate_governance_state "$id"
-    # v3.27.0 (CHG-027): the same-day batch default is ENFORCED, not advisory —
-    # once a BATCH-<today> exists, a new L0/L1 change must join it (standards
-    # §1.1, v3.24.0 defaulting). Independent dirs stay valid for L2/L3 and for
-    # single-change days (no batch yet). Escape hatch is explicit on purpose:
     b_risk=$(json_field "$(gov_record "$d/00-governance.json" "$id")" risk_level)
     if [[ "$b_risk" == L0 || "$b_risk" == L1 ]] && ! is_batch_dir "$d" \
        && [[ -d "$change_root/BATCH-$(date -u +%Y%m%d)" ]] \
@@ -1155,11 +1303,6 @@ gate_staged_dispatch() {
     # v3.35.0 (standards §1.3): project masters must be initialized before any
     # change starts — first change initializes them (docs edits precede begin).
     [[ "${AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS:-}" == "1" ]] || validate_project_masters
-    # v3.38.0 (CHG-039): session water level (standards §2.9.6). The OpenCode
-    # adapter counts user turns into .agent-state/session-water.json; the gate
-    # metrics cost data (v3.38.0) justifies hardening it.
-    # v3.63.0 (REQ-1035, D): threshold comparison unified to `-ge` to match
-    # session-gate.sh check (turn == limit blocks on BOTH sides; the old
     water_file="$repo_root/.agent-state/session-water.json"
     if [[ -s "$water_file" && "${AGENT_GUARD_ALLOW_OVER_WATER:-}" != "1" ]]; then
       w_turns=$(sed -n 's/.*"turns":[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$water_file" | head -1)
@@ -1168,10 +1311,6 @@ gate_staged_dispatch() {
         gate_soft GATE-E74 "session water level ${w_turns} turns reaches the ${w_limit}-turn limit (standards §2.9.6) — handoff to a fresh session (state rebuilds from disk, §2.16.1) and re-begin there, or set AGENT_GUARD_ALLOW_OVER_WATER=1 with the justification recorded in 09「重要上下文」"
       fi
     fi
-    # v3.82.0 (CHG-109, REQ-1160): telemetry-liveness backstop (soft YELLOW,
-    # never blocks) — a fresh water file proves an active session, but tool
-    # (live incident: stats all-zero for a whole session while the v3.63.0
-    # liveness rule sat unrun in session-gate status). begin is the mandatory
     vstats_file="$repo_root/.agent-state/session-tool-stats.json"
     if [[ -s "$water_file" ]]; then
       if [[ ! -s "$vstats_file" ]]; then
@@ -1185,9 +1324,6 @@ gate_staged_dispatch() {
         fi
       fi
     fi
-    # v3.63.0 (REQ-1033, DES-1822): GATE-E89 — post-delivery shift gate (hook-
-    # independent; begin is the discipline session's mandatory waypoint). A
-    # (GATE-E75 同型豁免先例).
     last_delivery="$repo_root/.agent-state/last-delivery.json"
     if [[ -s "$last_delivery" && "${AGENT_GUARD_ALLOW_NO_SHIFT:-}" != "1" ]]; then
       l_delivered=$(sed -n 's/.*"delivered_at":"\([^"]*\)".*/\1/p' "$last_delivery" | head -1)
@@ -1263,9 +1399,6 @@ gate_staged_dispatch() {
     review_plan_seed "$id"
     ;;
   check-confirm)
-    # v3.55.0 (CHG-068, REQ-1002): read-only confirmation-gate probe for
-    # tooling (new-change wave-2). Exit 0 = confirmed; 1 = not confirmed
-    # keeps the GATE-Exx die domain unique.
     id="${2:-}"
     if [[ -z "$id" ]] || [[ ! "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
       printf 'agent-gate: check-confirm requires a valid change id (FU-023 shape). Probe semantics: "is the confirmation in place" — NOT "would the gate pass" (which also honors AGENT_GUARD_ALLOW_UNCONFIRMED). Reported reasons cover six classes: missing 00.5-communication.md; batch member lacking its own ## <id> anchor in 00.5; L0-exclusive single-line declaration at non-L0 risk; missing 用户整体确认记录 section; missing confirmation marker under that section; missing five-element substance anchor (影响范围/风险/候选方案与取舍/测试思路)\n' >&2
@@ -1278,9 +1411,6 @@ gate_staged_dispatch() {
     exit 1
     ;;
   verify-channel)
-    # v3.76.0 (CHG-100, REQ-1116/1117): read-only 验证通道探针（check-confirm
-    # 同族）。**不执行**命令、**不写**状态文件，只报四态判定：exit 0 = 有可用
-    # （GATE-E118 的干跑形态，供方言矩阵与人工排查使用）。
     _vc_file=".agent-governance.yml"
     _vc_flag=""
     if git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
@@ -1312,9 +1442,6 @@ gate_staged_dispatch() {
     fi
     ;;
   check-smoke)
-    # v3.71.0 (CHG-046, REQ-1088): read-only smoke-gate probe (check-confirm
-    # sibling). Exit 0 = pass; 1 = violation (GATE-E111 reason on stderr);
-    # 2 = usage. Deliberately non-die-shaped at this level: the probe re-runs
     sm_files="$( { changed_files staged 2>/dev/null; git show --name-only --format= HEAD 2>/dev/null; } | sort -u )"
     if ( check_smoke_gate "$sm_files" ) 2>&1; then
       exit 0
@@ -1322,14 +1449,6 @@ gate_staged_dispatch() {
     exit 1
     ;;
   preflight)
-    # v3.72.0 (CHG-094, REQ-1095): read-only begin-artifact probe (check-smoke
-    # sibling). Exit 0 = all artifact gates clean; 1 = violations, each collected
-    # GATE-Exx reason prefixed "agent-gate: preflight: " on stderr; 2 = usage.
-    # Collect-all, not fail-fast: the begin product-layer validators run in a
-    # new die literals, die-uniqueness/static-code checks untouched), and no real die ever runs, so the
-    # friction ledger is never touched. Product layer only: the session-state
-    # v3.82.0 (CHG-109, REQ-1160): the probe face widens to the stop-side
-    # delivery shape checks (validate_delivery_shape_front/back) — same die
     id="" pf_json=0
     for pf_arg in "${@:2}"; do
       case "$pf_arg" in
@@ -1553,9 +1672,6 @@ gate_staged_dispatch() {
     fi
     ;;
   dispatch)
-    # v3.94.0 (CHG-131, REQ-1315): read-only prompt assembler (never on a gate
-    # chain). Usage errors are usage errors — E155, not a silent empty prompt.
-    # ONE die site per E-code: every branch passes its detail here.
     dispatch_usage() {
       die "GATE-E155: usage: scripts/agent-gate dispatch <stage> [CHG] [--json] ($1) — allowed stages: exploration|intent|spec|impact|design|testplan|code|test|review|delivery; fix: pass one stage and at most one existing change id; ref: standards §2.2 / review-intelligence §2.1 / CHG-131"
     }
@@ -1641,7 +1757,9 @@ gate_staged_dispatch() {
         # v3.91.7 (CHG-127): cheap pre-push handoff gate. Pre-commit deliberately
         # only WARNS (a warn-only lane), so without this branch a push can bypass E112
         sh_id=$(active_change_quiet)
-        [[ -n "$sh_id" ]] || sh_id=$(sed -n 's/.*"change"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$repo_root/.agent-state/last-delivery.json" 2>/dev/null | head -1)
+        if [[ -z "$sh_id" && -s "$repo_root/.agent-state/last-delivery.json" ]]; then
+          sh_id=$(sed -n 's/.*"change"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$repo_root/.agent-state/last-delivery.json" | head -1)
+        fi
         if [[ -z "$sh_id" ]]; then
           echo "agent-gate: shift gate skipped (no delivered change)"
         else
@@ -1666,6 +1784,7 @@ gate_staged_dispatch() {
         base=""
         if [[ "${1:-}" == "--base" ]]; then base="${2:-}"; fi
         check_staged_diff_guard "" worktree   # REQ-1804: unstaged oversize must not escape the circuit breaker
+        validate_test_weakening ci "$base"
         validate_diff branch "$base"
         validate_causal_dag ci "$base"
         validate_ux_conditions

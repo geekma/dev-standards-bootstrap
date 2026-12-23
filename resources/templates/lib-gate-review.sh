@@ -2,12 +2,6 @@
 # lib-gate-review.sh — pure structural sub-lib sourced by lib-gate-staged.sh (P3-3b, CHG-173)
 [[ "${_LIB_GATE_REVIEW_LOADED:-0}" == "1" ]] && return 0
 _LIB_GATE_REVIEW_LOADED=1
-# --- review convergence & finding disposition (v3.74.0, CHG-098) ------------
-# Review rounds are DERIVED from disk, never self-reported: the ledger keeps one
-# row per distinct content revision of a change's 07-review-report.md observed
-# at gate time, so begin/staged/stop/ci runs on unchanged content add nothing
-# (idempotent). A missing .agent-state is fail-open — no counting, no E116;
-# E114/E115 depend only on the report text, never on the ledger.
 review_round_limit() { # AGENT_GUARD_REVIEW_ROUND_LIMIT / overrides.review_round_limit, invalid => 3
   local l; l=$(_gate_opt review_round_limit AGENT_GUARD_REVIEW_ROUND_LIMIT 3)
   [[ "$l" =~ ^[0-9]+$ ]] || l=3
@@ -183,11 +177,6 @@ assert_finding_source() { # <dir> <report-file> — v3.75.0 (CHG-099, REQ-1111, 
   [[ -z "$bad" ]] || gate_soft GATE-E117 "$f 发现处置表「来源」列取值非法（须为 本次引入 | 既有存量）— 存量问题与本次引入必须可分，否则归责信号失真 (standards §2.5 stage 8, v3.75.0 CHG-099)"
   return 0
 }
-# v3.90.4 (review intelligence): runtime-aware review plan + cost consent.
-# The gate NEVER picks an expensive model for the user: it lists candidates,
-# labels cost tiers, and refuses to let a `deep`/approval-required model reach
-# the review gate until the user records consent. Detection reuses the adapter
-# (single source for runtime/family/layers) instead of a fourth client map.
 review_models_file() { printf '%s' "${AGENT_GUARD_REVIEW_MODELS:-$repo_root/.agent-review-models.json}"; }
 review_adapter_path() {
   local p

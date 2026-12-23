@@ -171,7 +171,9 @@ seed_artifacts CHG-206 L3 gemini/m-1 claude/c-9 codex/x-7
 printf '{"change_id":"CHG-206","risk_level":"L3","spec_author":"author/a-1","implementation_owner":"gemini/m-1","test_owner":"claude/c-9","review_owner":"codex/x-7"}\n' \
   > docs/changes/CHG-206/00-governance.json
 scripts/agent-gate begin CHG-206 >/dev/null 2>&1
-report "begin rejects L3 without release authorization fields" 2 $?
+report "begin permits L3 before release authorization" 0 $?
+bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_cold; validate_release_authorization CHG-206' _ "$GATE_SRC" >/dev/null 2>&1
+report "delivery requires L3 release authorization" 2 $?
 
 seed_artifacts CHG-207 L3 gemini/m-1 claude/c-9 codex/x-7
 printf '{"change_id":"CHG-207","risk_level":"L3","spec_author":"author/a-1","implementation_owner":"gemini/m-1","test_owner":"claude/c-9","review_owner":"codex/x-7","release_authorized_by":"tech-lead/h-1","release_authorized_at":"2026-09-09T00:00:00Z","release_authorization_evidence":"APPROVAL-001"}\n' \
@@ -375,12 +377,6 @@ report "stop accepts both sections once each carries a canonical signature" 0 "$
 }
 
 section_T16() {
-# ------------------------------------------------ T16 文件溯源（v3.17.0）
-# 溯源块必须由 scripts/stamp-provenance.sh 生成——真值（作者 / 提交者 / 主机 /
-# 平台 / UTC 时间）取自运行环境。门禁能验的是形状与非占位：块存在、四个必填字段齐、
-# generated_at 是 ISO 日期、generated_by 指向脚本。**作者值本身是否属实不可机器
-# 验证**——要求"必须由脚本产出"正是为了收窄这个缺口：手写块能编出 author，却过不了
-# generated_by 这一关。夹具内联块而非调用脚本，与 --guard 布局无关（同 06.5 哨兵用例）。
 printf '# 编码记录\n无溯源块\n' > docs/changes/CHG-500/04.5-coding-record.md
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "stop rejects a coding record without provenance (v3.17.0)" 2 "$rc"
@@ -413,11 +409,6 @@ scripts/agent-gate --stage stop >/dev/null 2>&1
 stamp_fixture_all
 report "stop accepts a script-shaped block with a redacted email (privacy switch)" 0 $?
 
-# CHG-004 独立复核发现并已修：候选落点不得用裸 glob `docs/*/`。
-#   原实现第三候选为 `docs/*/$name`，实测只要有人在 docs/ 下任意子目录（如 docs/unrelated/）
-#   放一个同名占位文件，**所有变更的交付门禁就永久放行**——覆盖面过宽比过窄更危险，
-#   因为它制造的是假绿（同族根因的反向形态）。现要求该目录须含 01-spec.md 或
-#   01.5-rtvm-matrix.md，即"看起来像功能目录"（§2.17 产物目录双轨约定）。
 mkdir -p docs/unrelated
 printf '# 06.5\n未命中，不适用：无配置变更。\n' > docs/unrelated/06.5-deployment-config.md
 printf '# 06-delivery\n## FU 台账\n| 编号 | 说明 | 负责人 | 期限 |\n|---|---|---|---|\n| FU-901 | x | y | 2026-10-01 |\n' > docs/unrelated/06-delivery-summary.md
@@ -479,12 +470,6 @@ AGENT_GUARD_VERIFY_COMMAND='true' scripts/agent-gate --stage stop >/dev/null 2>&
 stamp_fixture_all
 report "stop passes when AGENT_GUARD_VERIFY_COMMAND succeeds" 0 $?
 
-# v3.72.0 erratum (CHG-095, REQ-1097): the yml-commit cases below mutate and
-# commit .agent-governance.yml in the CWD — they require the fixture-repo cwd
-# provided by the full-suite/-j SERIAL_CHAIN. Under `-T T16` standalone (cwd is
-# the skill repo itself) they would pollute the source repo's history: skip
-# loudly instead (T17b precedent). Full coverage lives in the full suite;
-# standalone also leaves fixture residue under docs/ (gitignored) — known limitation.
 if [[ "$(pwd -P)" == "$ROOT" ]]; then
   echo "SKIP T16 yml-commit cases: fixture-repo cwd required (full suite / -j chain); standalone -T T16 would commit into the skill repo"
   return 0 2>/dev/null || return 0

@@ -2,10 +2,6 @@
 # lib-gate-cold.sh — cold-path subcommand handlers lazy-loaded by agent-gate (ITEM-45)
 if [[ "${_LIB_GATE_COLD_LOADED:-0}" != "1" ]]; then
 _LIB_GATE_COLD_LOADED=1
-# CHG-179: a v5 five-core dir must never receive legacy-named pieces. cold resolves by
-# LAYOUT through dp() (lib-gate-docs.sh, the ONE resolver), which hands back the legacy
-# name exactly when the v5 piece is missing — the create path of every fix rule. cold owns
-# no map: a mixed install that dropped lib-gate-docs.sh fails closed, never a silent no-op.
 _cdp() { # <change-dir> <legacy-name> -> resolved artifact path (delegates to dp)
   declare -F dp >/dev/null 2>&1 || { echo "agent-gate: FATAL — dp() dual-name resolver missing from lib-gate-docs.sh" >&2; exit 2; }
   dp "$1" "$2"
@@ -387,13 +383,20 @@ advance_cmd() { # [chg] — ITEM-26
   if [[ "$cur_ac" != "$id" || ! -s "$rf" ]] || ! grep -qE $'\tbegin\t' "$rf" 2>/dev/null; then
     echo "agent-gate: advancing $id -> begin"
     bash "$_self_bin" begin "$id"
-  elif ! grep -qE $'\tspec\t' "$rf" 2>/dev/null; then
+  elif ! stage_receipt_valid "$id" spec; then
     echo "agent-gate: advancing $id -> spec"
     bash "$_self_bin" --stage spec
-  elif ! grep -qE $'\tdesign\t' "$rf" 2>/dev/null; then
+  elif is_v5_light_change "$id"; then
+    if light_verify_result_ok "$(dp "$(change_dir "$id")" 05-test-results.md)"; then
+      echo "agent-gate: advancing $id -> preflight"
+      bash "$_self_bin" preflight "$id"
+    else
+      echo "agent-gate: implement and record a successful run in 03-verify.md before delivery"
+    fi
+  elif ! stage_receipt_valid "$id" design; then
     echo "agent-gate: advancing $id -> design"
     bash "$_self_bin" --stage design
-  elif ! grep -qE $'\ttestplan\t' "$rf" 2>/dev/null; then
+  elif ! stage_receipt_valid "$id" testplan; then
     echo "agent-gate: advancing $id -> testplan"
     bash "$_self_bin" --stage testplan
   else
@@ -445,13 +448,16 @@ next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
       if [[ "$cur_ac" != "$id" || ! -s "$rf" ]] || ! grep -qE $'\tbegin\t' "$rf" 2>/dev/null; then
         cur_stage="entry"
         next_cmd_str="scripts/agent-gate begin $id"
-      elif ! grep -qE $'\tspec\t' "$rf" 2>/dev/null; then
+      elif ! stage_receipt_valid "$id" spec; then
         cur_stage="spec"
         next_cmd_str="scripts/agent-gate --stage spec"
-      elif ! grep -qE $'\tdesign\t' "$rf" 2>/dev/null; then
+      elif (( _v5light )) && ! light_verify_result_ok "$_v5deliv"; then
+        cur_stage="implementation"
+        next_cmd_str="scripts/agent-gate advance $id"
+      elif (( !_v5light )) && ! stage_receipt_valid "$id" design; then
         cur_stage="design"
         next_cmd_str="scripts/agent-gate --stage design"
-      elif ! grep -qE $'\ttestplan\t' "$rf" 2>/dev/null; then
+      elif (( !_v5light )) && ! stage_receipt_valid "$id" testplan; then
         cur_stage="testplan"
         next_cmd_str="scripts/agent-gate --stage testplan"
       elif [[ ! -s "$(_cdp "$d" 05-test-results.md)" || ! -s "$_v5deliv" ]]; then
@@ -540,9 +546,6 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
   _v5=0; is_v5_core_layout "$d" && _v5=1
   # An empty / ambiguous dir has no layout to resolve against — a full legacy skeleton here would invent pieces nobody asked for.
   [[ -s "$d/01-brief.md" || -e "$d/00-intent.md" ]] || { echo "agent-gate: fix cannot infer a layout for $d (neither 01-brief.md nor 00-intent.md present) — run scripts/new-change $id first, or create the layout piece explicitly" >&2; exit 2; }
-  # CHG-179（REQ-1794）：v5 L0/L1 轻通道骨架只有 3 件（00-governance.json / 01-brief / 03-verify
-  # + rtvm.json）。masters / deploy_miss / dispatch_labels 的目标件（05-delivery / 02-design）属
-  # L2/L3 五核，在轻通道凭空创建会违反骨架契约。legacy 布局与 v5 L2/L3 不受影响。
   _fx_light=0
   if (( _v5 )); then
     _fx_risk=$(sed -n 's/.*"risk_level"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$d/00-governance.json" 2>/dev/null | head -1)
@@ -947,6 +950,9 @@ dispatch_run() { # <stage> <change-id> <text|--json> — print-only, never write
   fi
   goal=$(awk '/^#{1,6}[[:space:]]*预期结果/{f=1;next} f&&/^[-*][[:space:]]+[^[:space:]]/{sub(/^[-*][[:space:]]+/,"");print;exit}' \
     "$f_intent" 2>/dev/null || true)
+  if [[ -z "$goal" && "${f_intent##*/}" == 01-brief.md ]]; then
+    goal=$(sed -nE 's/^[[:space:]]*-[[:space:]]*\*\*目标\*\*[:：][[:space:]]*(.*)/\1/p' "$f_intent" | head -1)
+  fi
   goal=$(printf '%s' "$goal" | cut -c1-90 | sed -E 's/[[:space:]]+$//')
   reqs=$(grep -E '^#{2,4}[[:space:]]+REQ-[0-9]+|\|[[:space:]]*REQ-[0-9]+[[:space:]]*\|' "$f_spec" 2>/dev/null | grep -oE 'REQ-[0-9]+' | sort -u | tr '\n' ' ' || true)
   if [[ -z "$reqs" ]]; then
@@ -1486,7 +1492,7 @@ _cold_resolve_model_tier() { # <mid> <mwin> [explicit] -> high|mid|low
   fi
 }
 _cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] [explicit_tier] -> JSON line (dynamically probed for any running agent)
-  local rt="${1:-unknown}" fam="${2:-unknown}" do_write="${3:-1}" exp_tier="${4:-}" cfg="" now_utc mid mwin sub hcli bwi="unknown" pm="unknown" evs='"unknown"' cov="unknown" vby="live-probe" safe_rt js mtier edoc="AGENTS.md" gmode="guided"
+  local rt="${1:-unknown}" fam="${2:-unknown}" do_write="${3:-1}" exp_tier="${4:-}" cfg="" now_utc mid mwin sub hcli bwi="unknown" pm="unknown" evs='"unknown"' cov="unknown" vby="config-inspection" safe_rt js mtier edoc="AGENTS.md" gmode="guided"
   cfg="${AGENT_GUARD_HOOK_CONFIG:-}"
   if [[ -z "$cfg" || ! -f "$cfg" ]]; then
     cfg=""
@@ -1495,7 +1501,8 @@ _cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] [explicit_tier] -> J
       cursor) [[ -f "$repo_root/.cursor/hooks.json" ]] && cfg="$repo_root/.cursor/hooks.json" ;;
       agents-hooks) [[ -f "$repo_root/.agents/hooks.json" ]] && cfg="$repo_root/.agents/hooks.json" ;;
       opencode) [[ -f "$repo_root/.opencode/plugins/dev-standards-gate.js" ]] && cfg="$repo_root/.opencode/plugins/dev-standards-gate.js" ;;
-      codex) fam="git+ci" ;;
+      codex)
+        [[ -f "$repo_root/.codex/hooks.json" ]] && cfg="$repo_root/.codex/hooks.json" || fam="git+ci" ;;
       gemini)
         if [[ -f "$repo_root/.agents/hooks.json" ]]; then cfg="$repo_root/.agents/hooks.json"
         else fam="git+ci"
@@ -1521,7 +1528,7 @@ _cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] [explicit_tier] -> J
   fi
   [[ "$fam" == "unknown" && -n "$cfg" ]] && { case "$cfg" in *.js|*.ts) fam="plugin-api" ;; *) fam="json-hooks" ;; esac; }
   if [[ -n "$cfg" && -f "$cfg" ]]; then
-    vby="live-probe(${cfg#"$repo_root/"})"
+    vby="config-inspection(${cfg#"$repo_root/"})"
     local _fp_ri="" _pout=""
     if [[ "$cfg" == *.json ]] && _fp_ri=$(_ag_fastpath_py 2>/dev/null); then
       _pout=$(python3 "$_fp_ri" runtime-inspect "$(_ag_py_path "$cfg")" 2>/dev/null || true)
@@ -1530,21 +1537,24 @@ _cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] [explicit_tier] -> J
         local _rest="${_pout#*$'\t'}"
         pm="${_rest%%$'\t'*}"
         bwi="${_rest#*$'\t'}"
+        # A matcher alone cannot establish complete hook coverage.
+        local _hf="$rt"
+        case "$_hf" in claude|codex|cursor) ;; agents-hooks) _hf=generic ;; *) _hf=unknown ;; esac
+        if [[ "$_hf" == unknown ]]; then bwi=unknown
+        elif ! (cd "$repo_root" && python3 "$_fp_ri" hook-verify "$(_ag_py_path "$cfg")" "$scripts_dir" "$_hf") >/dev/null 2>&1; then
+          bwi=false
+        fi
       fi
     elif [[ "$cfg" == *.json ]]; then
-      if grep -q 'agent-gate.*pre-write' "$cfg" 2>/dev/null; then
-        pm=$(awk '/"matcher"[[:space:]]*:/{m=$0} /agent-gate.*pre-write/{if (m!=""){print m; exit}}' "$cfg" 2>/dev/null | sed -nE 's/.*"matcher"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -1 || true)
-        [[ -n "$pm" ]] || pm="Edit|Write"
-        local _pm_lc; _pm_lc=$(printf '%s' "$pm" | tr '[:upper:]' '[:lower:]')
-        if [[ "$_pm_lc" =~ (^|[^a-z])(bash|shell)([^a-z]|$) || "$_pm_lc" == "all" || "$_pm_lc" == "*" ]]; then bwi="true"; else bwi="false"; fi
-      fi
+      # Without the structural verifier, coverage cannot be established.
+      bwi="unknown"; pm="unknown"
       evs='[]'
     else
       # plugin JS/TS runtime (e.g. opencode plugin): cannot prove bash_write_interception unless explicitly observed
       evs='["plugin-api"]'; pm="write|edit"; bwi='"unknown"'
     fi
   elif [[ "$fam" == "git+ci" ]]; then
-    evs='[]'; pm="none"; bwi="false"; vby="live-probe(git+ci)"
+    evs='[]'; pm="none"; bwi="false"; vby="config-inspection(git+ci)"
   fi
   case "$bwi" in
     true)  cov="full" ;;
@@ -1936,7 +1946,7 @@ doctor_cmd() { # [--json] [--live [--arm|--verify]] — ITEM-47 + H-1/H-3 diagno
   [[ -n "$_hc_fam" ]] || _hc_fam="unknown"
   _hc_cov=$(_cold_coverage_level "$_hc_rt" "$_hc_fam")
   if [[ "$_hc_cov" == "full" ]]; then
-    _doc_add "hook_coverage" "ok" "runtime=$_hc_rt coverage_level=full" ""
+    _doc_add "hook_coverage" "ok" "runtime=$_hc_rt coverage_level=full (配置声明，需新会话验活)" ""
   else
     _doc_add "hook_coverage" "warn" "runtime=$_hc_rt coverage_level=$_hc_cov (Bash writes fall back to Git hooks/CI)" "$scripts_dir/agent-gate runtime-profile"
   fi
@@ -2035,7 +2045,7 @@ f2p_replay_run() { # <id> <dir> <risk> [base-override] -> sets _F2P_STATUS, _F2P
   cmd_sha=$(_cold_str_sha256 "$norm_cmd")
   local _bugs_re; _bugs_re=$(re_escape "$bugs_root")
   local _ign_re="^(\\.agent-state/|${docs_re}/|${change_root_re}/|${_bugs_re}/)"
-  tree_fp=$(cd "$repo_root" && { git diff --name-only "$base_sha" 2>/dev/null; git diff --name-only --cached 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null; git ls-files 2>/dev/null | head -n 50; } | awk 'NF' | { grep -vE "$_ign_re" || true; } | sort -u | while IFS= read -r _p; do [[ -f "$repo_root/$_p" ]] && cksum "$repo_root/$_p" 2>/dev/null || printf 'D %s\n' "$_p"; done | cksum | awk '{print $1}')
+  tree_fp=$(cd "$repo_root" && { git -c core.quotepath=false diff --name-only "$base_sha" 2>/dev/null; git -c core.quotepath=false diff --name-only --cached 2>/dev/null; git -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null; git ls-files 2>/dev/null | head -n 50; } | awk 'NF' | { grep -vE "$_ign_re" || true; } | sort -u | while IFS= read -r _p; do [[ -f "$repo_root/$_p" ]] && cksum "$repo_root/$_p" 2>/dev/null || printf 'D %s\n' "$_p"; done | cksum | awk '{print $1}')
   cache_key="${base_sha}:${tree_fp}:${cmd_sha}"
   if [[ -s "$receipt_f" ]] && grep -qF "\"cache_key\":\"$cache_key\"" "$receipt_f" 2>/dev/null && grep -qF '"status":"verified"' "$receipt_f" 2>/dev/null; then
     _F2P_STATUS="verified"; _F2P_DETAIL="cached (${cache_key})"
@@ -2045,7 +2055,7 @@ f2p_replay_run() { # <id> <dir> <risk> [base-override] -> sets _F2P_STATUS, _F2P
   if [[ -f "$repo_root/.agent-governance.yml" ]]; then
     setup_cmd=$(sed -nE 's/^[[:space:]]*replay_setup_command:[[:space:]]*//p' "$repo_root/.agent-governance.yml" 2>/dev/null | head -1 | sed -E 's/[[:space:]]*#.*$//;s/^[[:space:]]+//;s/[[:space:]]+$//;s/^["'\'']//;s/["'\'']$//' || true)
   fi
-  t_files=$(cd "$repo_root" && { git diff --name-only "$base_sha" 2>/dev/null; git diff --name-only --cached 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null; } | awk 'NF' | sort -u)
+  t_files=$(cd "$repo_root" && { git -c core.quotepath=false diff --name-only "$base_sha" 2>/dev/null; git -c core.quotepath=false diff --name-only --cached 2>/dev/null; git -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null; } | awk 'NF' | sort -u)
   tmpd=$(mktemp -d "${TMPDIR:-/tmp}/ag-f2p.XXXXXX")
   wt1="$tmpd/wt1"; wt2="$tmpd/wt2"
   out1="$tmpd/out1.txt"; out2="$tmpd/out2.txt"; out_s1="$tmpd/s1.txt"; out_s2="$tmpd/s2.txt"
@@ -2096,7 +2106,7 @@ f2p_replay_run() { # <id> <dir> <risk> [base-override] -> sets _F2P_STATUS, _F2P
             else
               rm -f "$wt2/$_wf" 2>/dev/null || true
             fi
-          done <<< "$(cd "$repo_root" && { git diff --name-only 2>/dev/null; git diff --name-only --cached 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null; } | awk 'NF' | sort -u)"
+          done <<< "$(cd "$repo_root" && { git -c core.quotepath=false diff --name-only 2>/dev/null; git -c core.quotepath=false diff --name-only --cached 2>/dev/null; git -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null; } | awk 'NF' | sort -u)"
           if [[ -n "$setup_cmd" ]] && ! _cold_run_with_timeout "$tmo" "$wt2" "$out_s2" "$setup_cmd"; then
             _F2P_STATUS="unverifiable"; _F2P_DETAIL="replay_setup_command failed on fixed worktree"
           else
@@ -2509,9 +2519,6 @@ _cold_ui_baseline_verify() { # <d> <id> <risk> <active_416> <res05> <res07>
     fi
   fi
 }
-# ---- Batch G (v4.17.0, CHG-167): holistic view, handoff brief, context pack -----------
-# Mechanical cross-reference checks only (hash / set difference / path existence / field
-# non-empty). Whether the content is GOOD stays with the independent review (G-9 scorecard).
 _cold_sha_stdin() {
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 | awk '{print $1}'
   elif command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{print $1}'
@@ -2638,16 +2645,75 @@ _cold_hol_g3() { # <d> <id> <risk>
       if [[ "$f" == "$tok" || "$f" == "${tok%/}/"* ]]; then hit=1; break; fi
     done
     [[ "$hit" -eq 1 ]] || undecl="${undecl}${f} "
-  done < <( { git -C "$rr" diff --name-only HEAD 2>/dev/null; git -C "$rr" ls-files --others --exclude-standard 2>/dev/null; } | LC_ALL=C sort -u )
+  done < <( { git -C "$rr" -c core.quotepath=false diff --name-only HEAD 2>/dev/null; git -C "$rr" -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null; } | LC_ALL=C sort -u )
   [[ -n "$undecl" ]] || return 0
   add=$(_cold_sec "$(_cdp "$d" 03-modification-plan.md)" "追加影响")
   for f in $undecl; do grep -qF -- "$f" <<< "$add" || miss="${miss}${f} "; done
   grep -qE '02-revisited:[[:space:]]*yes' <<< "$add" || miss="${miss}(02-revisited: yes) "
   [[ -z "$miss" ]] || _cold_hol_enforce G3 "$id" "$risk" "changed source file(s) not in $(_cdl "$d" 02-code-impact-analysis.md 02) affected_files: ${undecl% } — $(_cdl "$d" 03-modification-plan.md 03) 「追加影响」 must name them and carry '02-revisited: yes' (missing: ${miss% })" e152
 }
-_cold_brief_sha() { # <d> <stage>
-  local p
-  while IFS= read -r p; do cat "$p" 2>/dev/null || true; done < <(_cdp_list "$1" $(dispatch_needs "$2")) | _cold_sha_stdin
+_cold_review_commit() { # <id> [code] — latest attributed snapshot, or latest code commit
+  local id="$1" rr="${repo_root:-.}" c owner f
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    owner=$(git -C "$rr" log -1 --format=%B "$c" | grep -oE '[A-Z][A-Z0-9_]*-[0-9]+[A-Za-z0-9_-]*' | head -1 || true)
+    [[ "$owner" == "$id" ]] || continue
+    # A merge without its own resolution does not own the merged files.
+    [[ -n "$(git -C "$rr" diff-tree --root --cc --no-commit-id --name-only -r "$c" 2>/dev/null)" ]] || continue
+    if [[ "${2:-}" == code ]]; then
+      while IFS= read -r f; do
+        if is_code_path "$f"; then printf '%s' "$c"; return 0; fi
+      done < <(git -C "$rr" -c core.quotepath=false diff-tree --root --cc --no-commit-id --name-only -r "$c" 2>/dev/null)
+    else
+      printf '%s' "$c"; return 0
+    fi
+  done < <(git -C "$rr" log --format=%H --extended-regexp --grep="(^|[^[:alnum:]_-])${id}([^[:alnum:]_-]|$)" HEAD 2>/dev/null)
+  return 0
+}
+_cold_review_face() { # <dir> [commit] — exclude change and defect records
+  local d="$1" ref="${2:-HEAD}" live="${2:-}" rr="${repo_root:-.}" tmp rel
+  rel=${change_root#"$rr"/}; rel=${rel#./}
+  [[ "$rel" != /* && "$rel" != .. && "$rel" != ../* ]] || return 1
+  tmp=$(mktemp -d) || return 1
+  (
+    trap 'rm -rf "$tmp"' EXIT
+    export GIT_INDEX_FILE="$tmp/index"
+    git -C "$rr" read-tree "$ref" || exit 1
+    [[ -n "$live" ]] || git -C "$rr" add -A -- . || exit 1
+    git -C "$rr" rm -r -f -q --cached --ignore-unmatch -- "$rel" "${bugs_root#"$rr"/}" .agent-state &&
+      git -C "$rr" write-tree
+  ) 2>/dev/null
+}
+_cold_brief_sha() { # <d> <stage> [change-id]
+  local p face
+  if [[ "$2" == review ]]; then
+    face=$(_cold_review_face "$1" "${4:-}")
+    [[ -n "$face" ]] || { die_e85 "cannot fingerprint the review worktree"; return 1; }
+    {
+      printf 'change=%s\nworktree=%s\n' "${3:-${1##*/}}" "$face"
+      if is_v5_core_layout "$1"; then
+        for p in 01-brief.md 02-design.md 03-verify.md rtvm.json; do
+          [[ -f "$1/$p" ]] || continue
+          printf '%s\n' "$p"; _cold_strip_comments "$1/$p"
+        done
+      else
+        for p in $(dispatch_needs review) rtvm.json; do
+          [[ -f "$1/$p" ]] || continue
+          printf '%s\n' "$p"; _cold_strip_comments "$1/$p"
+        done
+      fi
+    } | awk 'NF' | _cold_sha_stdin
+    return
+  fi
+  if is_v5_core_layout "$1"; then
+    case "$2" in
+      spec|impact|design|testplan|code|test)
+        local s=spec
+        case "$2" in testplan) s=design ;; code|test) s=testplan ;; esac
+        stage_input_sha "$1" "$s" "${3:-${1##*/}}"; return ;;
+    esac
+  fi
+  while IFS= read -r p; do _cold_strip_comments "$p"; done < <(_cdp_list "$1" $(dispatch_needs "$2")) | awk 'NF' | _cold_sha_stdin
 }
 _cold_hol_g5() { # <d> <id> <risk>
   local d="$1" id="$2" risk="$3" bf stage tgt bsha cur f ack asha claims c row a s note rows=0 acc=0 anchors=" " msg
@@ -2657,7 +2723,7 @@ _cold_hol_g5() { # <d> <id> <risk>
     case "$stage" in code) tgt=04.5-coding-record.md ;; test) tgt=05-test-results.md ;; review) tgt=07-review-report.md ;; delivery) tgt=09-changelog.md ;; *) continue ;; esac
     msg=""
     bsha=$(sed -n 's/^- brief_sha:[[:space:]]*\([a-f0-9-]*\).*/\1/p' "$bf" | head -1)
-    cur=$(_cold_brief_sha "$d" "$stage")
+    cur=$(_cold_brief_sha "$d" "$stage" "$id")
     f=$(_cdp "$d" "$tgt")
     ack=$(grep -oE "<!-- ack stage=${stage} brief_sha=[a-f0-9-]+ -->" "$f" 2>/dev/null | head -1 || true)
     if [[ -z "$ack" ]]; then
@@ -2694,19 +2760,38 @@ _cold_hol_g5() { # <d> <id> <risk>
   done
 }
 _cold_hol_g6() { # <d> <id> <risk>
-  local d="$1" id="$2" risk="$3" raw did rv ledger="${repo_root:-.}/.agent-state/dispatch-ledger.tsv"
-  # v5 piece first, legacy name as fallback (dp is not guaranteed in cold --bare loads)
+  local d="$1" id="$2" risk="$3" rv ledger row did sha brief raw
   rv="$d/07-review-report.md"; [[ -e "$d/04-review.md" ]] && rv="$d/04-review.md"
-  raw=$(_cold_strip_comments "$rv" | grep -oE 'dispatch_id(:|：)[[:space:]]*[A-Za-z0-9._-]+' | head -1 || true)
-  if [[ -z "$raw" ]]; then
-    if [[ -s "$ledger" ]] && awk -F'\t' -v c="$id" 'NR>1 && $2 == c {f = 1; exit} END {exit f ? 0 : 1}' "$ledger" 2>/dev/null; then
-      _cold_hol_enforce G6 "$id" "$risk" "dispatch-ledger.tsv has a --pack dispatch for $id, but $(_cdl "$d" 07-review-report.md 07-review-report.md) omits 'dispatch_id: <id>'" e85
+  ledger="${repo_root:-.}/.agent-state/dispatch-ledger.tsv"
+  row=$(awk -F'\t' -v c="$id" 'NR>1 && $2==c && $3=="review" {r=$0} END{print r}' "$ledger" 2>/dev/null || true)
+  raw=$(_cold_strip_comments "$rv" | grep -oE '^(-[[:space:]]*)?dispatch_id(:|：)[[:space:]]*[A-Za-z0-9._-]+' | tail -1 || true)
+  if [[ -z "$row" && -z "$raw" ]]; then
+    if is_v5_core_layout "$d"; then
+      [[ -n "$risk" ]] || risk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level)
+      case "$risk" in L2|L3) die_e85 "$rv lacks independent review dispatch evidence"; return 1 ;; esac
     fi
     return 0
   fi
-  did=$(printf '%s' "$raw" | grep -oE '[A-Za-z0-9._-]+$')
-  if ! awk -F'\t' -v i="$did" -v c="$id" '$5 == i && $2 == c {f = 1} END {exit f ? 0 : 1}' "$ledger" 2>/dev/null; then
-    _cold_hol_enforce G6 "$id" "$risk" "$(_cdl "$d" 07-review-report.md 07) cites dispatch_id $did which is absent from .agent-state/dispatch-ledger.tsv or belongs to another change" e85
+  did=${raw##*[[:space:]]}
+  local ref=""
+  if [[ "${4:-}" == ci ]]; then
+    ref=$(_cold_review_commit "$id")
+    [[ -n "$ref" ]] || { die_e85 "no delivery commit for $id"; return 1; }
+  fi
+  brief=$(_cold_brief_sha "$d" review "$id" "$ref") || return 1
+  if [[ -z "$did" || "$(sed -nE 's/^(-[[:space:]]*)?brief_sha:[[:space:]]*([a-f0-9]+).*/\2/p' "$rv" | tail -1)" != "$brief" ]]; then
+    die_e85 "$rv lacks a current brief_sha and review dispatch_id"; return 1
+  fi
+  if [[ -n "$row" ]]; then
+    sha=$(printf '%s\n' "$row" | awk -F'\t' '{print $6}')
+    [[ "$did" == "$(printf '%s\n' "$row" | awk -F'\t' '{print $5}')" &&
+       "$(printf '%s\n' "$row" | awk -F'\t' '{print $7}')" == 0 ]] &&
+      [[ "$(sed -nE 's/^(-[[:space:]]*)?prompt_sha:[[:space:]]*([a-f0-9]+).*/\2/p' "$rv" | tail -1)" == "$sha" ]] &&
+      grep -qF "brief_sha: $brief -->" "${ledger%/*}/dispatch/$did.md" 2>/dev/null ||
+      { die_e85 "$rv cites a stale or mismatched review dispatch"; return 1; }
+  else
+    grep -qE '^(-[[:space:]]*)?prompt_sha:[[:space:]]*[a-f0-9]{16}([[:space:]]|$)' "$rv" 2>/dev/null ||
+      { die_e85 "$rv lacks portable prompt_sha evidence"; return 1; }
   fi
 }
 _cold_hol_g9() { # <d> <id> <risk>
@@ -2825,7 +2910,7 @@ brief_cmd() { # <stage> [CHG]
   [[ -n "$cid" ]] || cid=$(active_change_quiet)
   d=$(change_dir "$cid")
   [[ -n "$cid" && -d "$d" ]] || { echo "agent-gate: brief: change '${cid:-<none>}' has no directory" >&2; exit 2; }
-  sha=$(_cold_brief_sha "$d" "$stage")
+  sha=$(_cold_brief_sha "$d" "$stage" "$cid")
   reqs=$(grep -oE 'REQ-[0-9]+' "$(_cdp "$d" 01-spec.md)" 2>/dev/null | LC_ALL=C sort -u || true)
   des=$(grep -oE 'DES-[0-9]+' "$(_cdp "$d" 03-modification-plan.md)" 2>/dev/null | LC_ALL=C sort -u || true)
   mkdir -p "$d/handoffs"
@@ -2850,7 +2935,7 @@ _cold_ctx_confirmed() { # -> 0 when P12/P02/P03 that exist all carry a matching 
   [[ "$any" -eq 1 ]]
 }
 dispatch_pack_run() { # <stage> <id> — writes the pack + ledger row (plain dispatch stays print-only)
-  local stage="$1" id="$2" d rec risk out gtxt gaps_n psha did conf rr="${repo_root:-.}" dir ledger ts
+  local stage="$1" id="$2" d rec risk out gtxt gaps_n psha did conf rr="${repo_root:-.}" dir ledger ts brief=""
   d=$(change_dir "$id")
   rec=$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)
   risk=$(json_field "$rec" risk_level 2>/dev/null || true)
@@ -2871,15 +2956,20 @@ dispatch_pack_run() { # <stage> <id> — writes the pack + ledger row (plain dis
   did="DISP-${ts}-${psha:0:8}"
   dir="$rr/.agent-state/dispatch"; ledger="$rr/.agent-state/dispatch-ledger.tsv"
   mkdir -p "$dir"
+  [[ "$stage" != review ]] || brief=$(_cold_brief_sha "$d" "$stage" "$id")
   {
-    printf '<!-- dispatch_id: %s prompt_sha: %s -->\n' "$did" "$psha"
+    printf '<!-- dispatch_id: %s prompt_sha: %s' "$did" "$psha"
+    [[ -z "$brief" ]] || printf ' brief_sha: %s' "$brief"
+    printf ' -->\n'
     [[ "$conf" == true ]] || printf '> 项目背景总册未经确认（ai-drafted-unconfirmed 或确认后被改动）——评审者须据此降低对背景的信任。\n\n'
     printf '%s\n' "$out"
   } > "$dir/$did.md"
   [[ -s "$ledger" ]] || printf 'ts\tchange\tstage\trole\tdispatch_id\tprompt_sha\tgaps\tconfirmed_context\truntime\tmodel_id\n' > "$ledger"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$id" "$stage" "$(dispatch_role "$stage")" "$did" "$psha" "$gaps_n" "$conf" "${AGENT_RUNTIME:-unknown}" "${AGENT_GUARD_MODEL:-unknown}" >> "$ledger"
   printf '%s\n' "$out"
-  printf '\ndispatch_id: %s\nprompt_sha: %s  (the reviewer must echo prompt_sha as the FIRST line of its receipt; cite dispatch_id in 07)\n' "$did" "$psha"
+  printf '\ndispatch_id: %s\nprompt_sha: %s\n' "$did" "$psha"
+  [[ -z "$brief" ]] || printf 'brief_sha: %s\n' "$brief"
+  echo 'Copy these fields into the review receipt.'
 }
 docs_snapshot_cmd() { # [CHG] — local archive only, never tracked
   local rr="${repo_root:-.}" ts out sha p10

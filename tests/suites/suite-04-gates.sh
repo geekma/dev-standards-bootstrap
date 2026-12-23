@@ -439,7 +439,6 @@ report "T48 TC-1073 entry template wording updated" 1 "$(grep -cF '当天首个 
 report "T48 TC-1073 old same-day-many trigger gone from DS" 0 "$(grep -c '同一天\*\*多个\*\*.*默认共用' "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
 report "T48 TC-1073 old same-day-many trigger gone from AGENTS" 0 "$(grep -c '同一天多个 L0/L1 默认共落' "$ROOT/resources/AGENTS.md")"
 report "T48 TC-1073 README version strings bumped" 8 "$(grep -c 'v3.67.0' "$ROOT/README.md" "$ROOT/README.zh-CN.md" | awk -F: '{s+=$NF}END{print s}')"
-
 # CHG-170 P0-5 / P0-6: fix --dry-run/--json/--only, gate_hint(), and profile presets
 new_repo
 seed_artifacts CHG-1701 L2 author/a-1
@@ -537,7 +536,6 @@ out=$(scripts/agent-gate rtvm check CHG-1722 2>&1); rc=$?
 report "T48 P2-2 rtvm check rejects malformed row (rc1)" 1 "$rc"
 check_output "T48 P2-2 rtvm check names bad line" 'ERR[[:space:]]+2' "$out"
 scripts/agent-gate rtvm bogus CHG-1722 >/dev/null 2>&1; report "T48 P2-2 rtvm unknown subcommand exits 2" 2 $?
-
 # ---- CHG-178 (v5.0.1): v5 gate parity / telemetry / scaffolder / static_checks regressions ----
 new_repo
 mkdir -p docs/templates/entry; cp "$ROOT"/resources/templates/entry/* docs/templates/entry/ 2>/dev/null
@@ -551,6 +549,7 @@ check_output "T48 TC-1782 v5 L2 with an unsigned review artifact is blocked (E85
 printf '# review\nopencode / minimax-m4 / ses-1782abc\n' > docs/changes/CHG-1781/04-review.md
 _g178 'validate_delivery_shape_front CHG-1781' >/dev/null 2>&1; report "T48 TC-1782 v5 L2 with a signed review artifact passes the front face" 0 $?
 printf '{"change_id":"CHG-1781","risk_level":"L1","standards_version_at_begin":"5.0.0"}\n' > docs/changes/CHG-1781/00-governance.json
+printf '## 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=0\n\x60\x60\x60\n' >> docs/changes/CHG-1781/03-verify.md
 _g178 'validate_delivery_shape_front CHG-1781' >/dev/null 2>&1; report "T48 TC-1782 v5 L1 passes front face (no review required)" 0 $?
 out=$(bash "$ROOT/resources/templates/new-change.sh" CHG-1783 --risk L2 --v5 --legacy-layout 2>&1); rc=$?
 report "T48 TC-1783 --v5 with --legacy-layout exits 2 (mutually exclusive)" 2 "$rc"
@@ -638,7 +637,6 @@ mkdir -p docs/changes/CHG-1784 docs/changes/BATCH-20261213; printf 'x\n' > docs/
 mkdir -p docs/changes/CHG-1785i; printf 'x\n' > docs/changes/CHG-1785i/00-intent.md; printf '# 09\n' > docs/changes/CHG-1785i/09-changelog.md; git add docs/changes/CHG-1785i >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b182 >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1785i; report "T48 TC-1785 a DOUBLE trailing slash on docs_dir keeps the lane alive" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 AGENT_GUARD_DOCS_DIR=docs// bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"; printf '' > "$(git rev-parse --git-path agent-governance/active-change)"; mkdir -p docs/changes/BATCH-20261212; printf 'x\n' > docs/changes/BATCH-20261212/00-intent.md; printf '{"change_id":"CHG-1785j","bug_ref":""}\n' > docs/changes/BATCH-20261212/00-governance.json; git add docs/changes/BATCH-20261212 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b183 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261212; report "T48 TC-1785 no active change: deleting an unclosed BATCH dir is not blocked" 0 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged >/dev/null 2>&1; echo $?)"; printf 'CHG-1784\n' > "$(git rev-parse --git-path agent-governance/active-change)"
 mkdir -p docs/changes/BATCH-20261209; printf 'x\n' > docs/changes/BATCH-20261209/00-intent.md; printf '# 09\n## CHG-1785f\n' > docs/changes/BATCH-20261209/09-changelog.md; git add docs/changes/BATCH-20261209 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b178 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261209; report "T48 TC-1785 deleting a BATCH dir with a closed member trips E71" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"; mkdir -p docs/changes/BATCH-20261210; printf 'x\n' > docs/changes/BATCH-20261210/00-intent.md; printf '# 05\n## CHG-1785g\n' > docs/changes/BATCH-20261210/05-delivery.md; git add docs/changes/BATCH-20261210 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b179 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261210; report "T48 TC-1785 deleting a BATCH dir closed via 05-delivery.md trips E71" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"
 mkdir -p docs/changes/BATCH-20261211; printf 'x\n' > docs/changes/BATCH-20261211/00-intent.md; printf '{"change_id":"CHG-1784"}\n' > docs/changes/BATCH-20261211/00-governance.json; git add docs/changes/BATCH-20261211 >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b180 >/dev/null 2>&1; git rm -q -r docs/changes/BATCH-20261211; report "T48 TC-1785 deleting the BATCH dir that holds the ACTIVE change is blocked" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E24')"; mkdir -p docs/changes/CHG-1785h; printf 'x\n' > docs/changes/CHG-1785h/00-intent.md; printf '# 09\n' > docs/changes/CHG-1785h/09-changelog.md; git add docs/changes/CHG-1785h >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm b181 >/dev/null 2>&1; git rm -q -r docs/changes/CHG-1785h; report "T48 TC-1785 a trailing slash on docs_dir keeps the change-dir lane alive" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 AGENT_GUARD_DOCS_DIR=docs/ bash "$ROOT/resources/templates/agent-gate.sh" --stage staged 2>&1 | grep -c 'GATE-E71')"
-
 # ---- CHG-179 (v5.1.0): real-defect regression assertions — defect-replay DoD-3 ----
 # Every assertion below names the defect it pins; scripts/dev/mutation-check.sh
 # carries the matching counter-example (break the production fix -> red, restore -> green).
@@ -697,13 +695,6 @@ printf 'x\n' > src/del36.py; git add -A >/dev/null 2>&1; git commit -qm f36a >/d
 git rm -q src/del36.py >/dev/null 2>&1; git commit -qm f36del >/dev/null 2>&1
 _o=$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage ci --base HEAD~1 2>&1)
 check_output "T48 TC-1795 F-36 the CI lane still blocks a deletion-only commit" 'GATE-E66' "$_o"
-
-# ---- CHG-179 (v5.1.0): END-TO-END v5 default-layout gate parity (F-P01/P02/P03/P04) ----
-# F-P11: every earlier v5 assertion drove ONE function through the _g178/_g179
-# fixture; not one ran the real `agent-gate begin/staged/stop` lane on a v5 dir,
-# so a whole class of "skeleton piece == closed change" defects stayed invisible.
-# Every line below drives the shipped lane end-to-end; scripts/dev/mutation-check.sh
-# carries the paired counter-example (revert the production fix -> the line goes red).
 new_repo
 mkdir -p docs/templates/entry; cp "$ROOT"/resources/templates/entry/* docs/templates/entry/ 2>/dev/null
 _v5gov() { printf '{"change_id":"%s","change_uid":"%s-1","risk_level":"%s","standards_version_at_begin":"5.1.0","spec_author":"a","implementation_owner":"b","test_owner":"c","review_owner":"d","bug_ref":"","release_authorized_by":"","release_authorized_at":"","release_authorization_evidence":"","dispatch_contract":"v2"}\n' "$1" "$1" "$2" > "docs/changes/$1/00-governance.json"; }
@@ -757,7 +748,6 @@ printf 'v\n' > src/debt9312.py; git add -A >/dev/null 2>&1; git commit -qm "CHG-
 _v5act CHG-9301
 printf 'u\n' > src/unrel9312.py; git add src/unrel9312.py >/dev/null 2>&1
 report "T48 TC-1796 legacy: an unclosed legacy L2 debt still blocks an unrelated commit" 1 "$(AGENT_GUARD_ALLOW_UNACCOUNTED=1 bash scripts/agent-gate --stage staged 2>&1 | grep -c 'open high-risk debt')"
-
 # ---- CHG-180 (v5.2.0): REQ-1811/1812/1815..1820/1822 gate-lib 行为回归 ----
 cd "$ROOT"
 report "T48 TC-1841 explicit behavior is authoritative over the semantic channel" "A0:B1" \
@@ -806,19 +796,20 @@ report "T48 TC-1862 v5 preflight emits zero Tier3-Retire E09/E10/E11/E17 and zer
 _tgt_rt=$(mktemp -d); ( cd "$_tgt_rt" && git init -q && git config user.email t@t && git config user.name t && echo hi > README.md && git add -A && git commit -qm init )
 bash "$ROOT/scripts/bootstrap.sh" --all "$_tgt_rt" >/dev/null 2>&1
 _tgt_nosrc=$([[ ! -e "$_tgt_rt/tests/run-tests.sh" && ! -e "$_tgt_rt/tests/lib/test-harness.sh" && ! -d "$_tgt_rt/tests/suites" && -x "$_tgt_rt/tests/governance-smoke.sh" ]] && echo 1 || echo 0)
-mkdir -p "$_tgt_rt/tests/suites"; echo '# old' > "$_tgt_rt/tests/suites/suite-01-core.sh"; echo '# user' > "$_tgt_rt/tests/run-tests.sh"; sed -i.bak 's|"files":\[|"files":[{"path":"tests/suites/suite-01-core.sh","sha256":"x"},|' "$_tgt_rt/governance.manifest.json" 2>/dev/null || true; rm -f "$_tgt_rt/governance.manifest.json.bak"
+mkdir -p "$_tgt_rt/tests/suites"; echo '# old' > "$_tgt_rt/tests/suites/suite-01-core.sh"; echo '# user' > "$_tgt_rt/tests/run-tests.sh"; printf '%s tests/suites/suite-01-core.sh\n' "$(cksum "$_tgt_rt/tests/suites/suite-01-core.sh" | awk '{print $1}')" >> "$_tgt_rt/.dev-standards-manifest"
 ( cd "$_tgt_rt" && git add -A && git commit -qm bs ); bash "$ROOT/scripts/bootstrap.sh" --upgrade "$_tgt_rt" >/dev/null 2>&1
 _tgt_pruned=$([[ ! -e "$_tgt_rt/tests/suites/suite-01-core.sh" && -f "$_tgt_rt/tests/run-tests.sh" ]] && echo 1 || echo 0)
 report "T48 TC-1863 bootstrap skips source-only suites on target repo and --upgrade prunes managed retired suites while keeping unmanaged files" "1:1" "$_tgt_nosrc:$_tgt_pruned"
-rm -f "$_tgt_rt/tests/run-tests.sh"; ( cd "$_tgt_rt" && git add -A && git commit -qm clean ); _tgt_fc=$(bash "$_tgt_rt/tests/fresh-clone-check.sh" --root "$_tgt_rt" 2>&1); _tgt_fcrc=$?
+rm -f "$_tgt_rt/tests/run-tests.sh"; ( cd "$_tgt_rt" && git add -A && git -c core.hooksPath=/dev/null commit -qm clean ); _tgt_fc=$(bash "$_tgt_rt/tests/fresh-clone-check.sh" --root "$_tgt_rt" 2>&1); _tgt_fcrc=$?
 _tgt_fcok=$(python3 -c 'import json; d=json.load(open("'"$_tgt_rt"'/.agent-state/fresh-clone-receipt.json")); print(1 if d.get("sections")=="SMOKE" and d.get("suite_rc")==0 and d.get("passed",0)>0 else 0)' 2>/dev/null || echo 0)
 report "T48 TC-1864 target-repo fresh-clone-check without run-tests.sh auto-delegates to governance-smoke (sections=SMOKE)" "0:1" "$_tgt_fcrc:$_tgt_fcok"
 rm -rf "$_tgt_rt"
 _hk_tmp=$(mktemp -d); mkdir -p "$_hk_tmp/.agents" "$_hk_tmp/scripts"; printf '#!/usr/bin/env bash\nexit 0\n' > "$_hk_tmp/scripts/session-gate.sh"; cp "$_hk_tmp/scripts/session-gate.sh" "$_hk_tmp/scripts/agent-gate"
-printf '{"hooks":{"SessionStart":[{"matcher":"","hooks":[{"type":"command","command":"bash scripts/session-gate.sh start"}]}],"PreToolUse":[{"matcher":"write_file|edit_file","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-write"}]}]}}\n' > "$_hk_tmp/.agents/hooks.json"
-_hk_ok=$(python3 -c 'import json,os; ps=["'"$_hk_tmp"'/.agents/hooks.json"]+(["'"$ROOT"'/.agents/hooks.json"] if os.path.isfile("'"$ROOT"'/.agents/hooks.json") else []); print(1 if all((lambda d: bool(d) and all(isinstance(v,dict) for v in d.values()))(json.load(open(p))) for p in ps) else 0)' 2>/dev/null || echo 0)
-( cd "$_hk_tmp" && bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json >/dev/null 2>&1 ); _hk_vw=$?; rm -rf "$_hk_tmp"; cd "$ROOT"
-report "T48 TC-1865 .agents/hooks.json has valid hook-object schema, passes verify-wiring, and root AGENTS.md declares pre-write redline" "1:0:1" "$_hk_ok:$_hk_vw:$(grep -q 'agent-gate begin' "$ROOT/AGENTS.md" && grep -q 'session-gate' "$ROOT/AGENTS.md" && echo 1 || echo 0)"
+printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash scripts/session-gate.sh start"}]}],"PreToolUse":[{"matcher":"write_file|edit_file","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-write"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-cmd"}]}],"Stop":[{"hooks":[{"type":"command","command":"bash scripts/agent-gate --stage stop"}]}]}}\n' > "$_hk_tmp/.agents/hooks.json"
+( cd "$_hk_tmp" && bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json >/dev/null 2>&1 ); _hk_vw=$?
+( cd "$_hk_tmp" && python3 -c 'import json; p=".agents/hooks.json"; d=json.load(open(p)); d["hooks"]["PreToolUse"].pop(); json.dump(d,open(p,"w"))' && bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json >/dev/null 2>&1 ); _hk_bad=$?
+report "T48 TC-1865 structural hook verification accepts complete wiring and rejects missing shell guard" "0:2" "$_hk_vw:$_hk_bad"
+rm -rf "$_hk_tmp"; cd "$ROOT"
 _ag_end=$(grep -n 'dev-standards:managed end' "$ROOT/resources/AGENTS.md" | head -1 | cut -d: -f1); _ag_rf=$(grep -n '^## 本仓评审要点' "$ROOT/resources/AGENTS.md" | head -1 | cut -d: -f1)
 report "T48 TC-1866 resources/AGENTS.md places 本仓评审要点 after managed end" "1" "$([[ -n "$_ag_end" && -n "$_ag_rf" && "$_ag_rf" -gt "$_ag_end" ]] && echo 1 || echo 0)"
 _mg_tmp=$(mktemp -d); ( cd "$_mg_tmp" && git init -q && git config user.email t@t && git config user.name t && echo hi > README.md && git add -A && git commit -qm init ); bash "$ROOT/scripts/bootstrap.sh" --core "$_mg_tmp" >/dev/null 2>&1
@@ -856,17 +847,165 @@ _cm1=$(printf '{"toolCall":{"args":{"CommandLine":"git commit -m \\"x\\" --no-ve
 report "T48 TC-1872 pre-cmd blocks --no-verify, git commit -n, and bypass env with GATE-E125 while allowing normal git log -n" "2:1:2:2:0" "$_cm1rc:$(grep -c 'GATE-E125' <<< "$_cm1"):$_cm2rc:$_cm3rc:$_cm4rc"
 _cg1=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); print(int("pre-cmd" in d["events"]["PreToolUse"]["command_guard"]["command"]))' "$_pc" 2>/dev/null || echo 0); _cg2=$(python3 -c 'import sys,json; d=json.loads(sys.argv[1]); print(int("pre-cmd" in d["PreToolUse"]["command_guard"]["command"]))' "$_pg" 2>/dev/null || echo 0)
 report "T48 TC-1873 print-contract & print-global-contract declare command_guard pre-cmd and SKILL mandates verify-wiring loop" "1:1:1" "$_cg1:$_cg2:$(grep -c 'pre-cmd' "$ROOT/SKILL.md")"
-mkdir -p docs/changes/CHG-927; printf '{"change_id":"CHG-927","risk_level":"L1","spec_author":"a","implementation_owner":"b","test_owner":"c","review_owner":"d"}\n' > docs/changes/CHG-927/00-governance.json; printf '# 01-brief\n> 交付触发点：x\n> 背景输入：y\n## 1. 目标\n- REQ-1\n## 2. 用户整体确认记录\n- 确认结论：ok\n- 确认状态：已整体确认\n## 影响范围\n- src/a.js\n## 风险\n- low\n## 候选方案与取舍\n- A\n## 测试思路\n- unit\n' > docs/changes/CHG-927/01-brief.md; printf '# 03-verify\n> 交付触发点：x\n> 背景输入：y\n' > docs/changes/CHG-927/03-verify.md; printf 'docs/\n' > .gitignore; echo CHG-927 > .git/agent-governance/active-change; git add .gitignore src/a.js; git -c user.email=t@t -c user.name=t commit -qm "feat: CHG-927 init" >/dev/null 2>&1; printf 'export const y=2;\n' > src/a.js; git add src/a.js; git -c user.email=t@t -c user.name=t commit -qm "feat: CHG-927 upd" >/dev/null 2>&1; _gi1=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi1rc=$?; mv docs/changes/CHG-927 docs/changes/CHG-927.bak; _gi2=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi2rc=$?; mv docs/changes/CHG-927.bak docs/changes/CHG-927; : > .gitignore; _gi3=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi3rc=$?
+mkdir -p docs/changes/CHG-927; printf '{"change_id":"CHG-927","risk_level":"L1","spec_author":"a","implementation_owner":"b","test_owner":"c","review_owner":"d"}\n' > docs/changes/CHG-927/00-governance.json; printf '# 01-brief\n> 交付触发点：x\n> 背景输入：y\n## 1. 目标\n- REQ-1\n## 2. 用户整体确认记录\n- 确认结论：ok\n- 确认状态：已整体确认\n## 影响范围\n- src/a.js\n## 风险\n- low\n## 候选方案与取舍\n- A\n## 测试思路\n- unit\n' > docs/changes/CHG-927/01-brief.md; printf '# 03-verify\n> 交付触发点：x\n> 背景输入：y\n' > docs/changes/CHG-927/03-verify.md; printf '## 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=0\n\x60\x60\x60\n' >> docs/changes/CHG-927/03-verify.md; printf 'docs/\n' > .gitignore; echo CHG-927 > .git/agent-governance/active-change; git add .gitignore src/a.js; git -c user.email=t@t -c user.name=t commit -qm "feat: CHG-927 init" >/dev/null 2>&1; printf 'export const y=2;\n' > src/a.js; git add src/a.js; git -c user.email=t@t -c user.name=t commit -qm "feat: CHG-927 upd" >/dev/null 2>&1; _gi1=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi1rc=$?; mv docs/changes/CHG-927 docs/changes/CHG-927.bak; _gi2=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi2rc=$?; mv docs/changes/CHG-927.bak docs/changes/CHG-927; : > .gitignore; _gi3=$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1); _gi3rc=$?
 report "T48 TC-1874 branch gate allows gitignored local complete docs, still blocks missing local docs or non-gitignored code-only diff" "0:2:1:2:1" "$_gi1rc:$_gi2rc:$(grep -c 'GATE-E66' <<< "$_gi2"):$_gi3rc:$(grep -c 'GATE-E66' <<< "$_gi3")"
 _fc=$(bash scripts/agent-gate --stage pre-cmd --cmd "printf 'CHG-7' > .git/agent-governance/active-change" 2>&1); _fcrc=$?; _bt=$(mktemp -d); ( cd "$_bt" && git init -q ); _bo=$(bash "$ROOT/scripts/bootstrap.sh" --guard "$_bt" 2>&1 || true); rm -rf "$_bt"
-report "T48 TC-1875 pre-push auto-closes active change, pre-cmd blocks forging active-change, and bootstrap emits ACTION REQUIRED when unwired" "1:2:1:1" "$(grep -c 'scripts/agent-gate end' "$ROOT/resources/templates/pre-push"):$_fcrc:$(grep -c 'GATE-E125' <<< "$_fc"):$(grep -c 'ACTION REQUIRED:.*--print-contract.*--verify-wiring' <<< "$_bo")"
+report "T48 TC-1875 pre-push preserves active change, pre-cmd blocks forging active-change, and bootstrap reports missing wiring" "0:2:1:1" "$(grep -c '^ *scripts/agent-gate end' "$ROOT/resources/templates/pre-push" || true):$_fcrc:$(grep -c 'GATE-E125' <<< "$_fc"):$(grep -c 'ACTION REQUIRED:.*--print-contract.*--verify-wiring' <<< "$_bo")"
 # v5.2.9 convergence & target-repo E2E (CHG-189 / FU-18801)
-_e89=$(mktemp -d); ( cd "$_e89" && git init -q && git config user.email t@t && git config user.name t && echo init > README.md && git add -A && git commit -qm init && bash "$ROOT/scripts/bootstrap.sh" --all "$_e89" >/dev/null 2>&1 && printf '#!/usr/bin/env bash\nassert ok\n' > tests/run-tests.sh && printf '123 tests/run-tests.sh\n' >> .dev-standards-manifest && git add -A && git commit -qm "chore: seed" && bash "$ROOT/scripts/bootstrap.sh" --upgrade --all "$_e89" >/dev/null 2>&1 && git config core.hooksPath .githooks && git add -A && git commit -qm "chore: CHG-999 upgrade" >/dev/null 2>&1 ); _e89rc=$?
+_e89=$(mktemp -d); ( cd "$_e89" && git init -q && git config user.email t@t && git config user.name t && echo init > README.md && git add -A && git commit -qm init && bash "$ROOT/scripts/bootstrap.sh" --all "$_e89" >/dev/null 2>&1 && printf '# retired managed suite\n' > tests/run-tests.sh && printf '%s tests/run-tests.sh\n' "$(cksum tests/run-tests.sh | awk '{print $1}')" >> .dev-standards-manifest && git add -A && git commit -qm "chore: seed" && bash "$ROOT/scripts/bootstrap.sh" --upgrade --all "$_e89" >/dev/null 2>&1 && git config core.hooksPath .githooks && git add -A && git commit -qm "chore: CHG-999 upgrade" >/dev/null 2>&1 ); _e89rc=$?
 report "T48 TC-1890 target-repo upgrade prunes space-delimited manifest, clears ghost, fixes resources/methodologies link, and passes real git commit (E160)" "0:0:0:0" "$_e89rc:$([[ -f "$_e89/tests/run-tests.sh" ]] && echo 1 || echo 0):$(grep -c '"missing"' "$_e89/governance.manifest.json" 2>/dev/null || true):$(grep -c 'resources/methodologies/' "$_e89/AGENTS.md" 2>/dev/null || true)"; rm -rf "$_e89"
 cp "$ROOT/resources/templates/session-gate.sh" scripts/session-gate.sh; _p89a=$(bash scripts/agent-gate --stage pre-cmd --cmd "git config core.hooksPath .githooks" 2>&1; echo $?); _p89b=$(bash scripts/agent-gate --stage pre-cmd --cmd 'git commit -m "fix --no-verify doc"' 2>&1; echo $?); _p89c=$(bash scripts/agent-gate --stage pre-write --file "/tmp/outside_repo.py" >/dev/null 2>&1; echo $?); _p89d=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --client codex >/dev/null 2>&1; echo $?)
 _s89=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"src/a.js"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1; echo $?)
 rm -f .agent-state/last-delivery.json; bash scripts/agent-gate --stage staged >/dev/null 2>&1 || true; _sh89=$(bash scripts/agent-gate --stage shift >/dev/null 2>&1; echo $?)
 report "T48 TC-1891 pre-cmd/pre-write/codex/v5-session-gate/staged-shift convergence checks all pass" "0:0:0:0:0:0" "${_p89a##*$'\n'}:${_p89b##*$'\n'}:$_p89c:$_p89d:$_s89:$_sh89"
+new_repo
+_d=docs/changes/CHG-1
+mkdir -p "$_d" .git/agent-governance
+printf 'CHG-1\n' > .git/agent-governance/active-change
+printf '{"change_id":"CHG-1","risk_level":"L2","spec_author":"s","implementation_owner":"i","test_owner":"t","review_owner":"r"}\n' > "$_d/00-governance.json"
+cat > "$_d/01-brief.md" <<'EOF'
+# Brief
+> 交付触发点：确认后
+> 背景输入：业务订单
+## 用户整体确认记录
+- 确认结论：用户确认订单统计与列表一致。
+- 确认状态：已整体确认
+## 影响范围
+订单列表与统计。
+## 风险
+统计条件可能漂移。
+## 候选方案与取舍
+复用查询条件。
+## 测试思路
+对比列表与统计。
+| REQ | 描述 | 验收 |
+|---|---|---|
+| REQ-1 | 订单计数 | 列表总数等于统计 |
+EOF
+cat > "$_d/02-design.md" <<'EOF'
+# Design
+## 业务影响
+列表与统计共享订单查询。
+## 风险
+过滤条件可能不一致。
+## 回滚策略
+恢复原查询并回归。
+## 既有范式关系
+DES-1 REQ-1 T-1 复用订单查询。
+## 历史相似检索
+检索订单统计缺陷并验证两个入口。
+EOF
+printf '# Verify\n- TC-1 REQ-1 cmd: bash tests/orders.sh expect: count equals list\n## 执行记录\n待执行\n' > "$_d/03-verify.md"
+printf '{"change_id":"CHG-1","rows":[{"req":"REQ-1","des":"DES-1","task":"T-1","tc":"TC-1","behavior":"true","status":"pending"}]}\n' > "$_d/rtvm.json"
+cp "$_d/01-brief.md" "$_d/brief.saved"
+python3 -c 'from pathlib import Path; p=Path("'"$_d"'/01-brief.md"); p.write_text(p.read_text().replace("| REQ-1 | 订单计数 | 列表总数等于统计 |", "| REQ-1 |   |   |"))'
+bash scripts/agent-gate --stage spec >/dev/null 2>&1; _empty_spec=$?
+mv "$_d/brief.saved" "$_d/01-brief.md"
+report "T48 CHG-191 rejects an empty requirement row" 2 "$_empty_spec"
+cp "$_d/rtvm.json" "$_d/rtvm.saved"
+printf '{"change_id":"CHG-999","req":"REQ-1","rows":[]}\n' > "$_d/rtvm.json"
+bash scripts/agent-gate --stage spec >/dev/null 2>&1; _empty_matrix=$?
+mv "$_d/rtvm.saved" "$_d/rtvm.json"
+report "T48 CHG-191 rejects empty or foreign RTVM" 2 "$_empty_matrix"
+for _stage in spec design testplan; do bash scripts/agent-gate --stage "$_stage" >/dev/null 2>&1; done; cp "$_d/03-verify.md" "$_d/verify.saved"
+bash scripts/agent-gate --stage pre-write --file src/order.py >/dev/null 2>&1; _ready=$?
+printf '实际执行结果\n' >> "$_d/03-verify.md"
+bash scripts/agent-gate --stage pre-write --file src/order.py >/dev/null 2>&1; _results=$?
+printf -- '- TC-100 REQ-10 cmd: bash tests/orders.sh expect: count\n' > "$_d/03-verify.md"
+bash scripts/agent-gate --stage testplan >/dev/null 2>&1; _mismatch=$?; printf '\x60\x60\x60text\n- TC-1 REQ-1 cmd: bash tests/orders.sh expect: count\n\x60\x60\x60\n' > "$_d/03-verify.md"; bash scripts/agent-gate --stage testplan >/dev/null 2>&1; _fenced=$?; printf '\x60\x60\x60\x60md\n\x60\x60\x60sh\n- TC-1 REQ-1 cmd: bash tests/orders.sh expect: count\n\x60\x60\x60\n\x60\x60\x60\x60\n' > "$_d/03-verify.md"; bash scripts/agent-gate --stage testplan >/dev/null 2>&1; _nested_fence=$?
+mv "$_d/verify.saved" "$_d/03-verify.md"; cp "$_d/01-brief.md" "$_d/brief.saved"; printf '\n变更上游需求\n' >> "$_d/01-brief.md"
+bash scripts/agent-gate --stage pre-write --file src/order.py >/dev/null 2>&1; _stale=$?
+mv "$_d/brief.saved" "$_d/01-brief.md"; bash scripts/agent-gate --stage pre-write --file src/order.py >/dev/null 2>&1; _restored=$?; sed 's/CHG-1/CHG-9/' "$_d/rtvm.json" > "$_d/rtvm.tmp"; mv "$_d/rtvm.tmp" "$_d/rtvm.json"
+bash scripts/agent-gate --stage pre-write --file src/order.py >/dev/null 2>&1; _foreign=$?
+sed 's/CHG-9/CHG-1/' "$_d/rtvm.json" > "$_d/rtvm.tmp"; mv "$_d/rtvm.tmp" "$_d/rtvm.json"
+report "T48 CHG-191 foreign RTVM invalidates receipt" "0:2" "$_restored:$_foreign"
+report "T48 CHG-191 stage receipts bind inputs, ignore results and reject mismatched IDs" "0:0:2:2:2:2" "$_ready:$_results:$_mismatch:$_stale:$_fenced:$_nested_fence"
+cp "$ROOT/resources/templates/install-hook-adapter.sh" scripts/install-hook-adapter
+cp "$ROOT/resources/templates/session-gate.sh" scripts/session-gate.sh
+bash scripts/install-hook-adapter --client codex >/dev/null 2>&1; _codex=$?
+bash scripts/install-hook-adapter --verify-wiring .codex/hooks.json >/dev/null 2>&1; _valid=$?
+python3 -c 'import json; p=".codex/hooks.json"; d=json.load(open(p)); d["hooks"]["PreToolUse"][0]["matcher"]="Write|Edit"; json.dump(d,open(p,"w"))'
+bash scripts/install-hook-adapter --verify-wiring .codex/hooks.json >/dev/null 2>&1; _missing=$?
+_profile=$(AGENT_RUNTIME=codex bash scripts/agent-gate runtime-profile --json --no-write); _profile_rc=$?
+report "T48 CHG-191 incomplete wiring is never full" "0:valid" "$_profile_rc:$(python3 -c 'import json,sys; d=json.load(sys.stdin); print("valid" if d.get("coverage_level") in ("unknown","write-tool-only","git-only") else "invalid")' <<< "$_profile" 2>/dev/null || echo invalid)"
+report "T48 CHG-191 Codex wiring requires patch interception" "0:0:2" "$_codex:$_valid:$_missing"
+bash scripts/install-hook-adapter --client cursor >/dev/null 2>&1; _cursor=$?
+_hook_out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"README.md"}}' | bash scripts/agent-gate --cursor-hook pre-write)
+grep -q '"permission":"allow"' <<< "$_hook_out"; _allow=$?
+_hook_out=$(printf '{"tool_name":"Shell","tool_input":{"command":"git commit --no-verify"}}' | bash scripts/agent-gate --cursor-hook pre-cmd)
+grep -q '"permission":"deny"' <<< "$_hook_out"; _deny=$?
+bash scripts/install-hook-adapter --verify-wiring .cursor/hooks.json >/dev/null 2>&1; _cursor_wiring=$?
+report "T48 CHG-191 Cursor hooks return decisions and block bypass" "0:0:0:0" "$_cursor:$_allow:$_deny:$_cursor_wiring"
+python3 -c 'import json; p=".cursor/hooks.json"; d=json.load(open(p)); d["hooks"]["preToolUse"][0]["matcher"]="Write|Edit"; json.dump(d,open(p,"w"))'
+bash scripts/install-hook-adapter --verify-wiring .cursor/hooks.json >/dev/null 2>&1
+report "T48 CHG-191 Cursor accepts Write and Edit without Codex apply_patch" 0 $?
+python3 - <<'PYTESTCURSOR'
+import json
+p=".cursor/hooks.json"
+d=json.load(open(p))
+h=d["hooks"]
+h["preToolUse"]=[{"matcher":"Write","command":"scripts/agent-gate --stage pre-write"},
+                 {"matcher":"Read","command":"echo user-hook"}]
+h["stop"]=[{"command":"scripts/agent-gate --stage stop"}]
+json.dump(d,open(p,"w"))
+PYTESTCURSOR
+bash scripts/install-hook-adapter --verify-wiring .cursor/hooks.json >/dev/null 2>&1; _legacy=$?
+bash scripts/install-hook-adapter --client cursor >/dev/null 2>&1; _migrate=$?
+bash scripts/install-hook-adapter --verify-wiring .cursor/hooks.json >/dev/null 2>&1; _migrated=$?
+grep -q 'echo user-hook' .cursor/hooks.json; _preserved=$?
+python3 -c 'import json; p=".cursor/hooks.json"; d=json.load(open(p)); d["hooks"]["preToolUse"][0]["failClosed"]=False; json.dump(d,open(p,"w"))'
+bash scripts/install-hook-adapter --verify-wiring .cursor/hooks.json >/dev/null 2>&1; _open=$?
+report "T48 CHG-191 migrates legacy Cursor safely and rejects fail-open hooks" "2:0:0:0:2" "$_legacy:$_migrate:$_migrated:$_preserved:$_open"
+python3 -c 'import json; p="docs/changes/CHG-1/00-governance.json"; d=json.load(open(p)); d["risk_level"]="L1"; json.dump(d,open(p,"w"))'
+bash scripts/agent-gate begin CHG-1 >/dev/null 2>&1
+bash scripts/agent-gate --stage spec >/dev/null 2>&1
+printf '## 3. 实跑原始输出\n\x60\x60\x60text\n# 粘贴真实命令输出与退出码\n\x60\x60\x60\n' > "$_d/03-verify.md"
+_before=$(bash scripts/agent-gate next CHG-1 --json)
+printf '## 3. 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=1\n\x60\x60\x60\n' > "$_d/03-verify.md"
+_failed=$(bash scripts/agent-gate next CHG-1 --json)
+printf '## 3. 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=0\n\x60\x60\x60\n' > "$_d/03-verify.md"
+_after=$(bash scripts/agent-gate next CHG-1 --json)
+report "T48 CHG-191 light change advances from implementation to delivery" "1:1" "$(grep -q '"current_stage":"implementation"' <<< "$_before" && echo 1 || echo 0):$(grep -q '"current_stage":"delivery"' <<< "$_after" && echo 1 || echo 0)"
+report "T48 CHG-191 failed light run stays in implementation" 1 "$(grep -q '"current_stage":"implementation"' <<< "$_failed" && echo 1 || echo 0)"
+printf '## 3. 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=1\n\x60\x60\x60\n\x60\x60\x60text\nexit_code=0\n\x60\x60\x60\n' > "$_d/03-verify.md"
+_split=$(bash scripts/agent-gate next CHG-1 --json)
+report "T48 CHG-191 light command and result must share a block" 1 "$(grep -q '"current_stage":"implementation"' <<< "$_split" && echo 1 || echo 0)"
+printf '## 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=1\nexit_code=0\n\x60\x60\x60\n' > "$_d/03-verify.md"
+_conflict=$(bash scripts/agent-gate next CHG-1 --json)
+printf '## 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=0\ncmd: <missing>\nexit_code=-1\n\x60\x60\x60\n' > "$_d/03-verify.md"
+_invalid=$(bash scripts/agent-gate next CHG-1 --json)
+report "T48 CHG-191 rejects conflicting and incomplete results" "1:1" "$(grep -q '"current_stage":"implementation"' <<< "$_conflict" && echo 1 || echo 0):$(grep -q '"current_stage":"implementation"' <<< "$_invalid" && echo 1 || echo 0)"
+mkdir -p nested
+_nested=$(cd nested && printf '{"tool_name":"Write","tool_input":{"file_path":"README.md"}}' | bash ../scripts/agent-gate --cursor-hook pre-write)
+report "T48 CHG-191 Cursor resolves gate from a subdirectory" 1 "$(grep -q '"permission":"allow"' <<< "$_nested" && echo 1 || echo 0)"
+rm -f "$(git rev-parse --git-path agent-governance/active-change)"
+_nested=$(cd nested && printf '{"tool_name":"Write","tool_input":{"file_path":"../src/order.py"}}' | bash ../scripts/agent-gate --cursor-hook pre-write)
+report "T48 CHG-191 Cursor guards relative source paths from a subdirectory" 1 "$(grep -q '"permission":"deny"' <<< "$_nested" && echo 1 || echo 0)"
+new_repo
+mkdir -p docs/changes/BATCH-191/ src
+printf '{"change_id":"CHG-191"}\n' > docs/changes/BATCH-191/00-governance.json
+printf 'batch card\n' > docs/changes/BATCH-191.md
+git add docs/changes/BATCH-191 docs/changes/BATCH-191.md
+git -c core.hooksPath=/dev/null -c user.name=test -c user.email=test@test commit -qm fixture
+mkdir -p "$(git rev-parse --git-path agent-governance)"; printf 'CHG-191\n' > "$(git rev-parse --git-path agent-governance/active-change)"
+git rm -q docs/changes/BATCH-191.md
+_batch=$(bash scripts/agent-gate --stage staged 2>&1 || true)
+report "T48 CHG-191 protects active batch card deletion" 1 "$(grep -c 'GATE-E24' <<< "$_batch" || true)"
+mkdir -p docs/changes/CHG-191; printf 'code\n' > src/order.py; git add -f docs/project src/order.py; git -c core.hooksPath=/dev/null -c user.name=test -c user.email=test@test commit -qm "feat: CHG-191 code"
+printf 'docs\n' > README.md; git add README.md; git -c core.hooksPath=/dev/null -c user.name=test -c user.email=test@test commit -qm "docs: CHG-191 update"; _pure=$(printf 'Merge CHG-191\n' | git -c user.name=test -c user.email=test@test commit-tree "HEAD^{tree}" -p HEAD -p HEAD~1); git update-ref HEAD "$_pure"
+_review_tip=$(bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_cold; validate_delivery(){ echo delivery; }; _cold_hol_g6(){ echo review; }; a=$(_cold_review_face .); b=$(_cold_review_face . "$(_cold_review_commit CHG-191)"); [[ -n "$a" && "$a" == "$b" ]] && echo same; validate_stop' _ "$GATE_SRC")
+report "T48 CHG-191 review checks latest snapshot after code then docs" "$(printf 'same\ndelivery\nreview')" "$_review_tip"
+new_repo
+_merge_base=$(git rev-parse HEAD)
+_merge_other=$(printf 'other\n' | git -c user.name=test -c user.email=test@test commit-tree "HEAD^{tree}" -p HEAD)
+mkdir -p src
+printf 'merge resolution\n' > src/订单.py; _untracked=$(bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_staged; working_code_changed && echo yes' _ "$GATE_SRC")
+git add src/订单.py; printf 'no id\n' > "$(git rev-parse --git-path test-msg)"; _msg=$(bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_staged; validate_commit_msg "$(git rev-parse --git-path test-msg)"' _ "$GATE_SRC" 2>&1 || true)
+_merge=$(printf 'merge resolution\n' | git -c user.name=test -c user.email=test@test commit-tree "$(git write-tree)" -p HEAD -p "$_merge_other")
+git update-ref HEAD "$_merge"
+_merge_out=$(BASE="$_merge_base" bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_cold; validate_causal_dag ci "$BASE"' _ "$GATE_SRC" 2>&1 || true)
+report "T48 CHG-191 checks untracked and staged Unicode paths" "yes:1" "$_untracked:$(grep -c GATE-E68 <<< "$_msg" || true)"
+report "T48 CHG-191 rejects unattributed merge resolution" 1 "$(grep -c 'GATE-E163' <<< "$_merge_out" || true)"
 cd "$ROOT"
 }
 # E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言

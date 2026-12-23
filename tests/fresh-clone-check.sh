@@ -44,6 +44,7 @@ elif [[ "$TOOL_DIR" == "$ROOT"/* ]]; then
 else
   TOOL_REL="tests"
 fi
+TOOL_DIR="$ROOT/$TOOL_REL"
 RECEIPT="${AGENT_GUARD_FRESH_CLONE_RECEIPT:-$ROOT/.agent-state/fresh-clone-receipt.json}"
 # v3.92.1 (CHG-128 batch 2): receipt history — repeated full-chain verification is
 # the costliest waste we have observed. Every generation appends one row; a second
@@ -115,6 +116,10 @@ if [[ "$check_only" -eq 1 ]]; then
   rt=$(sed -n 's/.*"tree_sha":"\([^"]*\)".*/\1/p' "$RECEIPT" | head -1)
   ra=$(sed -n 's/.*"audit_rc":\([0-9-]*\).*/\1/p' "$RECEIPT" | head -1)
   rs=$(sed -n 's/.*"suite_rc":\([0-9-]*\).*/\1/p' "$RECEIPT" | head -1)
+  counts=$(sed -n 's/.*"audit_passed":\([0-9]*\).*"audit_failed":\([0-9]*\).*"passed":\([0-9]*\).*"failed":\([0-9]*\).*/\1:\2:\3:\4/p' "$RECEIPT" | head -1)
+  if [[ ! "$counts" =~ ^[1-9][0-9]*:0:[1-9][0-9]*:0$ ]] && ! { grep -q '"sections":"NONE"' "$RECEIPT" && [[ "$counts" =~ ^[1-9][0-9]*:0:0:0$ ]]; }; then
+    echo "fresh-clone-check: receipt has no successful test evidence" >&2; exit 1
+  fi
   if [[ "$rt" != "$want_tree" || "$ra" != "0" || "$rs" != "0" ]]; then
     echo "fresh-clone-check: receipt stale/red (head=$rh tree=$rt want=$want_tree audit_rc=$ra suite_rc=$rs)" >&2
     exit 1
@@ -153,7 +158,9 @@ head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) || { echo "fresh-clone-check: 
 
 # Section resolution: explicit > env > `-T auto` (source repo) or SMOKE (target repo).
 if [[ -z "$sections" ]]; then
-  if [[ -f "$TOOL_DIR/run-tests.sh" ]]; then sections=$(AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY=1 bash "$TOOL_DIR/run-tests.sh" -T auto 2>&1 | sed -n 's/^auto-resolve-only: //p' | tail -1 | tr ' ' ','); else sections="SMOKE"; fi
+  if [[ -f "$ROOT/scripts/bootstrap.sh" && -f "$ROOT/resources/templates/agent-gate.sh" && -f "$TOOL_DIR/audit-standards-src.sh" && -f "$TOOL_DIR/run-tests.sh" ]]; then
+    sections=$(AGENT_GUARD_SUITE_AUTO_RESOLVE_ONLY=1 bash "$TOOL_DIR/run-tests.sh" -T auto 2>&1 | sed -n 's/^auto-resolve-only: //p' | tail -1 | tr ' ' ',')
+  else sections="SMOKE"; fi
 fi
 [[ -n "$sections" ]] || { echo "fresh-clone-check: cannot resolve sections (pass --sections)" >&2; exit 2; }
 case ",$sections," in
@@ -204,12 +211,17 @@ fresh_jobs="${AGENT_GUARD_FRESH_CLONE_JOBS:-4}"
 # v3.96.0 (CHG-133, REQ-1334): the audit is the long pole of a receipt (~82s).
 # Parallel blocks are byte-identical to serial (proven by CHG-132/A63), so default
 # to parallel here; an explicit AGENT_GUARD_AUDIT_PARALLEL=0 still forces serial.
-AGENT_GUARD_AUDIT_PARALLEL="${AGENT_GUARD_AUDIT_PARALLEL:-1}" bash "$tmp/$TOOL_REL/$audit_tool" >"$audit_log" 2>&1; audit_rc=$?
+if [[ "$audit_tool" == audit-docs-consistency.sh ]]; then
+  (cd "$tmp" && bash "$TOOL_REL/$audit_tool" --only-fail "$tmp") >"$audit_log" 2>&1
+else
+  (cd "$tmp" && AGENT_GUARD_AUDIT_PARALLEL="${AGENT_GUARD_AUDIT_PARALLEL:-1}" bash "$TOOL_REL/$audit_tool") >"$audit_log" 2>&1
+fi
+audit_rc=$?
 if [[ "$sections" == "NONE" ]]; then
   suite_rc=0; passed=0; failed=0
-elif [[ ! -f "$tmp/$TOOL_REL/run-tests.sh" ]]; then
+elif [[ "$sections" == "SMOKE" ]]; then
   # E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— 文档审计已由上方 audit_tool 完整执行，smoke 侧 --skip-docs 避免重复
-  if [[ -f "$tmp/$TOOL_REL/governance-smoke.sh" ]]; then bash "$tmp/$TOOL_REL/governance-smoke.sh" --repo "$tmp" --skip-docs >"$suite_log" 2>&1; suite_rc=$?; passed=$(sed -n 's/^governance-smoke: \([0-9][0-9]*\) passed,.*/\1/p' "$suite_log" | tail -1); failed=$(sed -n 's/^governance-smoke: [0-9][0-9]* passed, \([0-9][0-9]*\) failed.*/\1/p' "$suite_log" | tail -1); passed=${passed:-0}; failed=${failed:-0}; else suite_rc=0; passed=0; failed=0; fi
+  if [[ -f "$tmp/$TOOL_REL/governance-smoke.sh" ]]; then bash "$tmp/$TOOL_REL/governance-smoke.sh" --repo "$tmp" --skip-docs >"$suite_log" 2>&1; suite_rc=$?; passed=$(sed -n 's/^governance-smoke: \([0-9][0-9]*\) passed,.*/\1/p' "$suite_log" | tail -1); failed=$(sed -n 's/^governance-smoke: [0-9][0-9]* passed, \([0-9][0-9]*\) failed.*/\1/p' "$suite_log" | tail -1); passed=${passed:-0}; failed=${failed:-0}; else suite_rc=2; passed=0; failed=0; fi
 else
   bash "$tmp/$TOOL_REL/run-tests.sh" -T "$sections" -j "$fresh_jobs" >"$suite_log" 2>&1; suite_rc=$?
   passed=$(sed -n 's/^\([0-9][0-9]*\) passed,.*/\1/p' "$suite_log" | tail -1); passed=${passed:-0}
@@ -217,6 +229,8 @@ else
 fi
 audit_pass=$(sed -n 's/^\([0-9][0-9]*\) passed,.*/\1/p' "$audit_log" | tail -1); audit_pass=${audit_pass:-0}
 audit_fail=$(sed -n 's/^[0-9][0-9]* passed, \([0-9][0-9]*\) failed.*/\1/p' "$audit_log" | tail -1); audit_fail=${audit_fail:-0}
+[[ "$audit_pass" -gt 0 && "$audit_fail" -eq 0 ]] || audit_rc=2
+if [[ "$sections" != NONE && ( "$passed" -eq 0 || "$failed" -ne 0 ) ]]; then suite_rc=2; fi
 
 mkdir -p "$(dirname "$RECEIPT")"
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
