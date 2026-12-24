@@ -460,6 +460,92 @@ def cmd_rtvm_check(args):
     return 1 if bad > 0 else 0
 
 
+def cmd_hook_verify(args):
+    if len(args) != 3:
+        return 2
+    import json, os, re, shlex, sys
+
+    try:
+        with open(args[0], encoding="utf-8") as f:
+            hooks = json.load(f).get("hooks", {})
+    except (ValueError, OSError, AttributeError):
+        sys.exit(1)
+
+    path = os.path.normpath(args[0]).replace("\\", "/")
+    family = args[2] or ("cursor" if path.endswith(".cursor/hooks.json") else
+                             "codex" if path.endswith(".codex/hooks.json") else
+                             "generic" if path.endswith(".agents/hooks.json") else "claude")
+    if family not in ("cursor", "codex", "claude", "generic") or not isinstance(hooks, dict):
+        sys.exit(1)
+    scripts_dir = args[1]
+    if not all(os.path.isfile(os.path.join(os.getcwd(), scripts_dir, name))
+               for name in ("session-gate.sh", "agent-gate")):
+        sys.exit(1)
+
+    def commands(event):
+        entries = hooks.get(event, [])
+        if not isinstance(entries, list):
+            return
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            if family == "cursor":
+                if "hooks" in entry or (event == "preToolUse" and entry.get("failClosed") is not True):
+                    continue
+                items = [entry]
+            else:
+                items = entry.get("hooks", [])
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if isinstance(item, dict) and item.get("type", "command") == "command" and not item.get("async") and isinstance(item.get("command"), str):
+                    yield entry.get("matcher", ""), item["command"]
+
+    def invokes(command, script, args):
+        root = os.getcwd()
+        if args == ["--stage", "stop"] and command.endswith(" >/dev/null"):
+            command = command[:-len(" >/dev/null")]
+        command = command.replace('$(git rev-parse --show-toplevel)', root)
+        command = command.replace('${CLAUDE_PROJECT_DIR:-.}', root)
+        if re.search(r'[\n;|&<>]|\$\(', command):
+            return False
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            return False
+        if words and words[0] == "MSYS_NO_PATHCONV=1":
+            words = words[1:]
+        if words and os.path.basename(words[0]) in ("bash", "bash.exe", "sh"):
+            words = words[1:]
+        return bool(words and os.path.realpath(words[0]) == os.path.realpath(os.path.join(root, scripts_dir, script)) and words[1:] == args)
+
+    def matches(pattern, names):
+        try:
+            return any(re.fullmatch(pattern, name) for name in names)
+        except (TypeError, re.error):
+            return False
+
+    if family == "cursor":
+        start = any(not m and invokes(c, "session-gate.sh", ["start"]) for m, c in commands("sessionStart"))
+        pre = list(commands("preToolUse"))
+        write = any(matches(m, ("Write",)) and invokes(c, "agent-gate", ["--cursor-hook", "pre-write"]) for m, c in pre)
+        edit = any(matches(m, ("Edit",)) and invokes(c, "agent-gate", ["--cursor-hook", "pre-write"]) for m, c in pre)
+        shell = any(matches(m, ("Shell",)) and invokes(c, "agent-gate", ["--cursor-hook", "pre-cmd"]) for m, c in pre)
+        stop = any(invokes(c, "agent-gate", ["--cursor-hook", "stop"]) for _, c in commands("stop"))
+    else:
+        starts = [m for m, c in commands("SessionStart") if invokes(c, "session-gate.sh", ["start"])]
+        start = all(any(not m or matches(m, (source,)) for m in starts) for source in ("startup", "resume", "clear", "compact", "fork"))
+        pre = list(commands("PreToolUse"))
+        guarded = [m for m, c in pre if invokes(c, "agent-gate", ["--stage", "pre-write"])]
+        write = any(matches(m, ("Write",) if family != "generic" else ("Write", "write_file")) for m in guarded)
+        edit = any(matches(m, ("Edit",) if family != "generic" else ("Edit", "edit_file", "replace")) for m in guarded)
+        shell = any(matches(m, ("Bash",)) and invokes(c, "agent-gate", ["--stage", "pre-cmd"]) for m, c in pre)
+        stop = any(invokes(c, "agent-gate", ["--stage", "stop"]) for _, c in commands("Stop"))
+        if family == "codex":
+            write = write and any(matches(m, ("apply_patch",)) for m in guarded)
+    sys.exit(0 if start and write and edit and shell and stop else 1)
+
+
 def cmd_runtime_inspect(args):
     if len(args) != 1:
         sys.stderr.write("lib-fastpath: runtime-inspect expects <cfg>\n")
@@ -790,6 +876,7 @@ def main():
         "json-extract": cmd_json_extract,
         "rtvm-check": cmd_rtvm_check,
         "runtime-inspect": cmd_runtime_inspect,
+        "hook-verify": cmd_hook_verify,
         "doctor-hooks": cmd_doctor_hooks,
         "export-evidence": cmd_export_evidence,
     }

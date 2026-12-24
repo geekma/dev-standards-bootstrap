@@ -122,8 +122,7 @@ session-enforcement wiring for each:
                                            sessionStart/beforeSubmitPrompt/postToolUse/preToolUse/stop; verified 2026-09)
   gemini    (no repo-scoped hook surface)  note only: Git hooks + CI are the
                                            enforcement line
-  codex     (no repo-scoped hook surface)  note only: Git hooks + CI are the
-                                           enforcement line
+  codex     .codex/hooks.json              merged project hooks; trust required
 
 Flags:
   --detect                 print the detection matrix and exit
@@ -150,7 +149,7 @@ print_contract() {
     "PreToolUse": {
       "matcher_intent": "file write / edit tools (discover exact tool names from your client's own hook docs)",
       "commands": [
-        "bash scripts/agent-gate --stage pre-write --file <target_path>",
+        "bash scripts/agent-gate --stage pre-write",
         "bash scripts/session-gate.sh check"
       ],
       "command_guard": {
@@ -160,7 +159,7 @@ print_contract() {
       },
       "blocking": true
     },
-    "Stop": { "command": "bash scripts/session-gate.sh idle", "blocking": false }
+    "Stop": { "command": "bash scripts/agent-gate --stage stop", "blocking": true }
   },
   "working_dir_contract": "Never assume hook cwd equals repo root (some clients run hooks inside the config dir). Resolve repo root via git -C \"$(dirname \"$target\")\" rev-parse --show-toplevel (or cd to repo root) before invoking <scripts>/agent-gate.",
   "response_contract": "agent-gate uses standard Unix exit codes (0 allow, non-zero + stderr deny). If your client's PreToolUse hook requires structured JSON on stdout and fails open on empty/non-JSON output, the dynamically generated wrapper MUST capture exit code + stderr and emit your client's explicit deny JSON on non-zero exit (and allow JSON on 0).",
@@ -249,7 +248,7 @@ json_sanity_check() { # <file> — zero-dep fallback when python3/jq/node absent
   ' "$1"
 }
 
-verify_wiring() { # <config-path>
+verify_wiring() { # <config-path> [family]
   local cfg="$1" sdir=""
   [[ -n "$cfg" && -f "$cfg" ]] || die "ADAPTER-E14: --verify-wiring target not found: ${cfg:-<empty>}"
   case "$cfg" in
@@ -264,9 +263,11 @@ verify_wiring() { # <config-path>
         json_sanity_check "$cfg" || die "ADAPTER-E14: invalid JSON in $cfg"
       fi ;;
   esac
-  if ! grep -qE 'session-gate|agent-gate' "$cfg" 2>/dev/null; then
-    die "ADAPTER-E14: $cfg lacks session-gate or agent-gate hook wiring"
-  fi
+  has_real_python3 || die "ADAPTER-E14: structural hook verification requires Python 3; configuration remains unverified"
+  sdir=$(adapter_scripts_dir)
+  local fp="$sdir/lib-fastpath.py"
+  [[ -f "$fp" ]] || fp="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib-fastpath.py"
+  python3 "$fp" hook-verify "$cfg" "$sdir" "${2:-}" || die "ADAPTER-E14: $cfg lacks verified session, file-write or shell hook bindings"
   sdir=$(adapter_scripts_dir)
   if grep -q 'session-gate' "$cfg" 2>/dev/null && [[ ! -f "$sdir/session-gate.sh" ]]; then
     die "ADAPTER-E14: $cfg references session-gate but $sdir/session-gate.sh is missing"
@@ -274,11 +275,19 @@ verify_wiring() { # <config-path>
   if grep -q 'agent-gate' "$cfg" 2>/dev/null && [[ ! -f "$sdir/agent-gate" ]]; then
     die "ADAPTER-E14: $cfg references agent-gate but $sdir/agent-gate is missing"
   fi
-  local rid="${AGENT_RUNTIME:-agents-hooks}"
+  local rid="${AGENT_RUNTIME:-}"
+  if [[ -z "$rid" ]]; then
+    case "$cfg" in
+      */.codex/hooks.json|.codex/hooks.json) rid=codex ;;
+      */.claude/settings.json|.claude/settings.json) rid=claude ;;
+      */.cursor/hooks.json|.cursor/hooks.json) rid=cursor ;;
+      *) rid=agents-hooks ;;
+    esac
+  fi
   local rfam="json-hooks"
   [[ "$cfg" == *.js || "$cfg" == *.ts ]] && rfam="plugin-api"
   runtime_record "$rid" "$rfam" "$rid"
-  ok "self-proof: dynamic wiring verified ($cfg carries session-gate/agent-gate hooks; runtime=$rid family=$rfam scripts=$sdir)"
+  ok "hook configuration verified ($cfg; runtime=$rid family=$rfam scripts=$sdir); activate a new session to verify host execution"
 }
 
 detect_clients() { # -> whitespace-separated names, one per line
@@ -316,10 +325,9 @@ ok() { echo "install-hook-adapter: $1"; }
 # runtime ledger and the "unknown => visible" exit path.
 runtime_family() { # <client-name> -> family
   case "$1" in
-    claude|cursor|agents-hooks) printf 'json-hooks' ;;
+    claude|cursor|codex|agents-hooks) printf 'json-hooks' ;;
     opencode)                   printf 'plugin-api' ;;
     gemini)                     [[ -f .agents/hooks.json ]] && printf 'json-hooks' || printf 'git+ci' ;;
-    codex)                      printf 'git+ci' ;;
     *)                          [[ -f .agents/hooks.json ]] && printf 'json-hooks' || printf 'unknown' ;;
   esac
 }
@@ -345,12 +353,11 @@ runtime_record() { # <runtime-id> <family> <clients...>
 
 runtime_layers() { # <id> — what is actually enforcing right now
   case "$1" in
-    claude|cursor|opencode|agents-hooks) echo "in-session (hook/plugin) + Git hooks + CI" ;;
+    claude|cursor|codex|opencode|agents-hooks) echo "configured hooks/plugin + Git hooks + CI; host activation requires verification" ;;
     gemini)
       if [[ -f .agents/hooks.json ]]; then echo "in-session (hook/plugin) + Git hooks + CI"
       else echo "Git hooks + CI (use --print-contract to wire repo hooks dynamically if supported)"
       fi ;;
-    codex) echo "Git hooks + CI (this client has no repo-level hook surface)" ;;
     *)
       if [[ -f .agents/hooks.json ]]; then echo "in-session (hook/plugin) + Git hooks + CI"
       else echo "Git hooks + CI only (no in-session layer); AGENTS.md is read-only guidance"
@@ -1178,6 +1185,50 @@ static_schema() { # name path
   cmd_prefix="$(resolve_hook_cmd_prefix)"
   cmd_prefix_json="${cmd_prefix//\\/\\\\}"
   cmd_prefix_json="${cmd_prefix_json//\"/\\\"}"
+  if [[ "$tool" == cursor && -f "$path" ]] && has_real_python3; then
+    if (verify_wiring "$path") >/dev/null 2>&1; then ok "$tool -> $path verified"; return 0; fi
+    local candidate
+    candidate=$(mktemp "${path}.tmp.XXXXXX") || return 1
+    cp -p "$path" "$candidate" || { rm -f "$candidate"; return 1; }
+    if python3 - "$path" "$candidate" "$cmd_prefix" <<'PYCURSOR'
+import json, sys
+path, candidate, prefix = sys.argv[1:]
+with open(path, encoding="utf-8") as f:
+    data = json.load(f)
+hooks = data.get("hooks", {})
+pre = hooks.get("preToolUse", [])
+stop = hooks.get("stop", [])
+if not isinstance(pre, list) or not isinstance(stop, list):
+    sys.exit(1)
+managed = False
+for entry in pre:
+    if not isinstance(entry, dict):
+        continue
+    if entry.get("command") in (prefix + "scripts/agent-gate --stage pre-write", prefix + "scripts/agent-gate --cursor-hook pre-write"):
+        entry.update(matcher="Write|Edit|apply_patch", failClosed=True,
+                     command=prefix + "scripts/agent-gate --cursor-hook pre-write")
+        managed = True
+for entry in stop:
+    if isinstance(entry, dict) and entry.get("command") == prefix + "scripts/agent-gate --stage stop":
+        entry["command"] = prefix + "scripts/agent-gate --cursor-hook stop"
+if not managed:
+    sys.exit(1)
+shell = prefix + "scripts/agent-gate --cursor-hook pre-cmd"
+if not any(isinstance(e, dict) and e.get("command") == shell for e in pre):
+    pre.append({"matcher": "Shell|Bash", "failClosed": True, "command": shell})
+with open(candidate, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PYCURSOR
+    then
+      if (verify_wiring "$candidate" cursor) >/dev/null 2>&1; then
+        cp -p "$path" "$path.bak-$(date -u +%Y%m%dT%H%M%S)-$$" || { rm -f "$candidate"; return 1; }
+        mv -f "$candidate" "$path" || return 1
+        ok "$tool -> $path migrated + verified"; return 0
+      fi
+    fi
+    rm -f "$candidate"
+  fi
   case "$tool" in
     cursor) content="{
   \"version\": 1,
@@ -1192,11 +1243,12 @@ static_schema() { # name path
       { \"matcher\": \"Shell|Read|Grep|Task\", \"command\": \"${cmd_prefix_json}scripts/session-gate.sh count tool -\" }
     ],
     \"preToolUse\": [
-      { \"matcher\": \"Write\", \"command\": \"${cmd_prefix_json}scripts/agent-gate --stage pre-write\" },
+      { \"matcher\": \"Write|Edit|apply_patch\", \"failClosed\": true, \"command\": \"${cmd_prefix_json}scripts/agent-gate --cursor-hook pre-write\" },
+      { \"matcher\": \"Shell|Bash\", \"failClosed\": true, \"command\": \"${cmd_prefix_json}scripts/agent-gate --cursor-hook pre-cmd\" },
       { \"matcher\": \"Shell|Write|Task|Grep|Read\", \"command\": \"${cmd_prefix_json}scripts/session-gate.sh check\" }
     ],
     \"stop\": [
-      { \"command\": \"${cmd_prefix_json}scripts/agent-gate --stage stop\" }
+      { \"command\": \"${cmd_prefix_json}scripts/agent-gate --cursor-hook stop\" }
     ]
   }
 }"
@@ -1228,14 +1280,13 @@ static_schema() { # name path
     grep -q '"beforeSubmitPrompt"' "$path" || die "ADAPTER-E10: cursor hooks.json missing beforeSubmitPrompt (turn telemetry dead)"
     grep -q '"preToolUse"' "$path" || die "ADAPTER-E10: cursor hooks.json missing preToolUse (handoff hard stop dead)"
   fi
-  ok "$tool -> $path written + JSON verified (pre-write wired; session audit relies on Git hooks + CI)"
+  ok "$tool -> $path written + configuration verified; verify host execution in a new session"
 }
 
-# ---------- codex / gemini：无仓级 hook 面，如实声明兜底路径（v3.63.0 REQ-1036） ----------
+# ---------- gemini：无仓级 hook 面 ----------
 no_hook_surface() { # <tool>
   # v3.63.0: gemini 曾被写入伪造的 "hooks/BeforeTool" settings.json 键（客户端不
-  # 识别、静默无效 = 假绿）；codex 的 notify 面仅在用户级 ~/.codex/config.toml，
-  # 无仓级作用域。两者统一如实声明：会话时执法不可接线，兜底 = Git hooks + CI +
+  # 识别、静默无效 = 假绿）。会话时执法不可接线，兜底 = Git hooks + CI +
   # AGENTS.md 纪律层。协议形状核对时点：2026-09（cursor 依据 hooks 文档，opencode
   # 依据 1.18.x 插件 schema 与本机日志实证）。
   note "$1 has no repository-scoped hook/plugin surface (verified 2026-09) — session-time wiring NOT possible; enforcement line = Git hooks (core.hooksPath -> .githooks) + CI (agent-governance) + AGENTS.md discipline layer."
@@ -1249,7 +1300,54 @@ no_hook_surface() { # <tool>
 }
 
 adapter_codex() {
-  no_hook_surface codex
+  has_real_python3 || die "ADAPTER-E05: python3 required to merge .codex/hooks.json"
+  local sdir
+  sdir=$(adapter_scripts_dir)
+  python3 - "$sdir" <<'PYCODEX' || die "ADAPTER-E15: could not merge .codex/hooks.json"
+import copy, datetime, json, os, shutil, sys
+
+path, scripts = ".codex/hooks.json", sys.argv[1]
+if any(c in scripts for c in '"\\$\x60') or scripts.startswith("/") or ".." in scripts.split("/"):
+    sys.exit("invalid scripts path")
+original = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+data = copy.deepcopy(original)
+hooks = data.setdefault("hooks", {})
+base = 'bash "$(git rev-parse --show-toplevel)/' + scripts + '/'
+bindings = [
+    ("SessionStart", "", "session-gate.sh\" start"),
+    ("PreToolUse", "Write|Edit|apply_patch", "agent-gate\" --stage pre-write"),
+    ("PreToolUse", "Bash", "agent-gate\" --stage pre-cmd"),
+    ("UserPromptSubmit", "", "session-gate.sh\" count turn"),
+    ("Stop", "", "agent-gate\" --stage stop >/dev/null"),
+]
+for event, matcher, suffix in bindings:
+    command = base + suffix
+    entries = hooks.setdefault(event, [])
+    if not isinstance(entries, list):
+        sys.exit("invalid hook event: " + event)
+    found = False
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("matcher", "") != matcher:
+            continue
+        for handler in entry.get("hooks", []):
+            if isinstance(handler, dict) and handler.get("type") == "command" and handler.get("command") == command:
+                found = True
+    if not found:
+        entry = {"hooks": [{"type": "command", "command": command}]}
+        if matcher:
+            entry["matcher"] = matcher
+        entries.append(entry)
+if data != original:
+    if os.path.exists(path):
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        shutil.copy2(path, path + ".bak-" + stamp)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+PYCODEX
+  verify_wiring .codex/hooks.json || return 1
+  ok "codex -> .codex/hooks.json configured; review and trust hooks in /hooks, then start a new session"
 }
 
 # ---------- main ----------
@@ -1364,7 +1462,7 @@ for c in $targets; do
         note "agents-hooks wiring invalid or incomplete (.agents/hooks.json)"; hook_failed=1
       fi ;;
     gemini)   no_hook_surface gemini; no_surface=$((no_surface+1)) ;;
-    codex)    adapter_codex; no_surface=$((no_surface+1)) ;;
+    codex)    adapter_codex && installed=$((installed+1)) || hook_failed=1 ;;
   esac
 done
 
@@ -1385,6 +1483,7 @@ for c in $targets; do
     claude)   sp_f=".claude/settings.json" ;;
     opencode) sp_f=".opencode/plugins/dev-standards-gate.js" ;;
     cursor)   sp_f=".cursor/hooks.json" ;;
+    codex)    sp_f=".codex/hooks.json" ;;
     *)        sp_f="" ;;
   esac
   [[ -z "$sp_f" ]] && continue
@@ -1395,7 +1494,7 @@ for c in $targets; do
   fi
 done
 
-ok "$installed client(s) wired; session enforcement active for supported clients"
+ok "$installed client(s) configured; verify host activation in a new session"
 # CHG-160: 按 agent 的模型/窗口声明入口。只打印变量名，不写入也不猜任何模型名或窗口值。
 for _c in $matrix; do
   case "$_c" in claude|opencode|cursor|gemini|codex) ;; *) continue ;; esac

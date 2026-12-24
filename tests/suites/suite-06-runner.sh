@@ -29,29 +29,6 @@ section_T50() {
   t50_dup=$(printf '%s\n' "$t50_list" | sort | uniq -d)
   t50_first=$(printf '%s\n' "$t50_list" | head -1)
   t50_last=$(printf '%s\n' "$t50_list" | tail -1)
-  # v3.66.0 (CHG-088): expected tail recalibrated T50→T51 after the receipt
-  # self-test section joined the registry (same dynamic-count discipline).
-  # v3.68.0 (CHG-043): tail recalibrated T52→T53 — T52 was taken by CHG-090 UX
-  # gates, so the G13/G14 section registered as T53 (registry growth only;
-  # count stays dynamic via t50_expect).
-  # CHG-044: tail recalibrated T53→T54 (G14e element-enumeration section joins).
-  # CHG-046: tail recalibrated T54→T55 (delivery four-gate section joins).
-  # CHG-094: tail recalibrated T55→T56 (begin-artifact preflight probe joins).
-  # CHG-095: tail recalibrated T56→T57 (parallel-dispatch / red-archive self-test joins).
-  # CHG-096: tail recalibrated T57→T58 (telemetry discipline self-test joins).
-  # CHG-100: tail recalibrated T60→T61 (验证通道方言与四态 golden 节 joins).
-  # CHG-102: tail recalibrated T62→T63 (本变更注册 T63「治理面口径 + 下发面缺口」节).
-  # CHG-109: tail recalibrated T63→T65 (秒级形状探针节 joins; T64 stays mid-list
-  #   per CHG-107 scaffold ordering).
-  # CHG-110: tail recalibrated T65→T66 (verify 结果缓存节 joins; TC-1414).
-  # CHG-111: tail recalibrated T66→T67 (六不变量机校节 joins; TC-1424~1432).
-  # CHG-113: tail recalibrated T67→T68; CHG-115: T68→T73b (基线/事实/编排/前置/变异/汇总六节 joins).
-  # CHG-117: tail recalibrated T76→T81 (无账门/编辑硬拦/G16/阶段门/阶段感知五节 joins).
-  # CHG-128: tail recalibrated T83→T84 (五道交付质量门 golden 节 joins).
-  # CHG-129: tail recalibrated T84→T85 (repeat-run guard 节 joins).
-  # CHG-131: tail recalibrated T85→T86 (dispatch-contract v2 节 joins).
-  # CHG-132: tail recalibrated T86→T87 (套件基建并行/缓存节 joins).
-  # CHG-145: tail recalibrated T87→T88 (E160 五类 diff-watch golden 节 joins).
   report "T50 -l lists all sections uniquely (TC-1120)" 0 "$([[ $t50_rc -eq 0 && $t50_n -eq "$t50_expect" && -z "$t50_dup" && "$t50_first" == T1 && "$t50_last" == T88 ]] && echo 0 || echo 1)"
 }
 section_T51() {
@@ -355,19 +332,11 @@ out=$(scripts/agent-gate --stage staged 2>&1 || true)
 check_output "T52 soft warning fires for UI-path diffs without ui_change" "UX soft warning" "$out"
 }
 _t53_refresh_rc() {
-  printf '{"audit_rc":0,"suite_rc":0,"head":"%s","tree_sha":"%s"}\n' \
+  printf '{"audit_rc":0,"suite_rc":0,"audit_passed":1,"audit_failed":0,"passed":1,"failed":0,"head":"%s","tree_sha":"%s"}\n' \
     "$(git rev-parse HEAD)" \
     "$(git ls-files -z | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}')" > .agent-state/fresh-clone-receipt.json
 }
 section_T53() {
-# ------------------------------------------------ T53 G13/G14 行为面门禁（v3.68.0，CHG-043）
-# TC↔REQ 映射：TC-1128→REQ-1067/1069/1076，TC-1129→REQ-1068，TC-1130→REQ-1067/1070，
-# TC-1131→REQ-1071，TC-1132→REQ-1072，TC-1133→REQ-1073，TC-1134→REQ-1074，TC-1135→REQ-1075。
-# 框架约束（v3.68.0 实际接线，DES-1842 已兑现）：begin 级门 E99/E100/E105/E106 执法点=
-# validate_artifact_content 尾（begin 真执法）+ validate_dimensional_active（staged/stop 复验，
-# 捕捉中途锚点腐烂）；complete_valid_change_exists 的结构探测经 AGENT_GUARD_DIM_PROBE=1 豁免
-# 本门（探测只回答"件齐与否"，不回答"锚点新鲜否"——否则 E100 会被 E66 兜底掩盖）。
-# 注意 T52 已被 CHG-090 UX 条件门占用，本节顺延为 T53。
 EXTRACT_SRC="$ROOT/extras/behavior-extract.sh"
 [[ -f "$EXTRACT_SRC" ]] || EXTRACT_SRC="$ROOT/scripts/behavior-extract.sh"
 new_repo
@@ -1018,6 +987,7 @@ check_output "T53 TC-10050 stderr emits WARN [AI-LAZY]" "WARN \[AI-LAZY\]" "$out
 # TC-10051 (ITEM-19): GATE-E163 causal DAG blocks code-before-intent & skips gitignored
 new_repo
 seed_artifacts CHG-1061 L2 claude/s-1
+printf '\n## TC 落点清单\n- TC-001: 人工（阶段门夹具）\n' >> docs/changes/CHG-1061/04-test-scripts.md
 mkdir -p src
 echo 'code1' > src/dag.js
 git add docs/changes/CHG-1061 src/dag.js
@@ -1038,8 +1008,12 @@ git commit -qm "docs: CHG-1061 artifacts"
 echo 'code1' > src/dag.js
 git add src/dag.js
 rc=0
+out=$(scripts/agent-gate --stage staged 2>&1) || rc=$?
+check_output "T53 CHG-191 intent alone cannot authorize code" "GATE-E126" "$out"
+for stage in spec design testplan; do scripts/agent-gate --stage "$stage" >/dev/null 2>&1; done
+rc=0
 scripts/agent-gate --stage staged >/dev/null 2>&1 || rc=$?
-report "T53 TC-10051 L2 staged passes once 00-intent.md is committed in HEAD" 0 "$rc"
+report "T53 TC-10051 L2 staged passes after committed intent and stage checks" 0 "$rc"
 # Also check gitignored skip inside check-ignore repo
 new_repo
 seed_artifacts CHG-1062 L2 claude/s-2
@@ -1056,7 +1030,7 @@ seed_artifacts CHG-1066 L2 claude/s-6
 scripts/agent-gate begin CHG-1066 >/dev/null 2>&1
 base_ci1=$(git rev-parse HEAD)
 git add docs/changes/CHG-1066 && git commit -qm "docs: initial intent"
-mkdir -p src && echo 'c1' > src/dagci.js && git add src/dagci.js && git commit -qm "feat: code after intent"
+mkdir -p src && echo 'c1' > src/dagci.js && git add src/dagci.js && git commit -qm "CHG-1066 code after intent"
 printf '\n# follow-up intent clarification\n' >> docs/changes/CHG-1066/00-intent.md
 printf '| REQ-001 | ok | DES-001 | TC-001 | PASS |\n' > docs/changes/CHG-1066/01.5-rtvm-matrix.md
 printf '# code\n- src/dagci.js\n' > docs/changes/CHG-1066/04.5-coding-record.md
@@ -1071,11 +1045,14 @@ git add docs/changes/CHG-1066 && git commit -qm "docs: CHG-1066 delivery and int
 rc=0
 scripts/agent-gate --stage ci --base "$base_ci1" >/dev/null 2>&1 || rc=$?
 report "T53 TC-10051 ci mode passes when initial intent precedes code even if intent refined later" 0 "$rc"
+printf 'late\n' >> src/dagci.js; git add src/dagci.js; git commit -qm 'unassigned code'
+out=$(scripts/agent-gate --stage ci --base "$base_ci1" 2>&1 || true)
+check_output "T53 CHG-191 rejects unattributed code commits" "GATE-E163: code commit .* lacks a change ID" "$out"
 new_repo
 seed_artifacts CHG-1067 L2 claude/s-7
 scripts/agent-gate begin CHG-1067 >/dev/null 2>&1
 base_ci2=$(git rev-parse HEAD)
-mkdir -p src && echo 'c1' > src/dagbad.js && git add src/dagbad.js && git commit -qm "feat: premature code"
+mkdir -p src && echo 'c1' > src/dagbad.js && git add src/dagbad.js && git commit -qm "CHG-1067 premature code"
 printf '| REQ-001 | ok | DES-001 | TC-001 | PASS |\n' > docs/changes/CHG-1067/01.5-rtvm-matrix.md
 printf '# code\n- src/dagbad.js\n' > docs/changes/CHG-1067/04.5-coding-record.md
 printf '# test\nPASS\n' > docs/changes/CHG-1067/05-test-results.md
@@ -1086,7 +1063,7 @@ printf 'chg\n#### 执行记录（ReAct）\n| Observation |\n|---|\n| t -> ok |\n
 append_masters docs/changes/CHG-1067/09-changelog.md
 ci_stamp_all docs/changes/CHG-1067
 git add docs/changes/CHG-1067 && git commit -qm "docs: CHG-1067 retroactive delivery"
-echo 'c2' >> src/dagbad.js && git add src/dagbad.js && git commit -qm "feat: second code edit"
+echo 'c2' >> src/dagbad.js && git add src/dagbad.js && git commit -qm "CHG-1067 second code edit"
 out=$(scripts/agent-gate --stage ci --base "$base_ci2" 2>&1 || true)
 check_output "T53 TC-10051 ci mode catches earliest code before intent even with later code edit" "GATE-E163" "$out"
 # TC-10053 (ITEM-21): record-red records non-zero receipt and satisfies E150
@@ -1996,11 +1973,9 @@ section_T53d() {
 # === Batch G (v4.17.0, CHG-167): Holistic View, Handoff Brief, Context Pack & Review Metrics ===
 _t53_seed_holistic() { # <chg> <risk> [standards_version_at_begin]
   local _c="$1" _r="$2" _sv="${3:-4.17.0}"
-  new_repo
-  mkdir -p tests src
+  new_repo; mkdir -p tests src
   printf 'console.log(1)\n' > src/app.js
-  git add src/app.js && git commit -qm base_app
-  printf 'console.log(2)\n' > src/app.js
+  git add src/app.js && git commit -qm base_app; printf 'console.log(2)\n' > src/app.js
   cat > docs/project/P01-requirements-master.md <<'EOF'
 # P01 Requirements
 - REQ-001: sample requirement
@@ -2124,8 +2099,7 @@ EOF
     printf '# R2\nPASS\n' > "docs/changes/${_c}/reviews/r2.review.md"
     printf '\n- decision-gap: soft cross-model — T53 夹具\n- decision-gap: soft reviews:0<2 — T53 夹具\n' >> "docs/changes/${_c}/09-changelog.md"
   fi
-  stamp_all "docs/changes/${_c}"
-  _t53_refresh_rc
+  stamp_all "docs/changes/${_c}"; _t53_refresh_rc
 }
 # TC-1670a: G-1 变更定位卡 (>5 invariants / unreferenced invariant / broken anchor / L0 skip / L2 advisory vs ratchet)
 _t53_seed_holistic CHG-1670A L3 4.17.0
@@ -2284,13 +2258,18 @@ report "T53 TC-1672a L3 rejects missing ack in 07 when brief exists (rc2)" 2 "$r
 stamp_all docs/changes/CHG-1672A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1672a L3 passes once valid ack + brief_sha + file:line anchor present (rc0)" 0 "$rc"
-# F-167-6 regression: ack anchor with nonexistent file:line must fail
 sed -i.bak 's/| REQ-001 | 05-test-results.md:1 |/| REQ-001 | 05-nonexistent.md:42 |/' docs/changes/CHG-1672A/07-review-report.md 2>/dev/null || sed -i '' 's/| REQ-001 | 05-test-results.md:1 |/| REQ-001 | 05-nonexistent.md:42 |/' docs/changes/CHG-1672A/07-review-report.md
 rm -f docs/changes/CHG-1672A/07-review-report.md.bak
 stamp_all docs/changes/CHG-1672A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1672a F-167-6 rejects nonexistent anchor 05-nonexistent.md:42 in handoff ack (rc2)" 2 "$rc"
 # TC-1673a: G-6 dispatch --pack & 07 binding & plain dispatch unchanged
+_t53_seed_holistic CHG-1930 L3 4.17.0
+git add src tests; git commit -qm 'fixture setup'; _docs=docs/changes/CHG-1930
+printf '\n## CHG-1930\n' >> "$_docs/09-changelog.md"
+scripts/agent-gate dispatch --pack review CHG-1930 | grep -E '^(dispatch_id:|prompt_sha:|brief_sha:)' >> "$_docs/07-review-report.md"
+stamp_all "$_docs"; _t53_refresh_rc
+out=$(scripts/agent-gate --stage stop 2>&1); _local_rc=$?
 _t53_seed_holistic CHG-1673A L2 4.17.0
 rm -f docs/project/P12-product-context.md
 out=$(scripts/agent-gate dispatch --pack review CHG-1673A 2>&1); rc=$?
@@ -2298,11 +2277,11 @@ report "T53 TC-1673a dispatch --pack fails rc2 at L2 when gaps non-empty" 2 "$rc
 out=$(scripts/agent-gate dispatch review CHG-1673A 2>&1); rc=$?
 report "T53 TC-1673a plain dispatch stays print-only rc0 even with gaps" 0 "$rc"
 printf '# P12 Product\n- OBJ-MAIN: goal\n' > docs/project/P12-product-context.md
+git add -A; git commit -qm 'CHG-1673A reviewed implementation'
 out=$(scripts/agent-gate dispatch --pack review CHG-1673A 2>&1); rc=$?
 report "T53 TC-1673a dispatch --pack succeeds rc0 when masters present (unconfirmed annotated)" 0 "$rc"
 _did=$(awk -F'\t' 'NR>1{id=$5} END{print id}' .agent-state/dispatch-ledger.tsv 2>/dev/null || true)
 report "T53 TC-1673a dispatch-ledger.tsv records dispatch_id" 0 "$([[ -n "$_did" && -s ".agent-state/dispatch/${_did}.md" ]] && echo 0 || echo 1)"
-# F-167-4 regression: omitting dispatch_id when ledger has pack row must fail ratchet
 out=$(AGENT_GUARD_HOLISTIC_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1673a F-167-4 rejects 07 omitting dispatch_id when ledger records --pack (rc2)" 2 "$rc"
 printf '\n- dispatch_id: DISP-FAKE-999\n' >> docs/changes/CHG-1673A/07-review-report.md
@@ -2311,9 +2290,20 @@ out=$(AGENT_GUARD_HOLISTIC_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1
 report "T53 TC-1673a rejects 07 referencing nonexistent dispatch_id (rc2)" 2 "$rc"
 sed -i.bak "s/DISP-FAKE-999/${_did}/" docs/changes/CHG-1673A/07-review-report.md 2>/dev/null || sed -i '' "s/DISP-FAKE-999/${_did}/" docs/changes/CHG-1673A/07-review-report.md
 rm -f docs/changes/CHG-1673A/07-review-report.md.bak
+_dsha=$(awk -F'\t' -v id="$_did" '$5==id{print $6}' .agent-state/dispatch-ledger.tsv | tail -1)
+_bsha=$(sed -n '1s/.*brief_sha: \([a-f0-9]*\).*/\1/p' ".agent-state/dispatch/${_did}.md")
+printf '\nprompt_sha: %s\nbrief_sha: %s\n' "$_dsha" "$_bsha" >> docs/changes/CHG-1673A/07-review-report.md
 stamp_all docs/changes/CHG-1673A; _t53_refresh_rc
 out=$(AGENT_GUARD_HOLISTIC_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1); rc=$?
-report "T53 TC-1673a passes when 07 cites matching ledger dispatch_id (rc0)" 0 "$rc"
+report "T53 TC-1673a passes when 07 cites matching ledger dispatch_id (rc0)" "0:0" "$rc:$_local_rc"
+git checkout -qb later-change; printf 'other change\n' > src/other.js
+git add src/other.js; git commit -qm 'CHG-9999 unrelated implementation'
+git checkout -q -; git merge -q --no-ff -m 'Merge CHG-1673A later change' later-change
+out=$(bash -c 'set -- status; source scripts/agent-gate >/dev/null; load_gate_cold; _cold_hol_g6 docs/changes/CHG-1673A CHG-1673A L2 ci' 2>&1); rc=$?
+report "T53 CHG-191 validates the attributed review after a later merge" 0 "$rc"
+printf '\nNew requirement after review\n' >> docs/changes/CHG-1673A/01-spec.md
+out=$(AGENT_GUARD_HOLISTIC_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1 || true)
+check_output "T53 CHG-191 rejects stale review dispatch" 'GATE-E85:.*current brief_sha' "$out"
 # TC-1674a: G-8 eval-rescore insufficient sample & --recall-eval + X-1 metrics --summary
 cat > .agent-state/eval-cases.tsv <<'EOF'
 case_id	source	bug_id	captured_layer	landing	regression_ref
@@ -2422,14 +2412,14 @@ EOF
 out=$(AGENT_RUNTIME=windsurf-custom scripts/agent-gate runtime-profile 2>&1); rc=$?
 report "T53 TC-1681a H-2 runtime-profile generates dynamically for arbitrary client windsurf-custom (rc0)" 0 "$rc"
 report "T53 TC-1681a H-2 writes .agent-state/runtime-profile.json" 0 "$([[ -s .agent-state/runtime-profile.json ]] && echo 0 || echo 1)"
-check_output "T53 TC-1681a H-2 profile carries generated-at-runtime & verified_at & client" '"source":"generated-at-runtime".*"client":"windsurf-custom".*"coverage_level":"write-tool-only".*"verified_at":' "$out"
+check_output "T53 TC-1681a H-2 profile carries generated-at-runtime & verified_at & client" '"source":"generated-at-runtime".*"client":"windsurf-custom".*"coverage_level":"unknown".*"verified_at":' "$out"
 out=$(AGENT_RUNTIME=windsurf-custom scripts/agent-gate status --json 2>&1)
-check_output "T53 TC-1681a H-3 Edit|Write reports write-tool-only coverage (never full)" '"coverage_level":"write-tool-only"' "$out"
+check_output "T53 TC-1681a H-3 unrecognized host coverage stays unknown" '"coverage_level":"unknown"' "$out"
 cat > .agents/hooks.json <<'EOF'
 {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|Bash","hooks":[{"type":"command","command":"scripts/agent-gate --stage pre-write"}]}]}}
 EOF
 out=$(AGENT_RUNTIME=acme-full scripts/agent-gate status --json 2>&1)
-check_output "T53 TC-1681a H-3 Edit|Write|Bash hook dynamically yields coverage_level full" '"coverage_level":"full"' "$out"
+check_output "T53 TC-1681a H-3 incomplete hook never reports full" '"coverage_level":"unknown"|"coverage_level":"write-tool-only"' "$out"
 rm -rf .agents
 out=$(AGENT_RUNTIME=codex scripts/agent-gate status --json 2>&1)
 check_output "T53 TC-1681a H-3 codex without hook config reports git-only coverage" '"coverage_level":"git-only"' "$out"
@@ -2581,7 +2571,7 @@ _r69_c=$(mktemp -d "${TMPDIR:-/tmp}/chg169-c.XXXXXX")
 bash "$ROOT/scripts/bootstrap.sh" --all "$_r69_c" >/dev/null 2>&1
 mkdir -p "$_r69_c/.agents"
 cat > "$_r69_c/.agents/hooks.json" <<'EOF'
-{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"scripts/session-gate.sh start"}]}],"PreToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"scripts/agent-gate --stage pre-write"}]}],"Stop":[{"hooks":[{"type":"command","command":"scripts/agent-gate --stage stop"}]}]}}
+{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"scripts/session-gate.sh start"}]}],"PreToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"scripts/agent-gate --stage pre-write"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"scripts/agent-gate --stage pre-cmd"}]}],"Stop":[{"hooks":[{"type":"command","command":"scripts/agent-gate --stage stop"}]}]}}
 EOF
 out=$(cd "$_r69_c" && env -u CLAUDECODE -u CODEX_HOME -u OPENCODE -u CURSOR_AGENT -u GEMINI_CLI bash scripts/install-hook-adapter 2>&1); rc=$?
 report "T53 TC-1692a install-hook-adapter handles agents-hooks-only repo cleanly (rc0)" 0 "$rc"
@@ -2607,11 +2597,6 @@ report "T53 TC-1692a check-standards-compliance still blocks business src/app.sh
 rm -rf "$_r69_c"
 }
 section_T54() {
-# ------------------------------------------------ T54 G14e 交互元素枚举（CHG-044）
-# TC-1234~1238：元素行抽取（静态按钮/hidden 排除）→ 与行为行并存 → E102 元素孤儿对账 →
-# 逗号列表批量接线 → 登记簿豁免传递（00.5）。词表唯一权威 = resources/templates/
-# behavior-extract.sh 头注释（audit A43 单源执法），本节只持行为断言，禁止复制词表。
-# CHG-044 01-spec REQ 尚为占位，REQ 映射待其填实后补记。
 EXTRACT_SRC="$ROOT/extras/behavior-extract.sh"
 [[ -f "$EXTRACT_SRC" ]] || EXTRACT_SRC="$ROOT/scripts/behavior-extract.sh"
 new_repo
@@ -3022,13 +3007,6 @@ section_T57() {
   # (the full suite had not run since). Assert "all green", not a frozen count.
   out=$(bash "$ROOT/tests/run-tests.sh" -T T19 2>&1 || true)
   report "T57 TC-1279 T19 standalone passes after hoisting (order-independence)" 1 "$(printf '%s\n' "$out" | grep -cE '^[0-9]+ passed, 0 failed$')"
-  # TC-1280: CHG-500 续仓链（T5→T22a→T16）经 SERIAL_CHAIN 在 -j 下串行保续，须全绿
-  # v3.96.0 (CHG-133, REQ-1333): attribute the inner failure first. T22a continues
-  # T5's fixture (it never calls new_repo, so `-T T22a` alone is red by design),
-  # hence the attribution baseline is the chain PREFIX T5+T22a. A red prefix means
-  # the chain red has the SAME root cause — report it under its own name and do
-  # not double-count it as T57's. Only a green prefix + red full chain is T57's.
-  # Only run the prefix attribution baseline (T5+T22a) when the full chain fails.
   out=$(bash "$ROOT/tests/run-tests.sh" -T T5,T22a,T16 -j 2 2>&1 || true)
   _t57_fail_cnt=$(printf '%s\n' "$out" | grep -cE '^FAIL ' || true)
   _t57_ok_cnt=$(printf '%s\n' "$out" | grep -cE '^ok ' || true)
@@ -3282,11 +3260,6 @@ check_output "T59 TC-1317 metrics ignores the template placeholder row" \
   '"change_id":"CHG-1090".*"findings_total":0,"findings_dismissed":0,"dismissal_rate":null' "$out"
 }
 section_T60() {
-# ------------------------------- T60 评测资产派生 + 重打分 + 来源维 + 复盘汲取（v3.75.0，CHG-099）
-# TC↔REQ：TC-1318/1319/1320/1321/1322→REQ-1108；TC-1323/1324/1325/1328/1333→REQ-1109；
-# TC-1326/1327→REQ-1110；TC-1329/1330/1331/1332→REQ-1111；TC-1334→全量回归；TC-1335→安全面。
-# 夹具纪律：new_repo 自带 scripts/agent-gate；本节自拷 eval-cases/eval-rescore，治理面一律用
-# `--face` 指向自建 fixture 目录（不读本仓真实治理面，避免自指漂移与跨平台哈希耦合）。
 CASES_SRC="$ROOT/extras/eval-cases.sh"
 [[ -f "$CASES_SRC" ]] || CASES_SRC="$ROOT/scripts/eval-cases"
 SCORE_SRC="$ROOT/extras/eval-rescore.sh"

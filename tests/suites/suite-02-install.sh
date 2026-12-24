@@ -118,6 +118,8 @@ if [[ -f "$BOOT_SRC" ]]; then
   grep -q 'branches: \[master\]' "$BT7/.github/workflows/agent-governance.yml" \
     && ! grep -q 'branches: \[main\]' "$BT7/.github/workflows/agent-governance.yml"
   report "T14 TC-10040 linked worktree detects master branch (.git file)" 0 $?
+  git -C "$_bt7_git" config --unset core.hooksPath || true; _before=$(git -C "$_bt7_git" config --get core.hooksPath || true); bash "$BOOT_SRC" --guard "$BT7" >/dev/null 2>&1
+  report "T14 CHG-191 links Git hooks in worktrees" ":.githooks" "$_before:$(git -C "$_bt7_git" config --get core.hooksPath || true)"
   ( cd "$BT6" && git worktree remove --force "$_bt7_git" 2>/dev/null ) || rm -rf "$BT7"
   rm -rf "$BT6"
   # TC-10043/10044/10045 (v4.7.0 CHG-152, REQ-1418~1420): CI/branch-protection adapter & profile/code_extensions
@@ -389,11 +391,6 @@ else
 fi
 }
 section_T15() {
-# ------------------------------------------------ T15 版本自查 / 自更新 / 自进化契约（v3.16.0）
-# Skill 仓库专属（bootstrap.sh 不随 --guard 分发）。
-# 覆盖三件事：D3 三处版本比对（--check，只读、漂移即 exit 1）、D4 升级保留显式
-# 层选择、D5 + 自进化契约（规范升级日志归属 + 派生资产保护）。派生标记必须只从
-# frontmatter 解析——正文示例代码块里的 `derived_from:` 不得被当作真实声明。
 if [[ -f "$BOOT_SRC" ]]; then
   # --- D3：--check 三处版本比对（只读，漂移即 exit 1，可入 CI）---
   CT=$(mktemp -d)
@@ -496,12 +493,6 @@ if [[ -f "$BOOT_SRC" ]]; then
   D5=$(mktemp -d)
   cp -pR "$_t15_uncommitted/." "$D5/"
   printf '| v9.9.9-local | 2026-09-15 | 本仓自定义条目 | 无 |\n' >> "$D5/docs/STANDARDS_CHANGELOG.md"
-  # v3.17.0：全新安装后的第一次 commit 不得被门禁判为"源码变更"而拦下。
-  # 踩过的坑：新增治理脚本 stamp-provenance.sh 未同步进 agent-gate 的治理工具白名单，
-  # 它以 .sh 结尾 → 被判为产品代码 → 新仓库装完治理包**第一次 commit 即死锁**；
-  # 而下方 D5 用例的断言只看 --upgrade 的退出码与文案，commit 静默失败后
-  # 报错来自"目标仓有未提交改动"这**另一条守卫**，表现为文案不匹配——症状与根因相距很远。
-  # 故此处显式断言首次 commit 成功，把根因钉在最近的位置。
   ( cd "$D5" && git add -A >/dev/null 2>&1 && git commit -qm init >/dev/null 2>&1 )
   report "T15 a fresh --all install commits cleanly (no governance deadlock)" 0 $?
   out=$(bash "$BOOT_SRC" --upgrade "$D5" 2>&1); rc=$?
@@ -636,12 +627,6 @@ if [[ -f "$STAMP_SRC" ]]; then
   report "T17 commit field actually advanced between evolutions" 0 "$(test "$blk_commit" != "$blk_commit2"; echo $?)"
   scripts/stamp-provenance.sh --check docs/changes/CHG-700/04.5-coding-record.md >/dev/null 2>&1
   report "T17 --check commit consistency accepts a fresh stamp" 0 $?
-  # ③c-2 时间戳幂等（v3.97.2，CHG-136/REQ-1351/TC-2352..2355）：新块与现存块剥
-  #     generated_at 行后逐字节相等 → 跳过重写（墙钟不是内容；无条件重写=每次提交
-  #     全目录秒级漂移、无限追尾，目标仓真实事故（2026-11-01 批次交付后 5 文件纯
-  #     时间戳残留）实证）。
-  #     commit 字段不剥：失配仍重写（v3.62.0 自愈保留）；全 unchanged 批 exit 0；
-  #     无块/篡改照常全盖（回归守卫）。
   cp docs/changes/CHG-700/04.5-coding-record.md .t136-a
   sleep 1
   out=$(scripts/stamp-provenance.sh CHG-700 2>&1); rc=$?
@@ -818,14 +803,6 @@ else
 fi
 }
 section_T18() {
-# ------------------------------------------------ T18 变更批次 / 同日合并（v3.18.0）
-# 批次把"一个变更一套产物"放宽为"一套产物承载多个变更"。本组端到端验证放宽的**边界**：
-# 目录放宽但文件名不变、治理记录必须逐变更成行（否则读到兄弟的风险）、风险上限不放宽、
-# 闭环判定细一档（看自己的锚点而非共享文件），以及被 T17 掩盖的 `--stage staged` 路径
-# （批次解析发生在 `$( )` 子壳里，与 begin 的全局变量路径不同——bash 3.2 的
-# `local a="$1" b="...$a"` 缺陷正是在这里才会暴露）。
-# v3.19.0 补 ④b：**权威名单**方向。批次共享产物必然含结构标题（§2.16.2 的
-# `## Observation`），"把 `## <ascii 单词>` 当变更号"会让 metrics 造出幽灵变更、
 new_repo
 seed_batch_artifacts BATCH-20260101 CHG-800:L0 CHG-801:L1
 commit_all "docs: batch artifacts"
@@ -859,16 +836,6 @@ scripts/agent-gate begin CHG-801 >/dev/null 2>&1
 report "T18 the sibling record is unaffected (line-wise read)" 0 $?
 cp "$t18gov.bak" "$t18gov"; rm -f "$t18gov.bak"
 
-# ④b v3.19.0 实测缺陷（本组曾经漏测）：批次共享产物里**必然**会出现结构标题——
-#     §2.16.2 强制 09-changelog.md 含 Observation 记录，作者写成 `## Observation`
-#     时，"把每个 `## <ascii 单词>` 都当变更号"的读法会同时制造两个假象：
-#       ① metrics 凭空多出一行 `{"change_id":"Observation"}`（幽灵变更）；
-#       ② `--stage staged` 拿 "Observation" 去查治理记录 → 整批被拒，报文还说
-#          "00-governance.json declares no governance record for 'Observation'"。
-#     根因：`## <标题>` 在文本层面无法区分"变更小节"与"结构小节"——所以不能
-#     反向推断，必须正向读权威名单（00-governance.json 的 change_id）。
-#     旧夹具用 `#### 执行记录（ReAct）` 绕开了这个形状，故一直绿——这正是"夹具
-#     比真实产物规整"造成的盲区，故此处用**真实形状**（`## Observation`）钉住。
 printf '# 09\n## Observation\n#### 执行记录（ReAct）\ncmd: echo ok -> ok\n\n## CHG-800\n' \
   > docs/changes/BATCH-20260101/09-changelog.md
 append_masters docs/changes/BATCH-20260101/09-changelog.md
@@ -961,21 +928,6 @@ report "T18b L2 keeps its independent-directory right (no batch compulsion)" 0 $
 }
 
 section_T19() {
-# ------------------------------------------------ T19 治理记录的格式无关性（v3.20.0）
-# 回归背景：v3.18.0 为支持批次把"读治理记录"从**整文件**（v3.14.0 的
-# `json_string <file> <key>`，用 `sed -nE ... "$file"` 逐行扫全文件）改成**行式**
-# （`gov_record` = `grep ... | head -1`）。行式对批次是必需的（要按 change_id 隔离
-# 兄弟记录），但它**静默打破了多行格式化记录**——而多行恰恰是**随包下发的模板
-# `resources/templates/governance-state.json` 的形状**，也是 SKILL.md 指示 Agent
-# 生成 `00-governance.json` 时照抄的形状。后果：照着文档走一遍，`begin` 报
-# `must declare risk_level L0, L1, L2, or L3`，而该字段就在 change_id 下面两行。
-# 本仓自己的账本 16/16 条（CHG-001..016）全是多行，全部会被自己的门禁拒绝。
-#
-# 本组为什么以前测不出来：`seed_artifacts` / `seed_batch_artifacts` 都用
-# `printf '{"change_id":...}\n'` 手写**单行**记录——夹具比真实产物规整，于是
-# 这一整类形状从未进过用例。**夹具必须覆盖真实形状**（同 T18 ④b 的教训）。
-#
-# 断言方向刻意双向：既钉"多行必须被接受"，也钉"单行不得回归"。
 
 # ① 多行独立目录记录：必须被接受（v3.18.0 起被误拒）
 new_repo
@@ -1049,16 +1001,6 @@ check_output "T19 E134 names the invalid shape (CHG-123)" "GATE-E134" "$out"
 }
 
 section_T20() {
-# ------------------------------------------------ T20 审计单元识别与"空转显式声明"（v3.21.0）
-# 本仓自查实测到的假绿：审计脚本用"<docs>/ 下一层子目录"取审计单元，而 `docs/changes`、
-# `docs/bugs`、`docs/review` 都算"子目录"——它们一存在，"没有产物目录"的空转分支就不触发，
-# G2/G3/G5/G6 **一条断言都不执行、也不打印任何行**。实测：一个
-# `docs/changes/CHG-001/01-spec.md` 里带 REQ 跳号的仓库**通过**了审计。同一根因还让 G4
-# 去找 `docs/changes/09-changelog.md`（不存在）而误报**假红**。
-# 伴生缺陷在 `check_seq` 里：① grep 全文件的编号出现（含正文引用）② 基线写死从 1 开始
-# ——本仓 16 个 01-spec.md 共误报 **695** 处"缺号"。
-# v3.21.0 修法：正信号识别 + 空转**显式声明** + 定义式/自身区间；G2 覆盖两轨，
-# G3/G5/G6 只覆盖活文档（冻结变更目录按 §2.15 硬性规则 4 不可回填，事后判红是时代错置）。
 if [[ -f "$AUDIT_SRC" ]]; then
 
 # ① 靶心：管线态仓库里 REQ 跳号必须判红。v3.21.0 之前 G2 一条断言都不跑 → 整个审计通过。
@@ -1282,6 +1224,9 @@ seed_artifacts CHG-902 L0 claude/s-1
 printf '{"change_id":"CHG-902","risk_level":"L2","spec_author":"author/a-1","implementation_owner":"claude/s-1","test_owner":"t/x","review_owner":"r/x","bug_ref":"BUG-901"}\n' > docs/changes/CHG-902/00-governance.json
 scripts/agent-gate begin CHG-902 >/dev/null 2>&1
 report "T18c begin resolves a bug_ref bound to a batched defect group" 0 $?
+printf '\n## TC 落点清单\n- TC-001: docs/changes/CHG-902/04-assertions.sh（类型：自动化）\n' >> docs/changes/CHG-902/04-test-scripts.md
+printf '\n# assert fixture\n' >> docs/changes/CHG-902/04-assertions.sh
+for stage in spec design testplan; do scripts/agent-gate --stage "$stage" >/dev/null 2>&1; done
 git add docs/changes/CHG-902 && git commit -qm "seed CHG-902 intent"
 mkdir -p docs/bugs/BUG-902
 for d6 in 01-diagnosis 02-impact 03-test-plan 04-matrix 05-config 06-tasks; do
@@ -1372,6 +1317,9 @@ section_T18d_E58R() {
 # provenance 今日章（正向同键控）；未章/非今日 fail-open 跳过与正向一致。
 new_repo
 seed_begin CHG-933 L2 claude/s-47 tester reviewer
+printf '\n## TC 落点清单\n- TC-001: docs/changes/CHG-933/04-assertions.sh（类型：自动化）\n' >> docs/changes/CHG-933/04-test-scripts.md
+printf '\n# assert fixture\n' >> docs/changes/CHG-933/04-assertions.sh
+for stage in spec design testplan; do scripts/agent-gate --stage "$stage" >/dev/null 2>&1; done
 git add docs/changes/CHG-933 && git commit -qm "seed CHG-933 intent"
 unset AGENT_GUARD_ALLOW_INDEPENDENT
 mkdir -p docs/bugs/BUG-907

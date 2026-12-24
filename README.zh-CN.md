@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/规范版本-v5.2.9-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/规范版本-v5.2.11-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -129,8 +129,8 @@ scripts/uninstall-standards             # 正式卸载
 
 | 客户端类型 | 代表工具 | 接入机制 | 运行时动态适配方式 |
 |---|---|---|---|
-| **支持仓级 Hook 的 Agent** | Claude Code、OpenCode、Cursor 等 | `AGENTS.md` + 仓级 Hook + Git/CI | `install-hook-adapter --print-contract` 动态生成薄接线并 `--verify-wiring` 自证 |
-| **原生读 `AGENTS.md` 的 Agent** | Codex、Windsurf、Gemini CLI、Antigravity、Qoder、Trae | `AGENTS.md` + Git Hooks + CI | 不伪造客户端私有配置，自动由 `pre-commit`/`commit-msg`/CI 强校验 |
+| **支持仓级 Hook 的 Agent** | Claude Code、Codex、OpenCode、Cursor 等 | `AGENTS.md` + 仓级 Hook + Git/CI | 读取 `install-hook-adapter --print-contract`，配置客户端 Hook 后用 `--verify-wiring` 校验配置 |
+| **原生读 `AGENTS.md` 的 Agent** | Windsurf、Gemini CLI、Antigravity、Qoder、Trae | `AGENTS.md` + Git Hooks + CI | 不伪造客户端私有配置，自动由 `pre-commit`/`commit-msg`/CI 强校验 |
 | **使用独立入口文件的 Agent（非原生读 `AGENTS.md`）** | `CLAUDE.md`、`GEMINI.md`、`.cursor/rules/*.mdc`、`.windsurfrules`、`.github/copilot-instructions.md` 等 | 动态薄入口桥接 → `AGENTS.md` | 安装/升级按当前运行时或 `--entry-file <路径>` 动态生成/同步 `@AGENTS.md` 指针；用户自写文件绝不覆盖，卸载自动清理 |
 | **无客户端 / CI-only** | GitHub Actions、GitLab/Gitea/Jenkins 等 | Git Hooks + CI 适配器 | `install-ci-adapter --detect` 动态输出 CI 与分支保护契约 |
 
@@ -162,13 +162,13 @@ scripts/uninstall-standards             # 正式卸载
 
 ### 事件驱动自动化与手动边界
 
-装好之后门禁由事件自动触发，**日常无需手工调用**：
+对应 Hook 和 CI 生效后，门禁由事件触发。配置校验后须在新会话验证客户端 Hook 实际执行：
 
 | 触发时机 | 自动执行内容 |
 |---|---|
 | Agent 修改源码前 | 客户端 pre-write Hook 校验活跃变更与治理状态 |
 | 本地提交时 | `pre-commit` / `commit-msg` 校验暂存产物、密钥（`GATE-E164`）与变更归因，并自动加盖环境溯源块（`stamp-provenance.sh`） |
-| 源码改动后回合结束 | stop Hook 校验 `04.5-coding-record.md` 溯源、真实测试输出与含 ReAct Observation 的 `09-changelog.md` |
+| 源码改动后回合结束 | stop Hook 校验变更记录和测试证据。v5 的 L0/L1 使用 `03-verify.md`，L2/L3 还使用 `05-delivery.md`；旧布局使用 `04.5-coding-record.md` 与 `09-changelog.md` |
 | 会话开始 / 空闲 | `session-gate.sh` 跑增量审计并提示存量缺陷处理选项 |
 | 打开 PR 时 | GitHub Actions / CI 重跑产物校验与**项目真实验证命令**（从项目布局自动探测，防 PR 内篡改 yml） |
 | **唯一手动步骤** | 在托管平台将 `agent-governance` 设为受保护分支的 **Required Check**（脚本无法代改平台权限） |
@@ -177,7 +177,7 @@ scripts/uninstall-standards             # 正式卸载
 <summary>常用手动排查命令与治理细节（按需展开）</summary>
 
 - **日常命令**：`scripts/agent-gate init --wizard|start|advance|next --json|fix --dry-run|status --json|doctor|metrics --summary|policy|rtvm|plan-check|export --format sarif|plan|resume|baseline|tc-index|review-models --draft` + `scripts/run-and-stamp.sh`
-- **同日变更批次（v3.18.0+）**：当天**首个 L0/L1** 变更/缺陷**即建** `BATCH-YYYYMMDD/`，后续同日 L0/L1 以锚段并入；**L2/L3 必须独立目录**。缺陷六件套默认按天入扁平批次。
+- **同日变更批次（v3.18.0+）**：legacy 布局下当天**首个 L0/L1** 变更/缺陷**即建** `BATCH-YYYYMMDD/`，后续同日 L0/L1 以锚段并入；**L2/L3 必须独立目录**。缺陷六件套默认按天入扁平批次。
 - **执行侧纪律 & 自进化**：`AGENTS.md` 内置**十五条**资源纪律；声明 `derived_from: dev-standards-bootstrap` 的派生 Skill 在升级时自动跳过（`bootstrap.sh --derived-report` 可盘点）。
 
 </details>
@@ -227,10 +227,10 @@ dev-standards-bootstrap/
 │   ├── bootstrap.sh                        # 清单驱动安装器：按层复制 resources/ 到目标仓，幂等、防覆盖
 │   ├── install.sh                          # 一键安装器：克隆 + 安装/升级一步完成
 │   ├── friction-report.sh                  # 零依赖摩擦账本趋势分析工具（5/2 列 gate-friction.tsv + Top-3 占比 -> 报表 / --json）
-│   ├── lib-suite-tree-fingerprint.sh       # 共享库：套件树指纹，收据键控用（由 --guard 随 tests/run-tests.sh 安装）
-│   ├── lib-suite-lock.sh                   # 共享库：工作区套件锁——同一时刻只允许一次全量运行，死锁主可回收（随 --guard 安装）
-│   ├── shard-sum.sh                        # 共享库：汇总多分片日志与收据为统一 PASS/FAIL 计数（随 --guard 安装）
-│   ├── evidence-round.sh                   # 并行 6 分片证据轮执行器：带冻结写保护与树指纹收据（随 --guard 安装）
+│   ├── lib-suite-tree-fingerprint.sh       # 共享库：套件树指纹，收据键控用（--guard 下发）
+│   ├── lib-suite-lock.sh                   # 共享库：工作区套件锁——同一时刻只允许一次全量运行，死锁主可回收（源仓专用，不下发）
+│   ├── shard-sum.sh                        # 共享库：汇总多分片日志与收据为统一 PASS/FAIL 计数（源仓专用，不下发）
+│   ├── evidence-round.sh                   # 并行 6 分片证据轮执行器：带冻结写保护与树指纹收据（源仓专用，不下发）
 │   ├── eval-cases                          # 评测用例派生执行器（实验性；调用 extras/eval-cases.sh）
 │   └── eval-rescore                        # 评测重打分执行器（实验性；调用 extras/eval-rescore.sh）
 ├── packs/                                  # 可选扩展包（传 --pack <包名> 或 --profile enterprise-audit 安装）
@@ -240,15 +240,15 @@ dev-standards-bootstrap/
 │   ├── behavior-extract.sh, eval-cases.sh, eval-rescore.sh, github-reviewer-rescore.yml, mcp-governance-server.sh
 ├── screenshots/                            # README 截图（动机、门禁拦截、产物、门禁5评审）
 ├── tests/
-│   ├── run-tests.sh                        # 治理模板 golden case 回归套件调度器（复制到目标 tests/ ——目标仓自适应）
-│   ├── lib/test-harness.sh                 # 共享 golden 套件仓与断言助手（由 --guard 复制到目标 tests/lib/）
-│   ├── suites/suite-01..08                 # 8 个域测试套件（core/install/session/gates/adapter/runner/adapt/infra；随 --guard 复制）
-│   ├── fresh-clone-check.sh                # G-ENV 环境等价检查（由 --guard 复制到目标 tests/）
+│   ├── run-tests.sh                        # 治理模板 golden case 回归套件调度器（源仓专用，不下发）
+│   ├── lib/test-harness.sh                 # 共享 golden 套件仓与断言助手（源仓专用，不下发）
+│   ├── suites/suite-01..08                 # 8 个域测试套件（源仓专用，不下发）
+│   ├── fresh-clone-check.sh                # G-ENV 环境等价检查（--guard 下发）
 │   └── audit-docs-consistency.sh           # 跨文档一致性审计入口（包装器 -> resources/templates/audit-docs-consistency.sh）
 └── resources/
     ├── AGENTS.md                           # AI Agent 入口（复制到目标仓根）
     ├── CLAUSE_REGISTRY.md                  # 条款注册表：规范条款机器索引（Rxx 行号 ID + 文件名::锚点 + 类型封闭词表）；DS 仍是正文唯一权威；供阅读包生成器消费（v3.46.0）
-    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v5.2.9（复制到 docs/）
+    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v5.2.11（复制到 docs/）
     ├── STANDARDS_CHANGELOG.md              # 规范升级历史（§2.14 升级日志唯一落点，v3.8.0 起；复制到 docs/）
     ├── METHODOLOGY.md                       # 方法论选型指南：M0-M3 分级 + 阶段×方法论×适用/不适用表（复制到 docs/）
     ├── STAGE_PLAYBOOK.md                    # 阶段执行手册：DS §2.5/§2.16.6 叙事细则载体（条款权威仍在 DS，复制到 docs/）
@@ -295,7 +295,7 @@ dev-standards-bootstrap/
         ├── governance-state.json           # 变更治理元数据模板（按次实例化为 00-governance.json）
         ├── agent-governance.yml            # 团队可复核的治理配置记录（复制到 .agent-governance.yml）
         ├── pre-commit、pre-push、commit-msg  # Git Hook 模板（commit-msg：归因闸门）
-        ├── install-hook-adapter.sh         # 探测本地 AI 客户端（进程环境 > 仓配置 > PATH），输出动态/全局路由契约（支持 --offline / --reprobe 与探测缓存）并自证接线（--verify-wiring）
+        ├── install-hook-adapter.sh         # 探测客户端并输出 Hook 契约；--verify-wiring 校验配置，须在新会话验证执行
         ├── install-ci-adapter.sh           # CI 与分支保护动态适配器（--detect / --print-contract / --print-branch-protection-contract / --verify-wiring / --diagnose-github / --fix-pr）
         ├── session-gate.sh                  # 会话内执法：start [--full]=默认增量审计亮红灯+缺陷信号交互三选项，idle=stop 等价检查 + SHIFT-GUARD
         ├── bug-autointent.sh               # 缺陷发现入口：信号 -> 完整六件套骨架 + 指纹频控（v3.43.0）
@@ -326,7 +326,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **规范自检** | 校验版本链、关键词矩阵与文档一致性不变量（断言：843） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2755 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2783 条 golden-case 断言，bash + git 零依赖） |
 
 ```bash
 bash tests/run-tests.sh -j 4         # 并行跑全量回归套件
@@ -344,7 +344,7 @@ bash tests/run-tests.sh -j 4         # 并行跑全量回归套件
 
 <div align="center">
 
-**规范版本：** v5.2.9 | **最后更新：** 2026-12-10 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
+**规范版本：** v5.2.11 | **最后更新：** 2026-12-23 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
 
 [报告缺陷](../../issues) | [功能建议](../../issues) | [阅读规范](resources/DEVELOPMENT_STANDARDS.md) | [更新日志](resources/STANDARDS_CHANGELOG.md)
 

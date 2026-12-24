@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # suite-03-session.sh — domain suite module (v4.13.0, CHG-158)
-
 section_T26() {
 # ------------------------------------------------ T26 session telemetry (v3.39.0)
 new_repo
@@ -78,9 +77,9 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
     out=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --print-contract 2>&1)
     check_output "T26 TC-10016 --print-contract emits 3-event contract" '"PreToolUse"' "$out"
     mkdir -p .agents
-    printf '{"dev-standards":{"PreToolUse":[{"matcher":"write_file","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-write"}]}]}}\n' > .agents/hooks.json
-    out=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json 2>&1)
-    check_output "T26 TC-10017 --verify-wiring accepts valid .agents/hooks.json" "dynamic wiring verified" "$out"
+    printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash scripts/session-gate.sh start"}]}],"PreToolUse":[{"matcher":"write_file|edit_file","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-write"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-cmd"}]}],"Stop":[{"hooks":[{"type":"command","command":"bash scripts/agent-gate --stage stop"}]}]}}\n' > .agents/hooks.json
+    out=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json 2>&1); _verify_rc=$?
+    check_output "T26 TC-10017 --verify-wiring accepts valid .agents/hooks.json" "^0:.*hook configuration verified" "$_verify_rc:${out//$'\n'/ }"
     out=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --print-global-contract 2>&1)
     check_output "T26 TC-10032 --print-global-contract emits user-global-cross-workspace" '"user-global-cross-workspace"' "$out"
     check_output "T26 TC-10042 --print-global-contract resolves paths.scripts" 'paths:' "$out"
@@ -145,8 +144,8 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
     cp "$ROOT/resources/templates/install-hook-adapter.sh" "$t26_repo/scripts/install-hook-adapter"
     copy_gate_to "$t26_repo/scripts" agent-gate
     cp .agents/hooks.json "$t26_repo/.agents/hooks.json"
-    out=$(cd "$t26_repo" && PATH="$t26_bin" bash scripts/install-hook-adapter --verify-wiring .agents/hooks.json 2>&1)
-    check_output "T26 TC-10026 zero-dep PATH --verify-wiring passes" "dynamic wiring verified" "$out"
+    (cd "$t26_repo" && PATH="$t26_bin" bash scripts/install-hook-adapter --verify-wiring .agents/hooks.json >/dev/null 2>&1)
+    report "T26 TC-10026 missing structural verifier leaves wiring unverified" 2 $?
     # TC-10046 (v4.7.0 CHG-152, REQ-1421): review-models zero-dep PATH discover/contract/verify
     (cd "$t26_repo" && git init -q && git -c user.email=t@t -c user.name=t commit --allow-empty -qm init) >/dev/null 2>&1
     out=$(cd "$t26_repo" && PATH="$t26_bin" bash scripts/agent-gate review-models --discover 2>&1)
@@ -277,14 +276,18 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
   out=$(AGENT_GUARD_SESSION_SHIFT_TURNS=2 AGENT_GUARD_STATE_MAX_BYTES=65536 bash scripts/session-gate.sh status 2>&1)
   check_output "T26 P1-9 over turns emits SHIFT-GUARD + copy prompt" 'SHIFT-GUARD.*copy to new session:' "$out"
   report "T26 P1-9 writes handoff.md <= 15 lines with shift_prompt" 1 "$([[ -s .agent-state/handoff.md && "$(wc -l < .agent-state/handoff.md | tr -d ' ')" -le 15 ]] && grep -q '^- shift_prompt:' .agent-state/handoff.md && echo 1 || echo 0)"
+  mkdir -p "$(dirname "$(git rev-parse --git-path agent-governance/active-change)")" tests
+  printf 'CHG-191\n' > "$(git rev-parse --git-path agent-governance/active-change)"; printf 'echo next-active\n' > scripts/agent-gate; printf 'exit 2\n' > tests/audit-docs-consistency.sh
+  out=$(bash scripts/session-gate.sh start 2>&1)
+  report "T26 CHG-191 resumes without governance and exposes failed audit" "1:1" "$(grep -c next-active <<< "$out"):$(grep -c 'audit UNVERIFIED' <<< "$out")"
+  printf 'echo "0 passed, 0 failed"\n' > tests/audit-docs-consistency.sh; out=$(bash scripts/session-gate.sh start 2>&1)
+  report "T26 CHG-191 empty audit is unverified" 1 "$(grep -c 'audit UNVERIFIED' <<< "$out")"
   rm -f .agent-state/handoff.md
   rm -f .agent-governance.yml
 else
   echo "SKIP T26: session-gate.sh absent — 跳过会话遥测 golden cases"
 fi
-
 }
-
 section_T26b() {
 # ------------------------------------------------ T26b gate cost line (v3.90.1, CHG-123 P0-15)
 new_repo
@@ -314,7 +317,6 @@ else
 fi
 
 }
-
 section_T26c() {
 # ------------------------------------------------ T26c 等待纪律 + payload 边界（v3.90.1，CHG-123）
 # P0-6: AGENTS 纪律 10 forbids blocking waits and names the progress file.
@@ -397,7 +399,6 @@ report "T26c AGENT_GUARD_RUNTIME_PROBE=0 restores legacy exit 0" 0 "$r18_rc"
 rm -rf "$R18"
 
 }
-
 section_T64() {
   local t64 rc out
   t64=$(mktemp -d "${TMPDIR:-/tmp}/t64.XXXXXX")
@@ -436,7 +437,6 @@ section_T64() {
   report "T64 TC-1403 DS carries the read-set pointer line" 1 "$(grep -c '分阶段最小读集（v3.77.0/v3.80.0，CHG-101/107，REQ-1124/1125/1153）' "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
   report "T64 TC-1404 gate usage names --scaffold" 1 "$(cat "$GATE_SRC" "$(dirname "$GATE_SRC")/lib-gate-staged.sh" | grep -c 'begin <change-id> \[--risk L0|L1|L2|L3\] \[--scaffold\]')"
 }
-
 section_T27() {
 # ------------------------------------------------ T27 pre-commit auto-stamp (v3.40.0)
 new_repo
@@ -498,12 +498,6 @@ if [[ -f "$STAMP_SRC" && -f "$HOOK_SRC" ]]; then
   out=$(bash .githooks/pre-commit 2>&1 || true)
   report "T27 TC-1072 skip warning emitted for beyond-stamp delta" 1 "$(printf '%s' "$out" | grep -cF 'skip index backfill')"
   report "T27 TC-1072 unstaged hunk stays unstaged (not swept into index)" 1 "$(git diff --name-only -- docs/changes/CHG-944/00-intent.md | wc -l | tr -d ' ')"
-  # TC-2363 (v3.98.1 CHG-138/REQ-1355 review L2): the POSITIVE backfill path
-  # under the idempotence regime — first converge index==tree (clears the
-  # TC-1072 leftover so it cannot leak into this probe), then poison the INDEX
-  # with a stale generated_at while the tree stays a fixed point; the hook must
-  # still `git add` (the filter now includes `unchanged`) so the index
-  # converges to the tree in one sync (strip strips the timestamp — no chasing).
   git add -- docs/changes/CHG-944/00-intent.md
   _t27_blob=$(sed 's/^generated_at: .*/generated_at: 2000-01-01T00:00:00Z/' docs/changes/CHG-944/00-intent.md \
     | git hash-object -w --stdin)
@@ -513,11 +507,6 @@ if [[ -f "$STAMP_SRC" && -f "$HOOK_SRC" ]]; then
   bash .githooks/pre-commit >/dev/null 2>&1
   report "T27 TC-2363 unchanged backfill syncs a stale index timestamp" 0 \
     "$(git diff --name-only -- docs/changes/CHG-944/00-intent.md | wc -l | tr -d ' ')"
-  # TC-1082 (v3.62.1 CHG-081 REQ-1026): iteration-boundary backfill — index holds
-  # stamped v1, hook re-stamps v2. Old strip compare swallowed exactly one
-  # trailing blank, so any accumulated blank made strips differ and the backfill
-  # never ran after the first attempt (the residue loop CHG-079 meant to kill).
-  # Normalized compare must restage with no skip warning and no unstaged delta.
   git add docs/changes/CHG-944/00-intent.md
   out=$(bash .githooks/pre-commit 2>&1 || true)
   report "T27 TC-1082 no skip warning at iteration boundary" 0 "$(printf '%s' "$out" | grep -cF 'skip index backfill')"
@@ -527,7 +516,6 @@ else
 fi
 
 }
-
 section_T28() {
 # ------------------------------------------------ T28 P3 defect lightweight channel (v3.40.0)
 new_repo
@@ -567,7 +555,6 @@ out=$(scripts/agent-gate begin CHG-952 2>&1); rc=$?
 soft_warn "T28 flat member without severity downgrades the six-piece check" GATE-E42 "$out" "$rc"
 
 }
-
 section_T29() {
 # ------------------------------------------------ T29 session RED blocks new changes (v3.40.0)
 new_repo

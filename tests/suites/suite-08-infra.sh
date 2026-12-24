@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # suite-08-infra.sh — domain suite module (v4.13.0, CHG-158)
-
 section_T79() {
 # ------------------------------------------------ T79 audit G16 三态（v3.89.0，CHG-117，REQ-1201，DES-1959）
 if [[ ! -f "$AUDIT_SRC" ]]; then echo "SKIP T79: audit-docs-consistency absent"; return 0; fi
@@ -578,7 +577,7 @@ echo core > core.txt
 git add -A >/dev/null 2>&1 && git commit -qm t84-core >/dev/null 2>&1
 echo dirty >> core.txt   # live core change (worktree)
 t84_receipt() {
-  printf '{"head":"%s","tree_sha":"%s","audit_rc":0,"suite_rc":0}\n' \
+  printf '{"head":"%s","tree_sha":"%s","audit_rc":0,"suite_rc":0,"audit_passed":1,"audit_failed":0,"passed":1,"failed":0}\n' \
     "$(git rev-parse HEAD)" "$(git ls-files -z | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}')" \
     > .agent-state/fresh-clone-receipt.json
 }
@@ -662,7 +661,7 @@ fi
 t84_receipt
 out=$(bash "$ROOT/tests/fresh-clone-check.sh" --root "$PWD" --check 2>&1); report "T84 fresh-clone --check accepts a green receipt" 0 "$?"
 check_output "T84 fresh-clone --check names the head" 'receipt green for' "$out"
-printf '{"head":"%s","tree_sha":"deadbeef","audit_rc":0,"suite_rc":0}\n' "$(git rev-parse HEAD)" > .agent-state/fresh-clone-receipt.json
+printf '{"head":"%s","tree_sha":"deadbeef","audit_rc":0,"suite_rc":0,"audit_passed":1,"audit_failed":0,"passed":1,"failed":0}\n' "$(git rev-parse HEAD)" > .agent-state/fresh-clone-receipt.json
 out=$(bash "$ROOT/tests/fresh-clone-check.sh" --root "$PWD" --check 2>&1); report "T84 fresh-clone --check rejects a stale receipt" 1 "$?"
 out=$(bash "$ROOT/tests/fresh-clone-check.sh" --sections FULL 2>&1); report "T84 fresh-clone refuses an auto-resolved FULL" 2 "$?"
 check_output "T84 fresh-clone FULL refusal points at sections" 'full runs belong to CI' "$out"
@@ -745,7 +744,7 @@ t84_cf=$(mktemp -d)
   . scripts/lib-suite-tree-fingerprint.sh
   cface=$(suite_tree_fingerprint "$t84_cf" "doc/changes" "doc/bugs" "doc/project" 2>/dev/null)
   head_sha=$(git rev-parse HEAD)
-  printf '{"head":"%s","tree_sha":"doc-only-drift","code_face_sha":"%s","audit_rc":0,"suite_rc":0}\n' "$head_sha" "$cface" > .agent-state/fresh-clone-receipt.json
+  printf '{"head":"%s","tree_sha":"doc-only-drift","code_face_sha":"%s","audit_rc":0,"suite_rc":0,"audit_passed":1,"audit_failed":0,"passed":1,"failed":0}\n' "$head_sha" "$cface" > .agent-state/fresh-clone-receipt.json
   printf '\n<!-- doc-only update -->\n' >> doc/changes/CHG-1201/00-intent.md
   env -u AGENT_GUARD_FRESH_CLONE AGENT_GUARD_DOCS_DIR=doc AGENT_GUARD_CHANGE_ROOT=doc/changes AGENT_GUARD_CORE_PATHS=core_v1.sh bash scripts/agent-gate --stage core >/dev/null 2>&1
 )
@@ -761,11 +760,6 @@ unset AGENT_GUARD_DOCS_DIR AGENT_GUARD_CHANGE_ROOT AGENT_GUARD_CORE_PATHS
 }
 
 section_T85() {
-# ------------------------------------------------ T85 repeat-run guard（v3.92.4，CHG-129）
-# TC↔REQ：TC-1560/1571→REQ-1285，TC-1561/1562/1563/1565→REQ-1286，TC-1564/1566→REQ-1287。
-# Every case drives a CHILD runner: the parent already exported
-# AGENT_GUARD_SUITE_NESTED=1, so the child gets it forced back to 0 and an
-# isolated state file. T41 is the cheapest section (one grep).
 t85_dir=$(mktemp -d "${TMPDIR:-/tmp}/t85-repeat.XXXXXX") || t85_dir=""
 t85_state="$t85_dir/repeats.tsv"
 t85_err="$t85_dir/err.log"
@@ -903,11 +897,6 @@ rm -f t86.35.bak t86.gov.bak
 unset AGENT_GUARD_STAGE_GATES
 }
 section_T87() {
-# ------------------------------------------------ T87 套件基建并行与缓存（v3.95.0，CHG-132）
-# REQ-1321 --worktree 快照、REQ-1322 shard-sum、REQ-1324 分节缓存的 golden 节。
-# 快照携带未提交代码是结构性的：本节只存在于未提交树，HEAD 快照跑不出这一节
-# （-T T87 自证）。审计分块并行（REQ-1323）的行为等价在证据轮一次性证毕，本节
-# 只做结构 pin（见 tests/audit-standards-src.sh A63）。
   cd "$ROOT"
   if [[ "${AGENT_GUARD_SUITE_IN_WT:-0}" == "1" ]]; then
     report "T87 executes inside the worktree snapshot (carry proven)" 0 0
@@ -1638,10 +1627,6 @@ EOF
   report "T87 TC-2350 the stub sec row is skipped inside a snapshot" 1 \
     "$(grep -c '^_sec_row_wanted() {' "$ROOT/tests/run-tests.sh")"
   _t87_lgd=$(mktemp -d "${TMPDIR:-/tmp}/t87-ledger.XXXXXX")
-  # v3.98.1 (CHG-138/REQ-1357): CI-only concurrency probes (TC-2348 legacy
-  # migration, TC-2351 aborted-round writers) have red without a proven root
-  # cause — dump the live scene on failure so the next red run carries its own
-  # evidence. Best effort: forensics must never turn a red case green or mask
   # a green one (no assertion reads anything it writes).
   _t87_forensic() { # <tag> [extra summary text via stdin]
     local _fd="$ROOT/.agent-state/t87-forensics"
@@ -1752,12 +1737,6 @@ EOT
     "$(awk -F'\t' '$3 ~ /^SG[1-6]-/ {c++} END {print c+0}' "$_t87_lgd/ledger-dead.tsv")"
   report "T87 TC-2348 the reclaimed ledger also crossed the rotation trigger" 1 \
     "$([[ "$(awk -F'\t' '$3 ~ /^SG[1-6]-/ {c++} END {print c+0}' "$_t87_lgd/ledger-dead.tsv")" == "30" ]] && [[ "$(wc -l < "$_t87_lgd/ledger-dead.tsv" | tr -d ' ')" -le 600 ]] && echo 1 || echo 0)"
-  # v3.97.1 (CHG-135): "exactly once" was over-specified — round-8 caught a
-  # second takeover whose re-verify found the dir's owner genuinely gone (ps
-  # reports no such pid), i.e. a leaked lock being recovered again, not two
-  # live holders: rows stayed 30/30 in every observed run (40 loaded + 60
-  # instrumented reps). The safety property is "the takeover ran" + rows +
-  # no residue; the count itself is incidental.
   report "T87 TC-2348 the dead owner was reclaimed (takeover ran)" 1 \
     "$([[ "$(grep -c 'reclaimed a stale owner' "$_t87_lgd/dead.err" 2>/dev/null || true)" -ge 1 ]] && echo 1 || echo 0)"
   _t87_resid=0
@@ -2166,10 +2145,13 @@ section_T88() {
   _t88_fu=$(mktemp -d); git -C "$_t88_fu" init -q; mkdir -p "$_t88_fu/.myagent"
   printf '{"hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"command":"scripts/agent-gate --stage pre-write"}]}]}}\n' > "$_t88_fu/.myagent/hooks.json"
   _t88_fu_o=$(bash "$ROOT/scripts/bootstrap.sh" --guard "$_t88_fu" 2>&1)
-  check_output "T88 FU-1733 dynamic client marker .myagent/hooks.json auto-wired" 'auto-wired   client adapter for myagent \(evidence: \.myagent/hooks\.json\)' "$_t88_fu_o"
+  check_output "T88 FU-1733 incomplete dynamic client wiring is reported" 'client marker \.myagent/ detected — no built-in repo-scoped hook wired' "$_t88_fu_o"
   _t88_cln=$(mktemp -d); git -C "$_t88_cln" init -q
   bash "$ROOT/scripts/bootstrap.sh" --guard "$_t88_cln" >/dev/null 2>&1
   report "T88 FU-1733 clean repo stays free of fabricated client dirs" 0 "$([[ -d "$_t88_cln/.claude" || -d "$_t88_cln/.cursor" || -d "$_t88_cln/.opencode" ]] && echo 1 || echo 0)"
+  AGENT_RUNTIME=codex bash "$ROOT/scripts/bootstrap.sh" --guard "$_t88_cln" >/dev/null 2>&1
+  (cd "$_t88_cln" && bash scripts/install-hook-adapter --verify-wiring .codex/hooks.json >/dev/null 2>&1)
+  report "T88 CHG-191 current Codex runtime wires a new repository" 0 $?
   rm -rf "$_t88_fu" "$_t88_cln"
   new_repo; seed_artifacts CHG-8803 L1 claude/s-88; scripts/agent-gate begin CHG-8803 >/dev/null 2>&1
   check_output "T88 P3-4 runtime-profile --model-tier low sets AGENTS.lite.md + atomic" '"model_tier":"low","entry_doc":"AGENTS.lite.md","guidance_mode":"atomic"' "$(scripts/agent-gate runtime-profile --model-tier low --json 2>&1)"
@@ -2262,9 +2244,9 @@ section_T88() {
     "$_t88_rc:$(grep -c 'SKILL.md = v5.0.9' <<< "$_t88_o"):$([[ "$_t88_180h1" == "$_t88_180h2" ]] && echo 0 || echo 1)"
   rm -rf "$_t88_180a" "$_t88_180b" "$_t88_180c"
   _t88_180hg="$ROOT/docs/changes/CHG-179/hard-gate-set.md"
-  if [[ -s "$_t88_180hg" ]]; then
-    report "T88 TC-1858 the snapshot banner, the authority pointer and the original figures are all in place" "1:1:6" \
-      "$(grep -c 'W6-b 时点快照，非活文档' "$_t88_180hg"):$(grep -c 'policy --hard-codes' "$_t88_180hg"):$(grep -oE '\b(159|157|92|39|120|25)\b' "$_t88_180hg" | sort -u | wc -l | tr -d ' ')"
+  if [[ -e "$_t88_180hg" ]]; then
+    _t88_snapshot="$(grep -c 'W6-b 时点快照，非活文档' "$_t88_180hg"):$(grep -c 'policy --hard-codes' "$_t88_180hg"):$(grep -oE '\b(159|157|92|39|120|25)\b' "$_t88_180hg" | sort -u | wc -l | tr -d ' ')"
+    [[ "$_t88_snapshot" == "1:1:6" ]] || report "T88 TC-1858 the snapshot banner, the authority pointer and the original figures are all in place" "1:1:6" "$_t88_snapshot"
   else
     echo "SKIP TC-1858: hard-gate-set.md absent (docs/ is gitignored — fresh-clone safe)"
   fi

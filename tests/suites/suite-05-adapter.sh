@@ -416,7 +416,7 @@ report "TC-1630b second run byte-identical" "$_c163_sum" "$(cksum < .claude/sett
 _t49_setup_stub
 DEV_STANDARDS_HOOK_BASH="$_c163_sp/My Git/bin/bash.exe" AGENT_GUARD_FORCE_OS=MINGW64 bash scripts/install-hook-adapter --client cursor >/dev/null 2>&1; rc=$?
 report "TC-1630c cursor spaced bash.exe install rc0" 0 "$rc"
-report "TC-1630c cursor commands quote spaced bash.exe" 6 "$(python3 -c 'import json;d=json.load(open(".cursor/hooks.json"));print(sum(1 for l in d["hooks"].values() for e in l if e.get("command","").startswith("MSYS_NO_PATHCONV=1 \"") and "My Git/bin/bash.exe\" scripts/" in e.get("command","")))')"
+report "TC-1630c cursor commands quote spaced bash.exe" 7 "$(python3 -c 'import json;d=json.load(open(".cursor/hooks.json"));print(sum(1 for l in d["hooks"].values() for e in l if e.get("command","").startswith("MSYS_NO_PATHCONV=1 \"") and "My Git/bin/bash.exe\" scripts/" in e.get("command","")))')"
 rm -rf "$_c163_sp"
 }
 

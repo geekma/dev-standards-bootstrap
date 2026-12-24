@@ -31,6 +31,7 @@ esac
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 SKILL_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
+skill_git() (cd "$SKILL_ROOT" && git "$@")
 if [[ -f "$SKILL_ROOT/resources/templates/lib-json.sh" ]]; then
   # shellcheck source=/dev/null
   . "$SKILL_ROOT/resources/templates/lib-json.sh"
@@ -363,16 +364,16 @@ ver_ge() {
 skill_source_state() {
   if [[ ! -d "$SKILL_ROOT/.git" ]]; then printf 'unknown:not-a-git-checkout'; return 0; fi
   if ! command -v git >/dev/null 2>&1; then printf 'unknown:git-not-found'; return 0; fi
-  if [[ -n "$(git -C "$SKILL_ROOT" status --porcelain 2>/dev/null)" ]]; then
+  if [[ -n "$(skill_git status --porcelain 2>/dev/null)" ]]; then
     printf 'unknown:working-tree-dirty'; return 0
   fi
-  GIT_TERMINAL_PROMPT=0 git -C "$SKILL_ROOT" fetch --quiet 2>/dev/null \
+  GIT_TERMINAL_PROMPT=0 skill_git fetch --quiet 2>/dev/null \
     || { printf 'unknown:fetch-failed'; return 0; }
-  git -C "$SKILL_ROOT" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 \
+  skill_git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 \
     || { printf 'unknown:no-upstream'; return 0; }
   local behind ahead
-  behind=$(git -C "$SKILL_ROOT" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)
-  ahead=$(git -C "$SKILL_ROOT" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
+  behind=$(skill_git rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)
+  ahead=$(skill_git rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
   if [[ "$behind" -gt 0 && "$ahead" -gt 0 ]]; then printf 'diverged'
   elif [[ "$behind" -gt 0 ]]; then printf 'behind:%s' "$behind"
   else printf 'up-to-date'; fi
@@ -433,7 +434,7 @@ if [[ "$self_update" == true ]]; then
       exit 0 ;;
     behind:*)
       echo "self-update: source      behind upstream by ${st#behind:} commit(s) — pulling"
-      if GIT_TERMINAL_PROMPT=0 git -C "$SKILL_ROOT" pull --ff-only -q 2>/dev/null; then
+      if GIT_TERMINAL_PROMPT=0 skill_git pull --ff-only -q 2>/dev/null; then
         echo "self-update: pulled      now carrying v$(carried_version)"
         exit 0
       fi
@@ -454,12 +455,12 @@ fi
 # (bash must never execute a script file that changed underneath it).
 if [[ "$upgrade" == true && "$dry_run" != true ]]; then
   if [[ -d "$SKILL_ROOT/.git" ]] && command -v git >/dev/null 2>&1; then
-    if [[ -n "$(git -C "$SKILL_ROOT" status --porcelain 2>/dev/null)" ]]; then
+    if [[ -n "$(skill_git status --porcelain 2>/dev/null)" ]]; then
       echo "NOTE       skill repo has uncommitted changes — skipping self-update; run with a clean skill repo for a full upgrade" >&2
     else
-      before=$(git -C "$SKILL_ROOT" rev-parse HEAD 2>/dev/null || true)
-      if GIT_TERMINAL_PROMPT=0 git -C "$SKILL_ROOT" pull --ff-only -q 2>/dev/null; then
-        after=$(git -C "$SKILL_ROOT" rev-parse HEAD 2>/dev/null || true)
+      before=$(skill_git rev-parse HEAD 2>/dev/null || true)
+      if GIT_TERMINAL_PROMPT=0 skill_git pull --ff-only -q 2>/dev/null; then
+        after=$(skill_git rev-parse HEAD 2>/dev/null || true)
         if [[ -n "$before" && -n "$after" && "$before" != "$after" ]]; then
           echo "self-update skill repo: ${before:0:9} -> ${after:0:9} (re-executing with updated installer)"
           exec bash "$SCRIPT_DIR/bootstrap.sh" "$@"
@@ -573,7 +574,7 @@ detect_recommended_profile() { # <target> -> sets REC_SCENARIO REC_PROFILE REC_R
     -not -path '*/target/*' -not -path '*/dist/*' -not -path '*/vendor/*' 2>/dev/null \
     | grep -cE '\.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$' || true)
   if [[ -d "$t/.git" ]] && command -v git >/dev/null 2>&1; then
-    commits=$(git -C "$t" rev-list --count HEAD 2>/dev/null || echo 0)
+    commits=$(cd "$t" && git rev-list --count HEAD 2>/dev/null || echo 0)
   fi
   if [[ -d "$t/.github/workflows" ]]; then
     wf_count=$(find "$t/.github/workflows" -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | wc -l | tr -d '[:space:]')
@@ -1076,33 +1077,33 @@ _snap_init() {
   _sid="$(date -u +%Y%m%dT%H%M%SZ 2>/dev/null || echo snap)-$$"
   _SNAP_REL=".agent-state/upgrade-snapshots/$_sid"
   _SNAP_DIR="$target/$_SNAP_REL"
-  mkdir -p "$_SNAP_DIR/files"
-  : > "$_SNAP_DIR/manifest.tsv"
+  mkdir -p "$_SNAP_DIR/files" || return 1
+  : > "$_SNAP_DIR/manifest.tsv" || return 1
   if [[ -f "$(manifest_path)" ]]; then
-    mkdir -p "$_SNAP_DIR/files"
-    cp -p "$(manifest_path)" "$_SNAP_DIR/files/.dev-standards-manifest"
-    printf 'existed\t.dev-standards-manifest\n' >> "$_SNAP_DIR/manifest.tsv"
+    mkdir -p "$_SNAP_DIR/files" || return 1
+    cp -p "$(manifest_path)" "$_SNAP_DIR/files/.dev-standards-manifest" || return 1
+    printf 'existed\t.dev-standards-manifest\n' >> "$_SNAP_DIR/manifest.tsv" || return 1
   else
-    printf 'added\t.dev-standards-manifest\n' >> "$_SNAP_DIR/manifest.tsv"
+    printf 'added\t.dev-standards-manifest\n' >> "$_SNAP_DIR/manifest.tsv" || return 1
   fi
   if [[ -f "$(gov_manifest_path)" ]]; then
-    cp -p "$(gov_manifest_path)" "$_SNAP_DIR/files/governance.manifest.json"
-    printf 'existed\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv"
+    cp -p "$(gov_manifest_path)" "$_SNAP_DIR/files/governance.manifest.json" || return 1
+    printf 'existed\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv" || return 1
   else
-    printf 'added\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv"
+    printf 'added\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv" || return 1
   fi
 }
 
 _snap_before_write() { # <dest_rel> <dest>
   [[ "$upgrade" == true && "$dry_run" != true ]] || return 0
-  _snap_init
+  _snap_init || return 1
   awk -F'\t' -v p="$1" '$2==p{f=1;exit} END{exit !f}' "$_SNAP_DIR/manifest.tsv" 2>/dev/null && return 0
   if [[ -f "$2" ]]; then
-    mkdir -p "$(dirname "$_SNAP_DIR/files/$1")"
-    cp -p "$2" "$_SNAP_DIR/files/$1"
-    printf 'existed\t%s\n' "$1" >> "$_SNAP_DIR/manifest.tsv"
+    mkdir -p "$(dirname "$_SNAP_DIR/files/$1")" || return 1
+    cp -p "$2" "$_SNAP_DIR/files/$1" || return 1
+    printf 'existed\t%s\n' "$1" >> "$_SNAP_DIR/manifest.tsv" || return 1
   else
-    printf 'added\t%s\n' "$1" >> "$_SNAP_DIR/manifest.tsv"
+    printf 'added\t%s\n' "$1" >> "$_SNAP_DIR/manifest.tsv" || return 1
   fi
 }
 
@@ -1135,9 +1136,9 @@ install_file() {
       return 0
     fi
     local msrc="$dest.merged.tmp"
-    if [[ "$PATHS_CUSTOM" == 1 ]]; then transform_src "$src" > "$msrc"; else cp "$src" "$msrc"; fi
+    copy_src "$src" "$msrc"
     if merge_managed "$msrc" "$dest" > "$msrc.out" && [[ -s "$msrc.out" ]]; then
-      _snap_before_write "$dest_rel" "$dest"
+      _snap_before_write "$dest_rel" "$dest" || { echo "bootstrap: snapshot failed" >&2; exit 2; }
       mv "$msrc.out" "$dest" || { rm -f "$msrc" "$msrc.out"; echo "bootstrap: AGENTS.md merge write failed — kept original" >&2; skipped=$(( skipped + 1 )); up_kept=$(( up_kept + 1 )); return 0; }
       rm -f "$msrc"
       echo "merged       $dest_rel (managed block updated; user sections outside markers preserved)"
@@ -1204,7 +1205,7 @@ install_file() {
           upgraded=$(( upgraded + 1 ))
           return 0
         fi
-        _snap_before_write "$dest_rel" "$dest"
+        _snap_before_write "$dest_rel" "$dest" || { echo "bootstrap: snapshot failed" >&2; exit 2; }
         install_write "$dest_rel" "$dest" "$src" "$chmod_mode" || exit 2
         echo "updated      $dest_rel (upgrade; unchanged since install)"
         upgraded=$(( upgraded + 1 ))
@@ -1216,7 +1217,7 @@ install_file() {
           overwritten=$(( overwritten + 1 ))
           return 0
         fi
-        _snap_before_write "$dest_rel" "$dest"
+        _snap_before_write "$dest_rel" "$dest" || { echo "bootstrap: snapshot failed" >&2; exit 2; }
         install_write "$dest_rel" "$dest" "$src" "$chmod_mode" || exit 2
         echo "overwrite    $dest_rel (user-modified since install — --force given; previous content in git history)"
         overwritten=$(( overwritten + 1 ))
@@ -1242,7 +1243,7 @@ install_file() {
             fi
             return 0
           fi
-          _snap_before_write "$dest_rel" "$dest"
+          _snap_before_write "$dest_rel" "$dest" || { echo "bootstrap: snapshot failed" >&2; exit 2; }
           if [[ "$m_rc" -eq 0 ]]; then
             mv -f "$tmp_ours" "$dest" || { rm -f "$tmp_ours" "$tmp_theirs"; exit 2; }
             [[ -n "$chmod_mode" ]] && chmod "$chmod_mode" "$dest" 2>/dev/null || true
@@ -1297,7 +1298,7 @@ install_file() {
     installed=$(( installed + 1 ))
     return 0
   fi
-  _snap_before_write "$dest_rel" "$dest"
+  _snap_before_write "$dest_rel" "$dest" || { echo "bootstrap: snapshot failed" >&2; exit 2; }
   install_write "$dest_rel" "$dest" "$src" "$chmod_mode" || exit 2
   echo "installed    $dest_rel"
   installed=$(( installed + 1 ))
@@ -1390,21 +1391,30 @@ run_layer() {
       install_file - "$SCRIPTS_DIR/uninstall-standards" resources/templates/uninstall-standards.sh 755
       install_file agent-governance-yml .agent-governance.yml resources/templates/agent-governance.yml
       # v5.2.8/v5.2.9 (CHG-188/CHG-189): source-only run-tests.sh, suite-01..08 & suite helpers are not shipped to target repos.
-      if [[ "$upgrade" == true && "$dry_run" != true && "${manifest_mode:-false}" != true && "$(cd "$target" && pwd)" != "$SKILL_ROOT" ]]; then
+      if [[ "$upgrade" == true && "${manifest_mode:-false}" != true && "$(cd "$target" && pwd)" != "$SKILL_ROOT" ]]; then
         for _ret_f in "$TESTS_DIR/run-tests.sh" "$TESTS_DIR/lib/test-harness.sh" \
           "$TESTS_DIR/suites/suite-01-core.sh" "$TESTS_DIR/suites/suite-02-install.sh" \
           "$TESTS_DIR/suites/suite-03-session.sh" "$TESTS_DIR/suites/suite-04-gates.sh" \
           "$TESTS_DIR/suites/suite-05-adapter.sh" "$TESTS_DIR/suites/suite-06-runner.sh" \
           "$TESTS_DIR/suites/suite-07-adapt.sh" "$TESTS_DIR/suites/suite-08-infra.sh" \
           "$SCRIPTS_DIR/lib-suite-lock.sh" "$SCRIPTS_DIR/shard-sum.sh" "$SCRIPTS_DIR/evidence-round.sh"; do
-          if [[ -f "$target/$_ret_f" ]] && { grep -qF "\"path\":\"$_ret_f\"" "$target/governance.manifest.json" 2>/dev/null || grep -qF "\"path\": \"$_ret_f\"" "$target/governance.manifest.json" 2>/dev/null || awk -v p="$_ret_f" '$2==p{f=1} END{exit(f?0:1)}' "$target/.dev-standards-manifest" 2>/dev/null; }; then
-            rm -f "$target/$_ret_f" && echo "pruned (retired source-only suite)  $_ret_f"
+          _ret_sum=$(manifest_get "$_ret_f")
+          if [[ -f "$target/$_ret_f" && -n "$_ret_sum" ]]; then
+            if [[ -L "$target/$_ret_f" || "$(file_cksum "$target/$_ret_f")" != "$_ret_sum" ]]; then
+              echo "kept (locally modified retired file)  $_ret_f"
+            elif [[ "$dry_run" == true ]]; then
+              echo "[dry-run] would prune (retired source-only suite)  $_ret_f"
+            else
+              _snap_before_write "$_ret_f" "$target/$_ret_f" || { echo "bootstrap: cannot snapshot $_ret_f" >&2; exit 2; }
+              rm "$target/$_ret_f" && echo "pruned (retired source-only suite)  $_ret_f"
+            fi
           fi
-          if [[ ! -f "$target/$_ret_f" && -f "$target/.dev-standards-manifest" ]] && awk -v p="$_ret_f" '$2==p{f=1} END{exit(f?0:1)}' "$target/.dev-standards-manifest" 2>/dev/null; then
+          if [[ "$dry_run" != true && ! -f "$target/$_ret_f" && -f "$target/.dev-standards-manifest" ]] && awk -v p="$_ret_f" '$2==p{f=1} END{exit(f?0:1)}' "$target/.dev-standards-manifest" 2>/dev/null; then
+            _snap_init || { echo "bootstrap: cannot snapshot manifest" >&2; exit 2; }
             awk -v p="$_ret_f" '$2!=p' "$target/.dev-standards-manifest" > "$target/.dev-standards-manifest.tmp" && mv "$target/.dev-standards-manifest.tmp" "$target/.dev-standards-manifest"
           fi
         done
-        rmdir "$target/$TESTS_DIR/suites" "$target/$TESTS_DIR/lib" 2>/dev/null || true
+        [[ "$dry_run" == true ]] || rmdir "$target/$TESTS_DIR/suites" "$target/$TESTS_DIR/lib" 2>/dev/null || true
       fi
       install_file - "$TESTS_DIR/fresh-clone-check.sh" tests/fresh-clone-check.sh 755
       install_file - "$SCRIPTS_DIR/lib-suite-tree-fingerprint.sh" scripts/lib-suite-tree-fingerprint.sh 755
@@ -1511,11 +1521,11 @@ if [[ "$upgrade" == true ]]; then
   # CHG-015: uncommitted changes + upgrade = overwrite data-loss risk → block
   # unless explicitly forced. Non-git targets get a prominent warning instead
   # (nothing to roll back, but --upgrade is an explicit user action there).
-  if [[ -d "$target/.git" ]] && command -v git >/dev/null 2>&1; then
+  if [[ -d "$target/.git" || -f "$target/.git" ]] && command -v git >/dev/null 2>&1; then
     # v3.92.3: .agent-state/ is local runtime state (receipts, ledgers, progress)
     # and is never committed — counting it as "uncommitted work" made the next
     # --upgrade refuse after any gate/verification run.
-    dirty=$(git -C "$target" status --porcelain 2>/dev/null | grep -vE '(^|[[:space:]/])\.agent-state/' || true)
+    dirty=$( (cd "$target" && git status --porcelain) 2>/dev/null | grep -vE '(^|[[:space:]/])\.agent-state/' || true)
     if [[ -n "$dirty" ]]; then
       if [[ "$force" != true ]]; then
         echo "bootstrap: target has uncommitted changes — commit first, or pass --force to upgrade anyway (git history preserves customization)" >&2
@@ -1863,10 +1873,10 @@ ensure_agent_state_ignored() {
   # Historic installs sometimes used `git add -f` on runtime files. They remain
   # tracked even after .gitignore, so every session dirties the worktree. Keep
   # the files on disk, drop only the index entries; the user commits the removal.
-  if [[ -d "$target/.git" ]] && command -v git >/dev/null 2>&1; then
-    tracked=$(git -C "$target" ls-files -- .agent-state 2>/dev/null | head -20)
+  if [[ -d "$target/.git" || -f "$target/.git" ]] && command -v git >/dev/null 2>&1; then
+    tracked=$( (cd "$target" && git ls-files -- .agent-state) 2>/dev/null | head -20)
     if [[ -n "$tracked" ]]; then
-      if git -C "$target" rm --cached -r --quiet --ignore-unmatch -- .agent-state >/dev/null 2>&1; then
+      if (cd "$target" && git rm --cached -r --quiet --ignore-unmatch -- .agent-state) >/dev/null 2>&1; then
         echo "auto-wired   untracked .agent-state/ from the git index (files kept on disk; commit the removal)"
       else
         echo "NOTE         .agent-state/ is tracked but should be local-only — run: git rm --cached -r .agent-state (files stay on disk), then commit" >&2
@@ -2158,7 +2168,7 @@ ensure_layout_v5() {
     # 原文件末行可能没有换行：先补一个，保证追加行落在行首。
     [[ -n "$(tail -c 1 "$tmpf")" ]] && printf '\n' >> "$tmpf"
     printf '%s\n' "$add" >> "$tmpf"
-    _snap_before_write ".agent-governance.yml" "$f"
+    _snap_before_write ".agent-governance.yml" "$f" || { echo "bootstrap: snapshot failed" >&2; exit 2; }
     cat "$tmpf" > "$f" 2>/dev/null || { rm -f "$tmpf"; return 0; }
     echo "auto-wired   layout: v5 (default 5-core layout) in .agent-governance.yml"
     # 仅补 layout 行不算"验证通道被改写"——同步快照指纹，避免 auto_wire_guard §5 误报。
@@ -2185,10 +2195,10 @@ auto_wire_guard() {
   write_profile_section "$GOV_YML" "$target"
   # 1) hooksPath: three states — unset -> set; already <githooks> -> skip;
   #    something else -> DO NOT touch, print manual hint (OQ-1).
-  if [[ -d "$target/.git" ]] && command -v git >/dev/null 2>&1; then
-    cur=$(git -C "$target" config --get core.hooksPath || true)
+  if [[ -d "$target/.git" || -f "$target/.git" ]] && command -v git >/dev/null 2>&1; then
+    cur=$(cd "$target" && git config --get core.hooksPath || true)
     if [[ -z "$cur" ]]; then
-      git -C "$target" config core.hooksPath "$GITHOOKS_DIR"
+      (cd "$target" && git config core.hooksPath "$GITHOOKS_DIR")
       echo "auto-wired   git config core.hooksPath $GITHOOKS_DIR"
     elif [[ "$cur" == "$GITHOOKS_DIR" ]]; then
       echo "auto-wired   core.hooksPath already $GITHOOKS_DIR (skipped)"
@@ -2200,6 +2210,30 @@ auto_wire_guard() {
   if [[ -f "$target/$SCRIPTS_DIR/install-hook-adapter" ]]; then
     wired_any=0
     local _aw_seen=" " _aw_dir _aw_name _aw_base _aw_hf _aw_wired
+    local _aw_rt="${AGENT_RUNTIME:-}" _aw_cfg=""
+    if [[ -z "$_aw_rt" ]]; then
+      if [[ "${CLAUDECODE:-}" == 1 ]]; then _aw_rt=claude
+      elif [[ -n "${OPENCODE:-}${OPENCODE_SESSION_ID:-}" ]]; then _aw_rt=opencode
+      elif [[ -n "${CURSOR_AGENT:-}${CURSOR_TRACE_ID:-}" ]]; then _aw_rt=cursor
+      elif [[ -n "${CODEX_HOME:-}" ]]; then _aw_rt=codex
+      fi
+    fi
+    case "$_aw_rt" in
+      claude) _aw_cfg=.claude/settings.json ;;
+      cursor) _aw_cfg=.cursor/hooks.json ;;
+      codex) _aw_cfg=.codex/hooks.json ;;
+      opencode) _aw_cfg=.opencode/plugins/dev-standards-gate.js ;;
+    esac
+    if [[ -n "$_aw_cfg" && ! -f "$target/$_aw_cfg" ]]; then
+      if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --client "$_aw_rt" >/dev/null 2>&1) &&
+         [[ -f "$target/$_aw_cfg" ]] &&
+         { [[ "$_aw_rt" == opencode ]] || (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --verify-wiring "$_aw_cfg" >/dev/null 2>&1); }; then
+        echo "auto-wired   current client adapter $_aw_rt ($_aw_cfg); verify activation in a new session"
+        wired_any=1; _aw_seen="${_aw_seen}${_aw_rt} "
+      else
+        echo "NOTE         current client $_aw_rt could not be wired; run $SCRIPTS_DIR/install-hook-adapter --client $_aw_rt for details" >&2
+      fi
+    fi
     if [[ -f "$target/.agents/hooks.json" ]]; then
       if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --verify-wiring .agents/hooks.json >/dev/null 2>&1); then
         echo "auto-wired   client adapter verified (.agents/hooks.json)"
@@ -2227,8 +2261,8 @@ auto_wire_guard() {
       case "$_aw_seen" in *" $_aw_name "*) continue ;; esac
       _aw_seen="${_aw_seen}${_aw_name} "
       _aw_wired=0
-      if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --client "$_aw_name" >/dev/null 2>&1); then
-        echo "auto-wired   client adapter for $_aw_name (evidence: ${_aw_base}/)"
+      if (cd "$target" && bash "$SCRIPTS_DIR/install-hook-adapter" --client "$_aw_name" >/dev/null 2>&1) && [[ "$_aw_name" == opencode ]]; then
+        echo "auto-wired   opencode runtime adapter checked"
         wired_any=1; _aw_wired=1
       else
         for _aw_hf in hooks.json settings.json; do
@@ -2430,7 +2464,8 @@ _synthesize_governance_manifest() {
         sub(/\r$/, "")
         ck=$1; rel=$0; sub(/^[^ ]+ /, "", rel)
         if (ck=="" || rel=="") next
-        s=(rel in sha) ? sha[rel] : "missing"
+        if (!(rel in sha)) next
+        s=sha[rel]
         if (out != "") out=out ","
         out=out "{\"path\":\"" jesc(rel) "\",\"cksum\":\"" jesc(ck) "\",\"sha256\":\"" s "\"}"
       }
@@ -2442,9 +2477,7 @@ _synthesize_governance_manifest() {
       _rel="${_rel%$'\r'}"; [[ -n "$_ck" && -n "$_rel" ]] || continue
       if [[ -f "$target/$_rel" ]]; then
         _sha=$(file_sha256 "$target/$_rel")
-      else
-        _sha="missing"
-      fi
+      else continue; fi
       f_json="${f_json}${f_json:+,}{\"path\":\"$(json_escape "$_rel")\",\"cksum\":\"$(json_escape "$_ck")\",\"sha256\":\"$_sha\"}"
     done < "$mp"
   fi
@@ -2491,8 +2524,8 @@ bootstrap: done. Summary for $target$([[ "$dry_run" == true ]] && echo " [DRY-RU
   roots: docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR
 Next (per SKILL.md):
   - 变更起编时从模板生成 00-intent.md / 00-governance.json / 04.5-coding-record.md
-  - --guard 已自动接线 hooksPath / 客户端适配器 / 验证命令探测（见上方 auto-wired 行）
-  - 剩余手工仅平台侧：在托管平台将 agent-governance 与项目测试设为 Required Check
+  - --guard 接线状态见上方 auto-wired / ACTION REQUIRED；配置后开新对话验证宿主事件
+  - 在托管平台将 agent-governance 与项目测试设为 Required Check
 EOF
 [[ "$merge_conflicts" -eq 0 ]] || exit 1
 exit 0

@@ -882,6 +882,18 @@ if [[ "$mode" == "start" ]]; then
   # them BEFORE the gate does. Top codes come from this repo's own gate-friction ledger.
   sg_top=$(awk -F'\t' '$1 ~ /^GATE-E[0-9]+$/ {c[$1]++} END {for (k in c) printf "%s:%d\n", k, c[k]}' .agent-state/gate-friction.tsv 2>/dev/null | LC_ALL=C sort -t: -k2,2nr -k1,1 | head -3 | tr '\n' ' ' || true)
   emit "session-gate: 高频拦截自检 — ${sg_top:+本仓高频 ${sg_top}｜}E83 沟通稿需用户整体确认｜E63 十三册总册非空｜E104/E110 UI 证据要真产出｜E150 红绿证据需真重放｜动手前先 begin（standards §2.17）"
+  active_file=$(git rev-parse --git-path agent-governance/active-change 2>/dev/null || true)
+  if [[ -n "$active_file" && -s "$active_file" ]]; then
+    cid=$(tr -d '[:space:]' < "$active_file" 2>/dev/null || true)
+    if [[ -n "$cid" && -f "$GATE" ]]; then
+      sg_next=$(bash "$GATE" next "$cid" --json 2>/dev/null || true)
+      if [[ -n "$sg_next" ]]; then
+        emit "session-gate: current change and next step ${sg_next:0:2048}"
+      else
+        emit "session-gate: next step unavailable for $cid; run $GATE next $cid --json"
+      fi
+    fi
+  fi
   if [[ ! -f "$AUDIT" ]]; then
     emit "session-gate: $AUDIT not found — cross-doc audit skipped (install --core first)"
     report_add "- $AUDIT 缺失，审计未跑（先接 --core 层）"
@@ -889,12 +901,14 @@ if [[ "$mode" == "start" ]]; then
   fi
   # 存量红灯亮给本会话：--only-fail 只打 FAIL/skip 行（v3.23.0），输出天然紧凑
   # v4.6.0 (CHG-151, REQ-1411): default incremental audit (active + recent 3) on session start; pass --full for full history
+  audit_rc=0
   if [[ "${sg_audit_full:-0}" == "1" ]]; then
-    out=$(bash "$AUDIT" --only-fail 2>&1 | tail -40)
+    out=$(bash "$AUDIT" --only-fail 2>&1) || audit_rc=$?
   else
-    out=$(bash "$AUDIT" --only-fail --incremental 2>&1 | tail -40)
+    out=$(bash "$AUDIT" --only-fail --incremental 2>&1) || audit_rc=$?
   fi
-  summary=$(printf '%s' "$out" | grep -E 'passed, [0-9]+ failed' | tail -1)
+  out=$(printf '%s\n' "$out" | tail -40)
+  summary=$(printf '%s\n' "$out" | grep -E '[0-9]+ passed, [0-9]+ failed' | tail -1 || true)
   reds=$(printf '%s' "$out" | grep -c '^FAIL' || true)
   if [[ "${reds:-0}" -gt 0 ]]; then
     emit "session-gate: GATE RED — $summary; 存量缺口见 ${REPORT}（失败项即 §2.14 回填清单）"
@@ -905,6 +919,8 @@ if [[ "$mode" == "start" ]]; then
     else
       emit "session-gate: 缺陷信号交互提示（降级）：bug-autointent 未安装——登记 FU 或在 09「重要上下文」登记忽略理由"
     fi
+  elif [[ "$audit_rc" -ne 0 || ! "$summary" =~ ^[1-9][0-9]*[[:space:]]passed,[[:space:]]0[[:space:]]failed$ ]]; then
+    emit "session-gate: audit UNVERIFIED — exit=$audit_rc; summary=${summary:-missing}"
   else
     emit "session-gate: audit GREEN — $summary"
   fi
@@ -931,6 +947,10 @@ if [[ "$mode" == "start" ]]; then
       conflict=""
       [[ -n "$sa" && "$sa" == "$ro" ]] && conflict="$conflict spec_author=review_owner"
       [[ -n "$io" && "$io" == "$ro" ]] && conflict="$conflict implementation=review_owner"
+      [[ -n "$sa" && "$sa" == "$io" ]] && conflict="$conflict spec_author=implementation"
+      [[ -n "$sa" && "$sa" == "$to" ]] && conflict="$conflict spec_author=test"
+      [[ -n "$io" && "$io" == "$to" ]] && conflict="$conflict implementation=test"
+      [[ -n "$to" && "$to" == "$ro" ]] && conflict="$conflict test=review_owner"
       {
         echo "## 规则 10 自查表（v3.34.0）"
         echo "| 主体 | 标识 |"
@@ -940,7 +960,7 @@ if [[ "$mode" == "start" ]]; then
         echo "| test_owner（测试） | ${to:-（未声明）} |"
         echo "| review_owner（评审） | ${ro:-（未声明）} |"
         echo ""
-        echo "判定：$([[ -n "$conflict" ]] && echo "⚠ 冲突：$conflict —— 按 §2.1 规则 10 打回重派" || echo "互异达标（B 层仍需独立签署实质，标识互异≠独立性证明）")"
+        echo "判定：$([[ -n "$conflict" ]] && echo "⚠ 冲突：$conflict —— 按 §2.1 规则 10 打回重派" || { [[ -n "$sa" && -n "$io" && -n "$to" && -n "$ro" ]] && echo "互异达标（标识互异仍需独立签署）" || echo "主体信息未齐"; })"
       } >> "$REPORT"
       if [[ -n "$conflict" ]]; then
         emit "session-gate: 规则 10 冲突 —$conflict（见 ${REPORT} 自查表）"

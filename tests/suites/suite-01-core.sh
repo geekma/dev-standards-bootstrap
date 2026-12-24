@@ -8,13 +8,10 @@ seed_artifacts CHG-100 L1 claude/s-1
 rm docs/changes/CHG-100/00-intent.md   # 缺 intent：begin 必须拒绝
 scripts/agent-gate begin CHG-100 >/dev/null 2>&1
 report "begin rejects missing 00-intent.md" 2 $?
-
 printf '## 问题\nx\n## 预期结果\ny\n## 目录落位\n- **目录落位**：独立目录（t1 fixture）\n## 开放问题\nz\n' > docs/changes/CHG-100/00-intent.md
 scripts/agent-gate begin CHG-100 >/dev/null 2>&1
 report "begin accepts eight complete artifacts (L1)" 0 $?
-
 }
-
 section_T1b() {
 # ------------------------------------------------- T1b A 层内容校验（§2.5）
 new_repo
@@ -28,74 +25,61 @@ out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 # E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使下列断言
 # 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。
 soft_warn "begin downgrades spec without REQ- numbering to WARN" GATE-E06 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 echo "no numbering" > docs/changes/CHG-110/03-modification-plan.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades plan without DES- numbering to WARN" GATE-E07 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 echo "no numbering" > docs/changes/CHG-110/04-test-scripts.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades tests without TC- numbering to WARN" GATE-E08 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '## 问题\nx\n## 开放问题\nz\n' > docs/changes/CHG-110/00-intent.md
 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
 report "begin rejects intent missing expected-outcome section" 2 $?
-
 # v2.20.0 专业角色标记负例：选型对比 / 覆盖维度 / 02 三维 / 03.5 依赖里程碑
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# plan\n- DES-001: sample design\n' > docs/changes/CHG-110/03-modification-plan.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades plan without option-comparison markers to WARN" GATE-E10 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tests\n- TC-001: sample case\n' > docs/changes/CHG-110/04-test-scripts.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades tests without coverage-dimension column to WARN" GATE-E11 "$out" "$rc"
-
 # v3.3.0：04 必含业务场景清单（SC- 编号），缺 SC 拒绝
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tests\n- TC-001: sample case\n## 用例矩阵\n覆盖维度: 正常流\n' > docs/changes/CHG-110/04-test-scripts.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades tests without SC- scenario numbering to WARN" GATE-E09 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# impact\n## 技术影响\ncall chain only\n' > docs/changes/CHG-110/02-code-impact-analysis.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades impact doc without business-impact section to WARN" GATE-E12 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# impact\n## 业务影响\nx\n## 风险\ny\n延伸发现：未发现\n历史相似检索：未命中（x）\n' > docs/changes/CHG-110/02-code-impact-analysis.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades impact doc without rollback strategy to WARN" GATE-E14 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tasks\n- T-001: do something\n' > docs/changes/CHG-110/03.5-tasks.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades tasks doc without dependency markers to WARN" GATE-E15 "$out" "$rc"
-
 # v2.22.0：豁免路径 / 缺 02 / 缺 03.5
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tasks\nCHG 直接实施（未拆任务，理由: trivial）\n' > docs/changes/CHG-110/03.5-tasks.md
 AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
 report "begin accepts tasks doc with explicit exemption" 0 $?
-
 seed_artifacts CHG-110 L1 claude/s-1
 rm docs/changes/CHG-110/02-code-impact-analysis.md   # 缺影响分析：v3.89.0 起 begin 放行（阶段门接管），G-设计门拒绝
 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
 report "begin accepts partial set without impact analysis (stage gate owns it)" 0 $?
 scripts/agent-gate --stage design CHG-110 >/dev/null 2>&1
 report "design stage gate rejects missing impact analysis" 2 $?
-
 seed_artifacts CHG-110 L1 claude/s-1
 rm docs/changes/CHG-110/03.5-tasks.md   # 缺任务拆解：begin 放行，G-设计门拒绝
 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
 report "begin accepts partial set without tasks doc (stage gate owns it)" 0 $?
 scripts/agent-gate --stage design CHG-110 >/dev/null 2>&1
 report "design stage gate rejects missing tasks doc" 2 $?
-
 seed_begin CHG-110 L1 claude/s-1
 report "begin accepts compliant A-layer content markers" 0 $?
 
@@ -171,14 +155,20 @@ seed_artifacts CHG-206 L3 gemini/m-1 claude/c-9 codex/x-7
 printf '{"change_id":"CHG-206","risk_level":"L3","spec_author":"author/a-1","implementation_owner":"gemini/m-1","test_owner":"claude/c-9","review_owner":"codex/x-7"}\n' \
   > docs/changes/CHG-206/00-governance.json
 scripts/agent-gate begin CHG-206 >/dev/null 2>&1
-report "begin rejects L3 without release authorization fields" 2 $?
-
+report "begin permits L3 before release authorization" 0 $?
+printf 'test\n' > docs/changes/CHG-206/05-test-results.md
+_pf=$(scripts/agent-gate preflight CHG-206 2>&1)
+printf '## CHG-206\n' > docs/changes/CHG-206/09-changelog.md; _del=$(scripts/agent-gate --stage stop 2>&1); _del_rc=$?
+report "delivery requires L3 release authorization" "0:1:2:1" "$(grep -c 'GATE-E3[678]' <<< "$_pf"):$(grep -c 'GATE-E47' <<< "$_pf"):$_del_rc:$(grep -c GATE-E36 <<< "$_del")"
 seed_artifacts CHG-207 L3 gemini/m-1 claude/c-9 codex/x-7
 printf '{"change_id":"CHG-207","risk_level":"L3","spec_author":"author/a-1","implementation_owner":"gemini/m-1","test_owner":"claude/c-9","review_owner":"codex/x-7","release_authorized_by":"tech-lead/h-1","release_authorized_at":"2026-09-09T00:00:00Z","release_authorization_evidence":"APPROVAL-001"}\n' \
   > docs/changes/CHG-207/00-governance.json
-scripts/agent-gate begin CHG-207 >/dev/null 2>&1
-report "begin accepts L3 with complete release authorization" 0 $?
-
+scripts/agent-gate begin CHG-207 >/dev/null 2>&1; _auth_codes=$?
+for _auth_key in none release_authorized_by release_authorized_at release_authorization_evidence; do
+  sed -E "s/\"${_auth_key}\":\"[^\"]*\"/\"${_auth_key}\":\"\"/" docs/changes/CHG-207/00-governance.json | sed s/CHG-207/CHG-206/ > docs/changes/CHG-206/00-governance.json
+  _del=$(bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_cold; validate_delivery CHG-206' _ "$GATE_SRC" 2>&1); _auth_codes="$_auth_codes:$(grep -Eo 'GATE-E[0-9]+' <<< "$_del" | head -1)"
+done
+report "begin accepts L3 with complete release authorization" "0:GATE-E47:GATE-E36:GATE-E37:GATE-E38" "$_auth_codes"
 }
 
 section_T3() {
@@ -375,12 +365,6 @@ report "stop accepts both sections once each carries a canonical signature" 0 "$
 }
 
 section_T16() {
-# ------------------------------------------------ T16 文件溯源（v3.17.0）
-# 溯源块必须由 scripts/stamp-provenance.sh 生成——真值（作者 / 提交者 / 主机 /
-# 平台 / UTC 时间）取自运行环境。门禁能验的是形状与非占位：块存在、四个必填字段齐、
-# generated_at 是 ISO 日期、generated_by 指向脚本。**作者值本身是否属实不可机器
-# 验证**——要求"必须由脚本产出"正是为了收窄这个缺口：手写块能编出 author，却过不了
-# generated_by 这一关。夹具内联块而非调用脚本，与 --guard 布局无关（同 06.5 哨兵用例）。
 printf '# 编码记录\n无溯源块\n' > docs/changes/CHG-500/04.5-coding-record.md
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "stop rejects a coding record without provenance (v3.17.0)" 2 "$rc"
@@ -413,11 +397,6 @@ scripts/agent-gate --stage stop >/dev/null 2>&1
 stamp_fixture_all
 report "stop accepts a script-shaped block with a redacted email (privacy switch)" 0 $?
 
-# CHG-004 独立复核发现并已修：候选落点不得用裸 glob `docs/*/`。
-#   原实现第三候选为 `docs/*/$name`，实测只要有人在 docs/ 下任意子目录（如 docs/unrelated/）
-#   放一个同名占位文件，**所有变更的交付门禁就永久放行**——覆盖面过宽比过窄更危险，
-#   因为它制造的是假绿（同族根因的反向形态）。现要求该目录须含 01-spec.md 或
-#   01.5-rtvm-matrix.md，即"看起来像功能目录"（§2.17 产物目录双轨约定）。
 mkdir -p docs/unrelated
 printf '# 06.5\n未命中，不适用：无配置变更。\n' > docs/unrelated/06.5-deployment-config.md
 printf '# 06-delivery\n## FU 台账\n| 编号 | 说明 | 负责人 | 期限 |\n|---|---|---|---|\n| FU-901 | x | y | 2026-10-01 |\n' > docs/unrelated/06-delivery-summary.md
@@ -479,12 +458,6 @@ AGENT_GUARD_VERIFY_COMMAND='true' scripts/agent-gate --stage stop >/dev/null 2>&
 stamp_fixture_all
 report "stop passes when AGENT_GUARD_VERIFY_COMMAND succeeds" 0 $?
 
-# v3.72.0 erratum (CHG-095, REQ-1097): the yml-commit cases below mutate and
-# commit .agent-governance.yml in the CWD — they require the fixture-repo cwd
-# provided by the full-suite/-j SERIAL_CHAIN. Under `-T T16` standalone (cwd is
-# the skill repo itself) they would pollute the source repo's history: skip
-# loudly instead (T17b precedent). Full coverage lives in the full suite;
-# standalone also leaves fixture residue under docs/ (gitignored) — known limitation.
 if [[ "$(pwd -P)" == "$ROOT" ]]; then
   echo "SKIP T16 yml-commit cases: fixture-repo cwd required (full suite / -j chain); standalone -T T16 would commit into the skill repo"
   return 0 2>/dev/null || return 0
