@@ -78,8 +78,8 @@ if [[ -f "$SESSION_GATE_SRC" ]]; then
     check_output "T26 TC-10016 --print-contract emits 3-event contract" '"PreToolUse"' "$out"
     mkdir -p .agents
     printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash scripts/session-gate.sh start"}]}],"PreToolUse":[{"matcher":"write_file|edit_file","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-write"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"bash scripts/agent-gate --stage pre-cmd"}]}],"Stop":[{"hooks":[{"type":"command","command":"bash scripts/agent-gate --stage stop"}]}]}}\n' > .agents/hooks.json
-    out=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json 2>&1)
-    check_output "T26 TC-10017 --verify-wiring accepts valid .agents/hooks.json" "hook configuration verified" "$out"
+    out=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --verify-wiring .agents/hooks.json 2>&1); _verify_rc=$?
+    check_output "T26 TC-10017 --verify-wiring accepts valid .agents/hooks.json" "^0:.*hook configuration verified" "$_verify_rc:${out//$'\n'/ }"
     out=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --print-global-contract 2>&1)
     check_output "T26 TC-10032 --print-global-contract emits user-global-cross-workspace" '"user-global-cross-workspace"' "$out"
     check_output "T26 TC-10042 --print-global-contract resolves paths.scripts" 'paths:' "$out"

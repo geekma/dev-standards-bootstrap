@@ -8,13 +8,10 @@ seed_artifacts CHG-100 L1 claude/s-1
 rm docs/changes/CHG-100/00-intent.md   # 缺 intent：begin 必须拒绝
 scripts/agent-gate begin CHG-100 >/dev/null 2>&1
 report "begin rejects missing 00-intent.md" 2 $?
-
 printf '## 问题\nx\n## 预期结果\ny\n## 目录落位\n- **目录落位**：独立目录（t1 fixture）\n## 开放问题\nz\n' > docs/changes/CHG-100/00-intent.md
 scripts/agent-gate begin CHG-100 >/dev/null 2>&1
 report "begin accepts eight complete artifacts (L1)" 0 $?
-
 }
-
 section_T1b() {
 # ------------------------------------------------- T1b A 层内容校验（§2.5）
 new_repo
@@ -28,74 +25,61 @@ out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 # E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使下列断言
 # 由「rc=2 硬阻断」转为「rc=0 + WARN [Tier3-Retire @ <站点键>]」；非测试弱化，是 gate_soft 降级的应然行为。
 soft_warn "begin downgrades spec without REQ- numbering to WARN" GATE-E06 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 echo "no numbering" > docs/changes/CHG-110/03-modification-plan.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades plan without DES- numbering to WARN" GATE-E07 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 echo "no numbering" > docs/changes/CHG-110/04-test-scripts.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades tests without TC- numbering to WARN" GATE-E08 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '## 问题\nx\n## 开放问题\nz\n' > docs/changes/CHG-110/00-intent.md
 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
 report "begin rejects intent missing expected-outcome section" 2 $?
-
 # v2.20.0 专业角色标记负例：选型对比 / 覆盖维度 / 02 三维 / 03.5 依赖里程碑
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# plan\n- DES-001: sample design\n' > docs/changes/CHG-110/03-modification-plan.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades plan without option-comparison markers to WARN" GATE-E10 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tests\n- TC-001: sample case\n' > docs/changes/CHG-110/04-test-scripts.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades tests without coverage-dimension column to WARN" GATE-E11 "$out" "$rc"
-
 # v3.3.0：04 必含业务场景清单（SC- 编号），缺 SC 拒绝
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tests\n- TC-001: sample case\n## 用例矩阵\n覆盖维度: 正常流\n' > docs/changes/CHG-110/04-test-scripts.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades tests without SC- scenario numbering to WARN" GATE-E09 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# impact\n## 技术影响\ncall chain only\n' > docs/changes/CHG-110/02-code-impact-analysis.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades impact doc without business-impact section to WARN" GATE-E12 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# impact\n## 业务影响\nx\n## 风险\ny\n延伸发现：未发现\n历史相似检索：未命中（x）\n' > docs/changes/CHG-110/02-code-impact-analysis.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades impact doc without rollback strategy to WARN" GATE-E14 "$out" "$rc"
-
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tasks\n- T-001: do something\n' > docs/changes/CHG-110/03.5-tasks.md
 out=$(AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 2>&1); rc=$?
 soft_warn "begin downgrades tasks doc without dependency markers to WARN" GATE-E15 "$out" "$rc"
-
 # v2.22.0：豁免路径 / 缺 02 / 缺 03.5
 seed_artifacts CHG-110 L1 claude/s-1
 printf '# tasks\nCHG 直接实施（未拆任务，理由: trivial）\n' > docs/changes/CHG-110/03.5-tasks.md
 AGENT_GUARD_STAGE_GATES=0 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
 report "begin accepts tasks doc with explicit exemption" 0 $?
-
 seed_artifacts CHG-110 L1 claude/s-1
 rm docs/changes/CHG-110/02-code-impact-analysis.md   # 缺影响分析：v3.89.0 起 begin 放行（阶段门接管），G-设计门拒绝
 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
 report "begin accepts partial set without impact analysis (stage gate owns it)" 0 $?
 scripts/agent-gate --stage design CHG-110 >/dev/null 2>&1
 report "design stage gate rejects missing impact analysis" 2 $?
-
 seed_artifacts CHG-110 L1 claude/s-1
 rm docs/changes/CHG-110/03.5-tasks.md   # 缺任务拆解：begin 放行，G-设计门拒绝
 scripts/agent-gate begin CHG-110 >/dev/null 2>&1
 report "begin accepts partial set without tasks doc (stage gate owns it)" 0 $?
 scripts/agent-gate --stage design CHG-110 >/dev/null 2>&1
 report "design stage gate rejects missing tasks doc" 2 $?
-
 seed_begin CHG-110 L1 claude/s-1
 report "begin accepts compliant A-layer content markers" 0 $?
 
@@ -172,15 +156,19 @@ printf '{"change_id":"CHG-206","risk_level":"L3","spec_author":"author/a-1","imp
   > docs/changes/CHG-206/00-governance.json
 scripts/agent-gate begin CHG-206 >/dev/null 2>&1
 report "begin permits L3 before release authorization" 0 $?
-bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_cold; validate_release_authorization CHG-206' _ "$GATE_SRC" >/dev/null 2>&1
-report "delivery requires L3 release authorization" 2 $?
-
+printf 'test\n' > docs/changes/CHG-206/05-test-results.md
+_pf=$(scripts/agent-gate preflight CHG-206 2>&1)
+printf '## CHG-206\n' > docs/changes/CHG-206/09-changelog.md; _del=$(scripts/agent-gate --stage stop 2>&1); _del_rc=$?
+report "delivery requires L3 release authorization" "0:1:2:1" "$(grep -c 'GATE-E3[678]' <<< "$_pf"):$(grep -c 'GATE-E47' <<< "$_pf"):$_del_rc:$(grep -c GATE-E36 <<< "$_del")"
 seed_artifacts CHG-207 L3 gemini/m-1 claude/c-9 codex/x-7
 printf '{"change_id":"CHG-207","risk_level":"L3","spec_author":"author/a-1","implementation_owner":"gemini/m-1","test_owner":"claude/c-9","review_owner":"codex/x-7","release_authorized_by":"tech-lead/h-1","release_authorized_at":"2026-09-09T00:00:00Z","release_authorization_evidence":"APPROVAL-001"}\n' \
   > docs/changes/CHG-207/00-governance.json
-scripts/agent-gate begin CHG-207 >/dev/null 2>&1
-report "begin accepts L3 with complete release authorization" 0 $?
-
+scripts/agent-gate begin CHG-207 >/dev/null 2>&1; _auth_codes=$?
+for _auth_key in none release_authorized_by release_authorized_at release_authorization_evidence; do
+  sed -E "s/\"${_auth_key}\":\"[^\"]*\"/\"${_auth_key}\":\"\"/" docs/changes/CHG-207/00-governance.json | sed s/CHG-207/CHG-206/ > docs/changes/CHG-206/00-governance.json
+  _del=$(bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_cold; validate_delivery CHG-206' _ "$GATE_SRC" 2>&1); _auth_codes="$_auth_codes:$(grep -Eo 'GATE-E[0-9]+' <<< "$_del" | head -1)"
+done
+report "begin accepts L3 with complete release authorization" "0:GATE-E47:GATE-E36:GATE-E37:GATE-E38" "$_auth_codes"
 }
 
 section_T3() {

@@ -1973,11 +1973,9 @@ section_T53d() {
 # === Batch G (v4.17.0, CHG-167): Holistic View, Handoff Brief, Context Pack & Review Metrics ===
 _t53_seed_holistic() { # <chg> <risk> [standards_version_at_begin]
   local _c="$1" _r="$2" _sv="${3:-4.17.0}"
-  new_repo
-  mkdir -p tests src
+  new_repo; mkdir -p tests src
   printf 'console.log(1)\n' > src/app.js
-  git add src/app.js && git commit -qm base_app
-  printf 'console.log(2)\n' > src/app.js
+  git add src/app.js && git commit -qm base_app; printf 'console.log(2)\n' > src/app.js
   cat > docs/project/P01-requirements-master.md <<'EOF'
 # P01 Requirements
 - REQ-001: sample requirement
@@ -2101,8 +2099,7 @@ EOF
     printf '# R2\nPASS\n' > "docs/changes/${_c}/reviews/r2.review.md"
     printf '\n- decision-gap: soft cross-model — T53 夹具\n- decision-gap: soft reviews:0<2 — T53 夹具\n' >> "docs/changes/${_c}/09-changelog.md"
   fi
-  stamp_all "docs/changes/${_c}"
-  _t53_refresh_rc
+  stamp_all "docs/changes/${_c}"; _t53_refresh_rc
 }
 # TC-1670a: G-1 变更定位卡 (>5 invariants / unreferenced invariant / broken anchor / L0 skip / L2 advisory vs ratchet)
 _t53_seed_holistic CHG-1670A L3 4.17.0
@@ -2261,13 +2258,18 @@ report "T53 TC-1672a L3 rejects missing ack in 07 when brief exists (rc2)" 2 "$r
 stamp_all docs/changes/CHG-1672A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1672a L3 passes once valid ack + brief_sha + file:line anchor present (rc0)" 0 "$rc"
-# F-167-6 regression: ack anchor with nonexistent file:line must fail
 sed -i.bak 's/| REQ-001 | 05-test-results.md:1 |/| REQ-001 | 05-nonexistent.md:42 |/' docs/changes/CHG-1672A/07-review-report.md 2>/dev/null || sed -i '' 's/| REQ-001 | 05-test-results.md:1 |/| REQ-001 | 05-nonexistent.md:42 |/' docs/changes/CHG-1672A/07-review-report.md
 rm -f docs/changes/CHG-1672A/07-review-report.md.bak
 stamp_all docs/changes/CHG-1672A; _t53_refresh_rc
 out=$(scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1672a F-167-6 rejects nonexistent anchor 05-nonexistent.md:42 in handoff ack (rc2)" 2 "$rc"
 # TC-1673a: G-6 dispatch --pack & 07 binding & plain dispatch unchanged
+_t53_seed_holistic CHG-1930 L3 4.17.0
+git add src tests; git commit -qm 'fixture setup'; _docs=docs/changes/CHG-1930
+printf '\n## CHG-1930\n' >> "$_docs/09-changelog.md"
+scripts/agent-gate dispatch --pack review CHG-1930 | grep -E '^(dispatch_id:|prompt_sha:|brief_sha:)' >> "$_docs/07-review-report.md"
+stamp_all "$_docs"; _t53_refresh_rc
+out=$(scripts/agent-gate --stage stop 2>&1); _local_rc=$?
 _t53_seed_holistic CHG-1673A L2 4.17.0
 rm -f docs/project/P12-product-context.md
 out=$(scripts/agent-gate dispatch --pack review CHG-1673A 2>&1); rc=$?
@@ -2280,7 +2282,6 @@ out=$(scripts/agent-gate dispatch --pack review CHG-1673A 2>&1); rc=$?
 report "T53 TC-1673a dispatch --pack succeeds rc0 when masters present (unconfirmed annotated)" 0 "$rc"
 _did=$(awk -F'\t' 'NR>1{id=$5} END{print id}' .agent-state/dispatch-ledger.tsv 2>/dev/null || true)
 report "T53 TC-1673a dispatch-ledger.tsv records dispatch_id" 0 "$([[ -n "$_did" && -s ".agent-state/dispatch/${_did}.md" ]] && echo 0 || echo 1)"
-# F-167-4 regression: omitting dispatch_id when ledger has pack row must fail ratchet
 out=$(AGENT_GUARD_HOLISTIC_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1); rc=$?
 report "T53 TC-1673a F-167-4 rejects 07 omitting dispatch_id when ledger records --pack (rc2)" 2 "$rc"
 printf '\n- dispatch_id: DISP-FAKE-999\n' >> docs/changes/CHG-1673A/07-review-report.md
@@ -2294,9 +2295,8 @@ _bsha=$(sed -n '1s/.*brief_sha: \([a-f0-9]*\).*/\1/p' ".agent-state/dispatch/${_
 printf '\nprompt_sha: %s\nbrief_sha: %s\n' "$_dsha" "$_bsha" >> docs/changes/CHG-1673A/07-review-report.md
 stamp_all docs/changes/CHG-1673A; _t53_refresh_rc
 out=$(AGENT_GUARD_HOLISTIC_BASELINE=ratchet scripts/agent-gate --stage stop 2>&1); rc=$?
-report "T53 TC-1673a passes when 07 cites matching ledger dispatch_id (rc0)" 0 "$rc"
-git checkout -qb later-change
-printf 'other change\n' > src/other.js
+report "T53 TC-1673a passes when 07 cites matching ledger dispatch_id (rc0)" "0:0" "$rc:$_local_rc"
+git checkout -qb later-change; printf 'other change\n' > src/other.js
 git add src/other.js; git commit -qm 'CHG-9999 unrelated implementation'
 git checkout -q -; git merge -q --no-ff -m 'Merge CHG-1673A later change' later-change
 out=$(bash -c 'set -- status; source scripts/agent-gate >/dev/null; load_gate_cold; _cold_hol_g6 docs/changes/CHG-1673A CHG-1673A L2 ci' 2>&1); rc=$?

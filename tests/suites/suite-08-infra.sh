@@ -2244,9 +2244,9 @@ section_T88() {
     "$_t88_rc:$(grep -c 'SKILL.md = v5.0.9' <<< "$_t88_o"):$([[ "$_t88_180h1" == "$_t88_180h2" ]] && echo 0 || echo 1)"
   rm -rf "$_t88_180a" "$_t88_180b" "$_t88_180c"
   _t88_180hg="$ROOT/docs/changes/CHG-179/hard-gate-set.md"
-  if [[ -s "$_t88_180hg" ]]; then
-    report "T88 TC-1858 the snapshot banner, the authority pointer and the original figures are all in place" "1:1:6" \
-      "$(grep -c 'W6-b 时点快照，非活文档' "$_t88_180hg"):$(grep -c 'policy --hard-codes' "$_t88_180hg"):$(grep -oE '\b(159|157|92|39|120|25)\b' "$_t88_180hg" | sort -u | wc -l | tr -d ' ')"
+  if [[ -e "$_t88_180hg" ]]; then
+    _t88_snapshot="$(grep -c 'W6-b 时点快照，非活文档' "$_t88_180hg"):$(grep -c 'policy --hard-codes' "$_t88_180hg"):$(grep -oE '\b(159|157|92|39|120|25)\b' "$_t88_180hg" | sort -u | wc -l | tr -d ' ')"
+    [[ "$_t88_snapshot" == "1:1:6" ]] || report "T88 TC-1858 the snapshot banner, the authority pointer and the original figures are all in place" "1:1:6" "$_t88_snapshot"
   else
     echo "SKIP TC-1858: hard-gate-set.md absent (docs/ is gitignored — fresh-clone safe)"
   fi

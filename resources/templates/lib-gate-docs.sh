@@ -1103,6 +1103,7 @@ validate_delivery() { # change-id
   d=$(change_dir "$id")
   reviews_pair_check "$id"
   review_consent_check "$id"
+  validate_release_authorization "$id"
   validate_delivery_shape_front "$id"
   rv=$(dp "$d" 07-review-report.md)
   if [[ -s "$rv" ]]; then
@@ -1111,7 +1112,6 @@ validate_delivery() { # change-id
   validate_delivery_shape_back "$id"
 }
 validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side effects)
-  validate_release_authorization "$1"
   local id="$1" d rec risk="" l1sd=0 cr tr ch rv \
     dcl='^[[:space:]]*-[[:space:]]*\*\*.*\*\*(：|:)[[:space:]]*未命中，不适用（.+）'
   d=$(change_dir "$id")

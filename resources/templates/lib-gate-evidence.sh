@@ -1506,11 +1506,16 @@ validate_stop() {
     id=$(active_change_quiet)
     if [[ -n "$id" && -d "$(change_dir "$id")" ]]; then
       load_gate_cold
-      local ref
+      local ref delivery
       ref=$(_cold_review_commit "$id" code)
-      if [[ -n "$ref" ]]; then
+      delivery=$(dp "$(change_dir "$id")" 09-changelog.md)
+      if [[ -n "$ref" ]] || { [[ -s "$delivery" ]] && grep -qE "$(anchor_re "$id")" "$delivery"; }; then
         validate_delivery "$id"
-        _cold_hol_g6 "$(change_dir "$id")" "$id" "" ci
+        if [[ -n "$ref" ]]; then
+          _cold_hol_g6 "$(change_dir "$id")" "$id" "" ci
+        else
+          _cold_hol_g6 "$(change_dir "$id")" "$id" ""
+        fi
       fi
     fi
     return 0

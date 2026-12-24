@@ -31,6 +31,7 @@ esac
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 SKILL_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
+skill_git() (cd "$SKILL_ROOT" && git "$@")
 if [[ -f "$SKILL_ROOT/resources/templates/lib-json.sh" ]]; then
   # shellcheck source=/dev/null
   . "$SKILL_ROOT/resources/templates/lib-json.sh"
@@ -363,16 +364,16 @@ ver_ge() {
 skill_source_state() {
   if [[ ! -d "$SKILL_ROOT/.git" ]]; then printf 'unknown:not-a-git-checkout'; return 0; fi
   if ! command -v git >/dev/null 2>&1; then printf 'unknown:git-not-found'; return 0; fi
-  if [[ -n "$(git -C "$SKILL_ROOT" status --porcelain 2>/dev/null)" ]]; then
+  if [[ -n "$(skill_git status --porcelain 2>/dev/null)" ]]; then
     printf 'unknown:working-tree-dirty'; return 0
   fi
-  GIT_TERMINAL_PROMPT=0 git -C "$SKILL_ROOT" fetch --quiet 2>/dev/null \
+  GIT_TERMINAL_PROMPT=0 skill_git fetch --quiet 2>/dev/null \
     || { printf 'unknown:fetch-failed'; return 0; }
-  git -C "$SKILL_ROOT" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 \
+  skill_git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 \
     || { printf 'unknown:no-upstream'; return 0; }
   local behind ahead
-  behind=$(git -C "$SKILL_ROOT" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)
-  ahead=$(git -C "$SKILL_ROOT" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
+  behind=$(skill_git rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)
+  ahead=$(skill_git rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
   if [[ "$behind" -gt 0 && "$ahead" -gt 0 ]]; then printf 'diverged'
   elif [[ "$behind" -gt 0 ]]; then printf 'behind:%s' "$behind"
   else printf 'up-to-date'; fi
@@ -433,7 +434,7 @@ if [[ "$self_update" == true ]]; then
       exit 0 ;;
     behind:*)
       echo "self-update: source      behind upstream by ${st#behind:} commit(s) — pulling"
-      if GIT_TERMINAL_PROMPT=0 git -C "$SKILL_ROOT" pull --ff-only -q 2>/dev/null; then
+      if GIT_TERMINAL_PROMPT=0 skill_git pull --ff-only -q 2>/dev/null; then
         echo "self-update: pulled      now carrying v$(carried_version)"
         exit 0
       fi
@@ -454,12 +455,12 @@ fi
 # (bash must never execute a script file that changed underneath it).
 if [[ "$upgrade" == true && "$dry_run" != true ]]; then
   if [[ -d "$SKILL_ROOT/.git" ]] && command -v git >/dev/null 2>&1; then
-    if [[ -n "$(git -C "$SKILL_ROOT" status --porcelain 2>/dev/null)" ]]; then
+    if [[ -n "$(skill_git status --porcelain 2>/dev/null)" ]]; then
       echo "NOTE       skill repo has uncommitted changes — skipping self-update; run with a clean skill repo for a full upgrade" >&2
     else
-      before=$(git -C "$SKILL_ROOT" rev-parse HEAD 2>/dev/null || true)
-      if GIT_TERMINAL_PROMPT=0 git -C "$SKILL_ROOT" pull --ff-only -q 2>/dev/null; then
-        after=$(git -C "$SKILL_ROOT" rev-parse HEAD 2>/dev/null || true)
+      before=$(skill_git rev-parse HEAD 2>/dev/null || true)
+      if GIT_TERMINAL_PROMPT=0 skill_git pull --ff-only -q 2>/dev/null; then
+        after=$(skill_git rev-parse HEAD 2>/dev/null || true)
         if [[ -n "$before" && -n "$after" && "$before" != "$after" ]]; then
           echo "self-update skill repo: ${before:0:9} -> ${after:0:9} (re-executing with updated installer)"
           exec bash "$SCRIPT_DIR/bootstrap.sh" "$@"
@@ -573,7 +574,7 @@ detect_recommended_profile() { # <target> -> sets REC_SCENARIO REC_PROFILE REC_R
     -not -path '*/target/*' -not -path '*/dist/*' -not -path '*/vendor/*' 2>/dev/null \
     | grep -cE '\.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$' || true)
   if [[ -d "$t/.git" ]] && command -v git >/dev/null 2>&1; then
-    commits=$(git -C "$t" rev-list --count HEAD 2>/dev/null || echo 0)
+    commits=$(cd "$t" && git rev-list --count HEAD 2>/dev/null || echo 0)
   fi
   if [[ -d "$t/.github/workflows" ]]; then
     wf_count=$(find "$t/.github/workflows" -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | wc -l | tr -d '[:space:]')
@@ -1135,7 +1136,7 @@ install_file() {
       return 0
     fi
     local msrc="$dest.merged.tmp"
-    if [[ "$PATHS_CUSTOM" == 1 ]]; then transform_src "$src" > "$msrc"; else cp "$src" "$msrc"; fi
+    copy_src "$src" "$msrc"
     if merge_managed "$msrc" "$dest" > "$msrc.out" && [[ -s "$msrc.out" ]]; then
       _snap_before_write "$dest_rel" "$dest" || { echo "bootstrap: snapshot failed" >&2; exit 2; }
       mv "$msrc.out" "$dest" || { rm -f "$msrc" "$msrc.out"; echo "bootstrap: AGENTS.md merge write failed — kept original" >&2; skipped=$(( skipped + 1 )); up_kept=$(( up_kept + 1 )); return 0; }
@@ -1524,7 +1525,7 @@ if [[ "$upgrade" == true ]]; then
     # v3.92.3: .agent-state/ is local runtime state (receipts, ledgers, progress)
     # and is never committed — counting it as "uncommitted work" made the next
     # --upgrade refuse after any gate/verification run.
-    dirty=$(git -C "$target" status --porcelain 2>/dev/null | grep -vE '(^|[[:space:]/])\.agent-state/' || true)
+    dirty=$( (cd "$target" && git status --porcelain) 2>/dev/null | grep -vE '(^|[[:space:]/])\.agent-state/' || true)
     if [[ -n "$dirty" ]]; then
       if [[ "$force" != true ]]; then
         echo "bootstrap: target has uncommitted changes — commit first, or pass --force to upgrade anyway (git history preserves customization)" >&2
@@ -1873,9 +1874,9 @@ ensure_agent_state_ignored() {
   # tracked even after .gitignore, so every session dirties the worktree. Keep
   # the files on disk, drop only the index entries; the user commits the removal.
   if [[ -d "$target/.git" || -f "$target/.git" ]] && command -v git >/dev/null 2>&1; then
-    tracked=$(git -C "$target" ls-files -- .agent-state 2>/dev/null | head -20)
+    tracked=$( (cd "$target" && git ls-files -- .agent-state) 2>/dev/null | head -20)
     if [[ -n "$tracked" ]]; then
-      if git -C "$target" rm --cached -r --quiet --ignore-unmatch -- .agent-state >/dev/null 2>&1; then
+      if (cd "$target" && git rm --cached -r --quiet --ignore-unmatch -- .agent-state) >/dev/null 2>&1; then
         echo "auto-wired   untracked .agent-state/ from the git index (files kept on disk; commit the removal)"
       else
         echo "NOTE         .agent-state/ is tracked but should be local-only — run: git rm --cached -r .agent-state (files stay on disk), then commit" >&2
@@ -2195,9 +2196,9 @@ auto_wire_guard() {
   # 1) hooksPath: three states — unset -> set; already <githooks> -> skip;
   #    something else -> DO NOT touch, print manual hint (OQ-1).
   if [[ -d "$target/.git" || -f "$target/.git" ]] && command -v git >/dev/null 2>&1; then
-    cur=$(git -C "$target" config --get core.hooksPath || true)
+    cur=$(cd "$target" && git config --get core.hooksPath || true)
     if [[ -z "$cur" ]]; then
-      git -C "$target" config core.hooksPath "$GITHOOKS_DIR"
+      (cd "$target" && git config core.hooksPath "$GITHOOKS_DIR")
       echo "auto-wired   git config core.hooksPath $GITHOOKS_DIR"
     elif [[ "$cur" == "$GITHOOKS_DIR" ]]; then
       echo "auto-wired   core.hooksPath already $GITHOOKS_DIR (skipped)"

@@ -118,8 +118,8 @@ if [[ -f "$BOOT_SRC" ]]; then
   grep -q 'branches: \[master\]' "$BT7/.github/workflows/agent-governance.yml" \
     && ! grep -q 'branches: \[main\]' "$BT7/.github/workflows/agent-governance.yml"
   report "T14 TC-10040 linked worktree detects master branch (.git file)" 0 $?
-  git -C "$BT7" config --unset core.hooksPath || true; _before=$(git -C "$BT7" config --get core.hooksPath || true); bash "$BOOT_SRC" --guard "$BT7" >/dev/null 2>&1
-  report "T14 CHG-191 links Git hooks in worktrees" ":.githooks" "$_before:$(git -C "$BT7" config --get core.hooksPath || true)"
+  git -C "$_bt7_git" config --unset core.hooksPath || true; _before=$(git -C "$_bt7_git" config --get core.hooksPath || true); bash "$BOOT_SRC" --guard "$BT7" >/dev/null 2>&1
+  report "T14 CHG-191 links Git hooks in worktrees" ":.githooks" "$_before:$(git -C "$_bt7_git" config --get core.hooksPath || true)"
   ( cd "$BT6" && git worktree remove --force "$_bt7_git" 2>/dev/null ) || rm -rf "$BT7"
   rm -rf "$BT6"
   # TC-10043/10044/10045 (v4.7.0 CHG-152, REQ-1418~1420): CI/branch-protection adapter & profile/code_extensions

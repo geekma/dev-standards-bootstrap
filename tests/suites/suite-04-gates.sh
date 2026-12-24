@@ -423,8 +423,6 @@ else
 fi
 }
 section_T48() {
-# ------------------------------------------------ T48 版本链同源 + 批次时序措辞（v3.62.0，REQ-1018/1020）
-# TC-1073: four-chain version sameness (SKILL/AGENTS/DS/CHANGELOG) + wording
 report "T48 TC-1073 SKILL version line bumped" 1 "$(grep -cF "version: $CURRENT_VERSION" "$ROOT/SKILL.md")"
 report "T48 TC-1073 SKILL carries current version in 3 carriers (P1-3 slimmed)" 3 "$(grep -cF "v$CURRENT_VERSION" "$ROOT/SKILL.md")"
 report "T48 TC-1073 DS footer carries the current version" 1 "$(grep -cF "规范版本：v$CURRENT_VERSION" "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
@@ -439,7 +437,6 @@ report "T48 TC-1073 entry template wording updated" 1 "$(grep -cF '当天首个 
 report "T48 TC-1073 old same-day-many trigger gone from DS" 0 "$(grep -c '同一天\*\*多个\*\*.*默认共用' "$ROOT/resources/DEVELOPMENT_STANDARDS.md")"
 report "T48 TC-1073 old same-day-many trigger gone from AGENTS" 0 "$(grep -c '同一天多个 L0/L1 默认共落' "$ROOT/resources/AGENTS.md")"
 report "T48 TC-1073 README version strings bumped" 8 "$(grep -c 'v3.67.0' "$ROOT/README.md" "$ROOT/README.zh-CN.md" | awk -F: '{s+=$NF}END{print s}')"
-# CHG-170 P0-5 / P0-6: fix --dry-run/--json/--only, gate_hint(), and profile presets
 new_repo
 seed_artifacts CHG-1701 L2 author/a-1
 printf '# 06.5\n<!-- provenance\nchange: CHG-1701\n-->\n' > docs/changes/CHG-1701/06.5-deployment-config.md
@@ -852,7 +849,7 @@ report "T48 TC-1874 branch gate allows gitignored local complete docs, still blo
 _fc=$(bash scripts/agent-gate --stage pre-cmd --cmd "printf 'CHG-7' > .git/agent-governance/active-change" 2>&1); _fcrc=$?; _bt=$(mktemp -d); ( cd "$_bt" && git init -q ); _bo=$(bash "$ROOT/scripts/bootstrap.sh" --guard "$_bt" 2>&1 || true); rm -rf "$_bt"
 report "T48 TC-1875 pre-push preserves active change, pre-cmd blocks forging active-change, and bootstrap reports missing wiring" "0:2:1:1" "$(grep -c '^ *scripts/agent-gate end' "$ROOT/resources/templates/pre-push" || true):$_fcrc:$(grep -c 'GATE-E125' <<< "$_fc"):$(grep -c 'ACTION REQUIRED:.*--print-contract.*--verify-wiring' <<< "$_bo")"
 # v5.2.9 convergence & target-repo E2E (CHG-189 / FU-18801)
-_e89=$(mktemp -d); ( cd "$_e89" && git init -q && git config user.email t@t && git config user.name t && echo init > README.md && git add -A && git commit -qm init && bash "$ROOT/scripts/bootstrap.sh" --all "$_e89" >/dev/null 2>&1 && printf '# retired managed suite\n' > tests/run-tests.sh && printf '%s tests/run-tests.sh\n' "$(cksum tests/run-tests.sh | awk '{print $1}')" >> .dev-standards-manifest && git add -A && git commit -qm "chore: seed" && bash "$ROOT/scripts/bootstrap.sh" --upgrade --all "$_e89" >/dev/null 2>&1 && git config core.hooksPath .githooks && git add -A && git commit -qm "chore: CHG-999 upgrade" >/dev/null 2>&1 ); _e89rc=$?
+_e89=$(mktemp -d); ( cd "$_e89" && git init -q && git config user.email t@t && git config user.name t && echo init > README.md && git add -A && git commit -qm init && bash "$ROOT/scripts/bootstrap.sh" --all "$_e89" >/dev/null 2>&1 && echo 'project-owned notes' >> AGENTS.md && printf '# retired managed suite\n' > tests/run-tests.sh && printf '%s tests/run-tests.sh\n' "$(cksum tests/run-tests.sh | awk '{print $1}')" >> .dev-standards-manifest && git add -A && git commit -qm "chore: seed" && bash "$ROOT/scripts/bootstrap.sh" --upgrade --all "$_e89" >/dev/null 2>&1 && grep -qFx 'project-owned notes' AGENTS.md && grep -qF 'docs/methodologies/review-intelligence.md' AGENTS.md && git config core.hooksPath .githooks && git add -A && git commit -qm "chore: CHG-999 upgrade" >/dev/null 2>&1 ); _e89rc=$?
 report "T48 TC-1890 target-repo upgrade prunes space-delimited manifest, clears ghost, fixes resources/methodologies link, and passes real git commit (E160)" "0:0:0:0" "$_e89rc:$([[ -f "$_e89/tests/run-tests.sh" ]] && echo 1 || echo 0):$(grep -c '"missing"' "$_e89/governance.manifest.json" 2>/dev/null || true):$(grep -c 'resources/methodologies/' "$_e89/AGENTS.md" 2>/dev/null || true)"; rm -rf "$_e89"
 cp "$ROOT/resources/templates/session-gate.sh" scripts/session-gate.sh; _p89a=$(bash scripts/agent-gate --stage pre-cmd --cmd "git config core.hooksPath .githooks" 2>&1; echo $?); _p89b=$(bash scripts/agent-gate --stage pre-cmd --cmd 'git commit -m "fix --no-verify doc"' 2>&1; echo $?); _p89c=$(bash scripts/agent-gate --stage pre-write --file "/tmp/outside_repo.py" >/dev/null 2>&1; echo $?); _p89d=$(bash "$ROOT/resources/templates/install-hook-adapter.sh" --client codex >/dev/null 2>&1; echo $?)
 _s89=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"src/a.js"}}' | bash scripts/session-gate.sh check >/dev/null 2>&1; echo $?)
@@ -924,10 +921,27 @@ cp "$ROOT/resources/templates/install-hook-adapter.sh" scripts/install-hook-adap
 cp "$ROOT/resources/templates/session-gate.sh" scripts/session-gate.sh
 bash scripts/install-hook-adapter --client codex >/dev/null 2>&1; _codex=$?
 bash scripts/install-hook-adapter --verify-wiring .codex/hooks.json >/dev/null 2>&1; _valid=$?
-python3 -c 'import json; p=".codex/hooks.json"; d=json.load(open(p)); d["hooks"]["PreToolUse"][0]["matcher"]="Write|Edit"; json.dump(d,open(p,"w"))'
+cp .codex/hooks.json .codex/complete.json; _profiles=""; _setup_ok=1
+for _part in complete session shell file session-gate.sh agent-gate patch; do
+  python3 - "$_part" <<'PYHOOK' || _setup_ok=0
+import json,sys; d=json.load(open(".codex/complete.json")); h=d["hooks"]; part=sys.argv[1]
+if part=="session": assert h.pop("SessionStart")
+if part in ("shell","file","patch"):
+    entries=h["PreToolUse"]; matches=[i for i,e in enumerate(entries) if ("Bash" in e.get("matcher","")) == (part=="shell")]; assert len(matches)==1
+    if part=="patch": assert "apply_patch" in entries[matches[0]]["matcher"]; entries[matches[0]]["matcher"]="Write|Edit"
+    else: del entries[matches[0]]
+json.dump(d,open(".codex/hooks.json","w"))
+PYHOOK
+  if [[ "$_part" == *-gate* ]]; then mv "scripts/$_part" "scripts/$_part.saved" || _setup_ok=0; fi
+  _profile=$(AGENT_RUNTIME=codex bash "$GATE_SRC" runtime-profile --json --no-write); _profile_rc=$?
+  if [[ "$_part" == *-gate* ]]; then mv "scripts/$_part.saved" "scripts/$_part" || _setup_ok=0; fi
+  _profiles="$_profiles$_profile_rc:$(python3 -c 'import json,sys; d=json.load(sys.stdin);
+print("full" if d["coverage_level"]=="full" else "partial" if d["coverage_level"] in ("unknown","write-tool-only","git-only") else "invalid")' <<< "$_profile") "
+done
+[[ "$_setup_ok" == 1 ]] || _profiles+=" setup-error"
 bash scripts/install-hook-adapter --verify-wiring .codex/hooks.json >/dev/null 2>&1; _missing=$?
-_profile=$(AGENT_RUNTIME=codex bash scripts/agent-gate runtime-profile --json --no-write); _profile_rc=$?
-report "T48 CHG-191 incomplete wiring is never full" "0:valid" "$_profile_rc:$(python3 -c 'import json,sys; d=json.load(sys.stdin); print("valid" if d.get("coverage_level") in ("unknown","write-tool-only","git-only") else "invalid")' <<< "$_profile" 2>/dev/null || echo invalid)"
+cp .codex/complete.json .codex/hooks.json; rm -f .codex/complete.json
+report "T48 CHG-191 incomplete wiring is never full" "0:full 0:partial 0:partial 0:partial 0:partial 0:partial 0:partial " "$_profiles"
 report "T48 CHG-191 Codex wiring requires patch interception" "0:0:2" "$_codex:$_valid:$_missing"
 bash scripts/install-hook-adapter --client cursor >/dev/null 2>&1; _cursor=$?
 _hook_out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"README.md"}}' | bash scripts/agent-gate --cursor-hook pre-write)
@@ -962,11 +976,11 @@ bash scripts/agent-gate --stage spec >/dev/null 2>&1
 printf '## 3. 实跑原始输出\n\x60\x60\x60text\n# 粘贴真实命令输出与退出码\n\x60\x60\x60\n' > "$_d/03-verify.md"
 _before=$(bash scripts/agent-gate next CHG-1 --json)
 printf '## 3. 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=1\n\x60\x60\x60\n' > "$_d/03-verify.md"
-_failed=$(bash scripts/agent-gate next CHG-1 --json)
+_failed=$(bash scripts/agent-gate next CHG-1 --json); _hint=$(bash scripts/agent-gate advance CHG-1 2>&1); _hint_rc=$?
 printf '## 3. 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=0\n\x60\x60\x60\n' > "$_d/03-verify.md"
-_after=$(bash scripts/agent-gate next CHG-1 --json)
-report "T48 CHG-191 light change advances from implementation to delivery" "1:1" "$(grep -q '"current_stage":"implementation"' <<< "$_before" && echo 1 || echo 0):$(grep -q '"current_stage":"delivery"' <<< "$_after" && echo 1 || echo 0)"
-report "T48 CHG-191 failed light run stays in implementation" 1 "$(grep -q '"current_stage":"implementation"' <<< "$_failed" && echo 1 || echo 0)"
+_after=$(bash scripts/agent-gate next CHG-1 --json); _advance=$(bash scripts/agent-gate advance CHG-1 2>&1); _advance_rc=$?
+report "T48 CHG-191 light change advances from implementation to delivery" "1:1" "$(grep -q '"current_stage":"implementation"' <<< "$_before" && echo 1 || echo 0):$(grep -q '"current_stage":"delivery"' <<< "$_after" && grep -q '"next_command":"scripts/agent-gate --stage stop"' <<< "$_after" && [[ "$_advance_rc" == 0 && "$_advance" == *"next: scripts/agent-gate --stage stop"* ]] && echo 1 || echo 0)"
+report "T48 CHG-191 failed light run stays in implementation" 1 "$(grep -q '"current_stage":"implementation"' <<< "$_failed" && grep -q '"next_command":"scripts/agent-gate advance CHG-1"' <<< "$_failed" && [[ "$_hint_rc" == 1 && "$_hint" == *"record a successful run"* ]] && echo 1 || echo 0)"
 printf '## 3. 实跑原始输出\n\x60\x60\x60text\ncmd: test orders\nexit_code=1\n\x60\x60\x60\n\x60\x60\x60text\nexit_code=0\n\x60\x60\x60\n' > "$_d/03-verify.md"
 _split=$(bash scripts/agent-gate next CHG-1 --json)
 report "T48 CHG-191 light command and result must share a block" 1 "$(grep -q '"current_stage":"implementation"' <<< "$_split" && echo 1 || echo 0)"

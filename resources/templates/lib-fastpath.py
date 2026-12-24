@@ -471,11 +471,15 @@ def cmd_hook_verify(args):
     except (ValueError, OSError, AttributeError):
         sys.exit(1)
 
-    path = os.path.normpath(args[0])
+    path = os.path.normpath(args[0]).replace("\\", "/")
     family = args[2] or ("cursor" if path.endswith(".cursor/hooks.json") else
                              "codex" if path.endswith(".codex/hooks.json") else
                              "generic" if path.endswith(".agents/hooks.json") else "claude")
     if family not in ("cursor", "codex", "claude", "generic") or not isinstance(hooks, dict):
+        sys.exit(1)
+    scripts_dir = args[1]
+    if not all(os.path.isfile(os.path.join(os.getcwd(), scripts_dir, name))
+               for name in ("session-gate.sh", "agent-gate")):
         sys.exit(1)
 
     def commands(event):
@@ -496,8 +500,6 @@ def cmd_hook_verify(args):
             for item in items:
                 if isinstance(item, dict) and item.get("type", "command") == "command" and not item.get("async") and isinstance(item.get("command"), str):
                     yield entry.get("matcher", ""), item["command"]
-
-    scripts_dir = args[1]
 
     def invokes(command, script, args):
         root = os.getcwd()

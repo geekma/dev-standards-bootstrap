@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/Standards-v5.2.10-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/Standards-v5.2.11-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -129,7 +129,7 @@ scripts/uninstall-standards             # uninstall
 
 | Client Category | Representative Tools | Integration Layer | Runtime Dynamic Wiring |
 |---|---|---|---|
-| **Hook-capable agents** | Claude Code, Codex, OpenCode, Cursor, etc. | `AGENTS.md` + client hooks + Git/CI | `install-hook-adapter --print-contract` generates thin wiring + `--verify-wiring` self-checks |
+| **Hook-capable agents** | Claude Code, Codex, OpenCode, Cursor, etc. | `AGENTS.md` + client hooks + Git/CI | Read `install-hook-adapter --print-contract`, configure the client hooks, then run `--verify-wiring` to check the configuration |
 | **`AGENTS.md`-native agents** | Windsurf, Gemini CLI, Antigravity, Qoder, Trae | `AGENTS.md` + Git hooks + CI | No fabricated client config; enforced cleanly via `pre-commit`/`commit-msg`/CI |
 | **Agents with dedicated entry files (not reading `AGENTS.md` natively)** | `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/*.mdc`, `.windsurfrules`, `.github/copilot-instructions.md`, or custom | Dynamic thin bridge → `AGENTS.md` | Install/upgrade dynamically creates & syncs an `@AGENTS.md` pointer via runtime detection or `--entry-file <path>`; user files never overwritten, removed on uninstall |
 | **Headless / CI-only** | GitHub Actions, GitLab, Gitea, Jenkins, etc. | Git hooks + CI adapter | `install-ci-adapter --detect` emits dynamic CI & branch-protection contracts |
@@ -162,13 +162,13 @@ scripts/uninstall-standards             # uninstall
 
 ### Event-Driven Automation & Manual Boundaries
 
-Once installed, gates run automatically on events — **you never invoke them manually in daily work**:
+Gates run on these events when the corresponding hooks and CI are active. Verify client hook execution in a new session after checking the configuration:
 
 | Event | What Happens Automatically |
 |---|---|
 | Before writing source code | Client pre-write hook validates active change & governance state |
 | On commit | `pre-commit` / `commit-msg` verify staged artifacts, secrets (`GATE-E164`), attribution, and stamp environment provenance (`stamp-provenance.sh`) |
-| Turn ends after code edits | Stop hook enforces `04.5-coding-record.md` stamps, real test output, and ReAct Observations in `09-changelog.md` |
+| Turn ends after code edits | Stop hook checks change records and test evidence. v5 uses `03-verify.md` for L0/L1 and also `05-delivery.md` for L2/L3; the legacy layout uses `04.5-coding-record.md` and `09-changelog.md` |
 | Session start / idle | `session-gate.sh` runs incremental consistency audit and surfaces defect-handling options |
 | On Pull Request | CI re-runs artifact checks **and the project's real verification command** (auto-detected, anti-tamper protected) |
 | **The one manual step** | Mark `agent-governance` as a **required branch-protection check** on your Git host (files cannot mutate remote settings) |
@@ -248,7 +248,7 @@ dev-standards-bootstrap/
 └── resources/
     ├── AGENTS.md                           # Entry point for AI agents (copied to target repo root)
     ├── CLAUSE_REGISTRY.md                  # Clause registry: machine index of standards clauses (Rxx id + filename::anchor + type vocab); DS stays the sole prose authority; feeds reading-pack generator (v3.46.0)
-    ├── DEVELOPMENT_STANDARDS.md             # Full standards document v5.2.10 (copied to docs/)
+    ├── DEVELOPMENT_STANDARDS.md             # Full standards document v5.2.11 (copied to docs/)
     ├── STANDARDS_CHANGELOG.md              # Standards upgrade history (sole home of §2.14 upgrade log, v3.8.0; copied to docs/)
     ├── METHODOLOGY.md                       # Methodology selection guide: M0-M3 levels + stage x methodology x applicable / not-applicable table (copied to docs/)
     ├── STAGE_PLAYBOOK.md                    # Stage playbook: operational detail carried over from DS §2.5 / §2.16.6 (clause authority stays in DS; copied to docs/)
@@ -295,7 +295,7 @@ dev-standards-bootstrap/
         ├── governance-state.json           # Per-change governance metadata schema (instantiated as 00-governance.json per change)
         ├── agent-governance.yml            # Team-reviewable governance config record (copied to .agent-governance.yml)
         ├── pre-commit, pre-push, commit-msg  # Git hook templates (commit-msg: attribution gate)
-        ├── install-hook-adapter.sh         # Detects local AI clients (env > repo > PATH), emits dynamic/global hook contracts (--offline / --reprobe + cache), and self-verifies wiring (--verify-wiring)
+        ├── install-hook-adapter.sh         # Detects clients and emits hook contracts; --verify-wiring checks configuration. Confirm execution in a new session
         ├── install-ci-adapter.sh           # Dynamic CI & branch-protection adapter (--detect / --print-contract / --print-branch-protection-contract / --verify-wiring / --diagnose-github / --fix-pr)
         ├── session-gate.sh                  # Session-time enforcement: start [--full] = incremental-by-default audit + defect-signal interactive options, idle = gate stop equivalent + SHIFT-GUARD
         ├── bug-autointent.sh               # Defect discovery entry: signal -> full six-piece skeleton + fingerprint rate-limit (v3.43.0)
@@ -326,7 +326,7 @@ This repo's CI (`.github/workflows/ci.yml`) runs source audit and the golden sui
 | Job | Command & Role |
 |---|---|
 | **Standards self-audit** | Verifies version chain, keyword matrices, and consistency invariants (assertions: 843) |
-| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2755 golden-case assertions, bash + git only) |
+| **Golden-case self-tests** | `tests/run-tests.sh` — regression-tests the gate and installer in throwaway repos (2783 golden-case assertions, bash + git only) |
 
 ```bash
 bash tests/run-tests.sh -j 4         # run full golden-case suite in parallel
@@ -344,7 +344,7 @@ Licensed under the [MIT License](LICENSE).
 
 <div align="center">
 
-**Standards Version:** v5.2.10 | **Last Updated:** 2026-12-23 | **Maintainer:** [geekma](https://x.com/geekma) | **Email:** geekma@gmail.com
+**Standards Version:** v5.2.11 | **Last Updated:** 2026-12-23 | **Maintainer:** [geekma](https://x.com/geekma) | **Email:** geekma@gmail.com
 
 [Report Bug](../../issues) | [Request Feature](../../issues) | [Read the Standards](resources/DEVELOPMENT_STANDARDS.md) | [Changelog](resources/STANDARDS_CHANGELOG.md)
 

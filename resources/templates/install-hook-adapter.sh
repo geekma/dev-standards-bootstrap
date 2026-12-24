@@ -1280,7 +1280,7 @@ PYCURSOR
     grep -q '"beforeSubmitPrompt"' "$path" || die "ADAPTER-E10: cursor hooks.json missing beforeSubmitPrompt (turn telemetry dead)"
     grep -q '"preToolUse"' "$path" || die "ADAPTER-E10: cursor hooks.json missing preToolUse (handoff hard stop dead)"
   fi
-  ok "$tool -> $path written + JSON verified (pre-write wired; session audit relies on Git hooks + CI)"
+  ok "$tool -> $path written + configuration verified; verify host execution in a new session"
 }
 
 # ---------- gemini：无仓级 hook 面 ----------

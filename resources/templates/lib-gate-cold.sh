@@ -389,9 +389,11 @@ advance_cmd() { # [chg] — ITEM-26
   elif is_v5_light_change "$id"; then
     if light_verify_result_ok "$(dp "$(change_dir "$id")" 05-test-results.md)"; then
       echo "agent-gate: advancing $id -> preflight"
-      bash "$_self_bin" preflight "$id"
+      bash "$_self_bin" preflight "$id" || return $?
+      echo "agent-gate: next: scripts/agent-gate --stage stop"
     else
-      echo "agent-gate: implement and record a successful run in 03-verify.md before delivery"
+      echo "agent-gate: implement and record a successful run in 03-verify.md before delivery" >&2
+      return 1
     fi
   elif ! stage_receipt_valid "$id" design; then
     echo "agent-gate: advancing $id -> design"
@@ -1541,8 +1543,10 @@ _cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] [explicit_tier] -> J
         local _hf="$rt"
         case "$_hf" in claude|codex|cursor) ;; agents-hooks) _hf=generic ;; *) _hf=unknown ;; esac
         if [[ "$_hf" == unknown ]]; then bwi=unknown
-        elif ! (cd "$repo_root" && python3 "$_fp_ri" hook-verify "$(_ag_py_path "$cfg")" "$scripts_dir" "$_hf") >/dev/null 2>&1; then
-          bwi=false
+        elif (cd "$repo_root" && python3 "$_fp_ri" hook-verify "$(_ag_py_path "$cfg")" "$scripts_dir" "$_hf") >/dev/null 2>&1; then
+          bwi=true
+        else
+          bwi=unknown
         fi
       fi
     elif [[ "$cfg" == *.json ]]; then
