@@ -1,6 +1,6 @@
 # Copy this file as .agent-governance.yml and adapt the paths for the project.
-# NOTE: this is a team-reviewable SUMMARY. The authoritative artifact set is what
-# scripts/agent-gate begin enforces (8 non-empty files below); keep both in sync.
+# NOTE: this is a team-reviewable SUMMARY (legacy 8+5 layout below; default since v5.0 is
+# `layout: v5` at bottom). The authoritative artifact set is what scripts/agent-gate enforces.
 
 # ── 场景化预设 Profile（v4.19.0，CHG-170）─────────────────────────────────────
 # 可选顶层键 governance_profile: solo-fast | startup | enterprise-audit（亦支持 enforcement.profile）
@@ -61,7 +61,7 @@
 paths:
   docs: docs            # 文档根：规范/方法论/变更/缺陷/交付总结都挂在此下
   scripts: scripts      # 治理脚本根：agent-gate、install-hook-adapter、合规检查
-  tests: tests          # 测试与审计脚本根：run-tests.sh、audit-docs-consistency.sh
+  tests: tests          # 测试与审计脚本根：governance-smoke.sh、fresh-clone-check.sh、audit-docs-consistency.sh
   githooks: .githooks   # Git Hook 根：pre-commit、pre-push、commit-msg（随 core.hooksPath 生效）
 
 # 变更轨 / 缺陷轨根。默认由 paths.docs 派生（<docs>/changes、<docs>/bugs）；
@@ -88,9 +88,8 @@ required_before_merge:
   - 09-changelog.md         # stop/ci 另检：必须含 ReAct `Observation` 记录
   - 06.5-deployment-config.md   # 未命中也要在行首声明「未命中，不适用」
   - 06-delivery-summary.md      # 须含 FU- 遗留项行（或「遗留」节）
-# CHG-017 ④（v3.21.2）：上列 5 件 = `validate_delivery` 的实检集（v3.21.2 与门禁对齐；此前只列 3 件，
-# 漏了 06.5 / 06-delivery-summary 与三项内容校验）。`required_before_source_write`
-# 的 8 件 = `begin` 的实检集。本文件是**团队可复核的摘要**，判定仍以门禁为准。
+# CHG-017 ④（v3.21.2）：上列 8+5 件 = legacy 布局下 `begin`/`validate_delivery` 的实检集
+# （v5.0 起默认 `layout: v5` 见文末）。本文件是**团队可复核的摘要**，判定仍以门禁为准。
 ci:
   # The gate reads THIS command as a fallback (env AGENT_GUARD_VERIFY_COMMAND
   # wins). bootstrap auto-detects a project test command and replaces the
@@ -179,4 +178,4 @@ provenance:
 #       cmd: "bash -n scripts/*.sh"
 #       on_staged: true          # v5.0.1：必须 true（false 会被 fail-closed 拒绝）；失败时回显命令输出
 # sensitive_paths: "(^|/)(auth|security|crypto|pii|redact|migration|schema|cache|token|session)"
-layout: v5   # 5 核布局（01-brief~05-delivery）为默认；L2/L3 用 5 件，L0/L1 用 01-brief+03-verify；--legacy-layout 退回 14 件
+layout: v5   # 5 核布局（01-brief~05-delivery）为默认；L2/L3 用 6 件（含 00-governance.json），L0/L1 用 3 件（00-governance.json+01-brief+03-verify）；--legacy-layout 退回 14 件

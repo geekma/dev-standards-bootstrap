@@ -10,17 +10,22 @@ for _ag_sub in lib-gate-docs.sh lib-gate-evidence.sh lib-gate-review.sh lib-gate
   done
   [[ "$_ag_found" -eq 1 ]] || { echo "agent-gate: cannot locate $_ag_sub" >&2; exit 2; }
 done
+_hook_json_str() { # <csv-keys> (reads stdin) -> first matching string value
+  python3 -c 'import json,sys
+K=sys.argv[1].split(",")
+def f(o):
+  if isinstance(o,dict): return next((o[k] for k in K if isinstance(o.get(k),str) and o[k]), next((r for v in o.values() for r in (f(v),) if r), None))
+  return next((r for v in o for r in (f(v),) if r), None) if isinstance(o,list) else None
+try:
+  r=f(json.loads(sys.stdin.read())); r and print(r)
+except Exception: pass' "$1" 2>/dev/null || true
+}
 extract_file_from_hook_input() {
-  local input=""
+  local input="" val=""
   IFS= read -r -d '' input || true
-  if [[ "$input" =~ \"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
-    local val="${BASH_REMATCH[2]}"
-    if [[ "$val" != *\\* ]]; then
-      printf '%s\n' "$val"
-      return 0
-    fi
-  fi
-  printf '%s' "$input" | sed -nE 's/.*"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)"[[:space:]]*:[[:space:]]*"([^"\\]+)".*/\2/p' | head -n 1
+  if has_real_python3 && [[ "$input" == *'{'* ]]; then val=$(_hook_json_str "file_path,path,filePath,target_file,Path,TargetFile,AbsolutePath" <<< "$input"); val="${val//\\//}"; fi
+  [[ -n "$val" ]] || { val=$(printf '%s' "$input" | sed -nE 's/.*"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)+)".*/\2/p' | head -n 1); val="${val//\\\\//}"; }
+  [[ -n "$val" ]] && printf '%s\n' "$val"
 }
 extract_hook_targets() {
   local input=""
@@ -43,12 +48,12 @@ except (ValueError, KeyError, TypeError):
   fi
 }
 read_hook_targets() {
-  local input event_cwd
-  input=$(cat)
+  local input="" event_cwd
+  [[ ! -t 0 ]] && IFS= read -r -t 2 -d '' input || true
   _pw_files=$(extract_hook_targets <<< "$input") || _pw_files=""
-  if has_real_python3; then
-    event_cwd=$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("cwd","") if isinstance(d,dict) else "")' <<< "$input" 2>/dev/null || true)
-    [[ "$event_cwd" != /* || ! -d "$event_cwd" ]] || _pw_cwd="$event_cwd"
+  if has_real_python3 && [[ -n "$input" ]]; then
+    event_cwd=$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("cwd","").replace("\\","/") if isinstance(d,dict) else "")' <<< "$input" 2>/dev/null || true)
+    [[ ( "$event_cwd" == /* || "$event_cwd" =~ ^[A-Za-z]:/ ) && -d "$event_cwd" ]] && _pw_cwd="$event_cwd" || true
   fi
 }
 cursor_hook() {
@@ -74,9 +79,9 @@ gate_hint() { # <GATE-Exxx> -> four-element hint block from gate-policy.tsv
   local pf="" out=""
   pf=$(_gate_policy_file 2>/dev/null) || true
   if [[ -n "$pf" ]]; then
-    out=$(awk -F'\t' -v c="$1" 'NR>1 && $1==c {gsub(/\r/,"",$10); printf "expected: %s\nallowed: %s\nfix: %s\nref: %s", $7,$8,$9,$10; ok=1; exit} END{exit (ok?0:1)}' "$pf" 2>/dev/null) && { printf '%s' "$out"; return 0; }
+    out=$(awk -F'\t' -v c="$1" 'NR>1 && $1==c {gsub(/\r/,"",$10); printf "expected: %s\nallowed: %s\nfix: %s\nref: %s", $7,$8,$9,$10; ok=1; exit} END{exit (ok?0:1)}' "$pf" 2>/dev/null) && { printf '%s\n' "$out"; return 0; }
   fi
-  printf 'expected: the condition named on the line above holds\nallowed: see the clause in ref; the command is idempotent and safe to re-run\nfix: address the named condition, then run the same command again\nref: standards §2.17 / this change 09-changelog'
+  printf 'expected: the condition named on the line above holds\nallowed: see the clause in ref; the command is idempotent and safe to re-run\nfix: address the named condition, then run the same command again\nref: standards §2.17 / this change 09-changelog\n'
 }
 gate_epoch() { # <iso8601Z> — GNU then BSD, 0 on failure (v3.63.0 GATE-E89 helper)
   date -u -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null || echo 0
@@ -175,11 +180,16 @@ check_smoke_gate() { # <files...> -> dies GATE-E111 on violation; empty input = 
     || smoke_abort "$e111"
 }
 ratchet_is_legacy() {
-  local since="${AGENT_GUARD_RATCHET_SINCE:-}" cid d c_ts c_date="" uid
-  if [[ -z "$since" && -f "$repo_root/.agent-governance.yml" ]]; then
-    since=$(sed -nE '/^enforcement:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+ratchet_since:[[:space:]]*([^#]*).*$/\1/p' "$repo_root/.agent-governance.yml" 2>/dev/null \
-      | head -n 1 | tr -d "[:space:]\"'" || true)
+  local since="${AGENT_GUARD_RATCHET_SINCE:-}" ys="" hs="" hy="" cid d c_ts c_date="" uid
+  if [[ -f "$repo_root/.agent-governance.yml" ]]; then
+    ys=$(sed -nE '/^enforcement:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+ratchet_since:[[:space:]]*([^#]*).*$/\1/p' "$repo_root/.agent-governance.yml" 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
   fi
+  hy=$(git show HEAD:.agent-governance.yml 2>/dev/null || true)
+  if [[ -n "$hy" ]]; then
+    hs=$(printf '%s\n' "$hy" | sed -nE '/^enforcement:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+ratchet_since:[[:space:]]*([^#]*).*$/\1/p' | head -n 1 | tr -d "[:space:]\"'" || true)
+    if [[ "$hs" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then [[ -z "$ys" || "$hs" < "$ys" ]] && ys="$hs"; else ys=""; since=""; fi
+  fi
+  [[ "$ys" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && { [[ -z "$since" || "$since" > "$ys" ]] && since="$ys"; }
   [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
   cid=$(active_change_quiet)
   [[ -n "$cid" ]] || return 1
@@ -293,7 +303,7 @@ scaffold_change() { # <id> <risk> — generate the eight begin-stage artifacts
       elif grep -qsE "$(anchor_re "$id")" "$target" && [[ "$doc" != "00-governance.json" ]]; then
         t121="$target already carries this change's anchor (id already materialized)"
       fi
-      [[ -z "$t121" ]] || gate_soft GATE-E121 "$t121"
+      [[ -z "$t121" ]] || { gate_soft GATE-E121 "$t121"; continue; }
       if [[ "$doc" == "00-governance.json" ]]; then
         printf '%s\n' "$body" >> "$target"   # 裸追对象行：gov_record 扁平解析禁止夹注 markdown 行（new-change batch_put 同款不变量，评审 F1）
       else
@@ -350,9 +360,8 @@ gov_record() { # <governance-file> <change-id> -> that change's JSON object, one
   [[ -s "$file" ]] || return 0
   # `|| true` is load-bearing: the gate runs under `set -euo pipefail`, so a
   flat=$(tr -d '\n\r' < "$file" 2>/dev/null) || return 0
-  # Split between sibling objects. Both separators must be handled: batches are
   printf '%s' "$flat" \
-    | sed -E 's/\}[[:space:]]*,?[[:space:]]*\{/}\n{/g' 2>/dev/null \
+    | awk '{ d=0; q=0; b=""; p=""; for(i=1;i<=length($0);i++){ c=substr($0,i,1); if(c=="\""&&p!="\\")q=!q; if(!q){if(c=="{")d++; else if(c=="}")d--} b=b c; p=(c=="\\"&&p=="\\")?"":c; if(!q&&d==0&&b~/\{/){sub(/^[[:space:],]+/,"",b); print b; b=""} } if(b~/\{/)print b }' 2>/dev/null \
     | grep -E "\"change_id\"[[:space:]]*:[[:space:]]*\"${id}\"" 2>/dev/null \
     | head -n 1 || true
 }
@@ -659,7 +668,7 @@ changed_files() {
     branch)
       if [[ -n "$base" ]]; then git -c core.quotepath=false diff --name-only --diff-filter=ACMRDT "$base"...HEAD
       else git -c core.quotepath=false diff --name-only --diff-filter=ACMRDT HEAD~1...HEAD; fi ;;   # branch/CI lane uses the same filter as staged
-    *) gate_soft GATE-E65 "unknown diff mode '$mode'" ;;
+    *) die "GATE-E65: unknown diff mode '$mode'" ;;
   esac
 }
 complete_valid_change_exists() {
@@ -687,6 +696,7 @@ complete_valid_change_exists() {
     if is_v5_core_layout "$dir"; then
       docs=(00-governance.json 01-brief.md 02-design.md 03-verify.md 04-review.md 05-delivery.md)
       local risk rid="${dir%/}"; rid="${rid##*/}"
+      if is_batch_dir "$dir"; then rid=$(change_ids_in_dir "${dir%/}" | head -n 1 || true); fi
       risk=$(json_field "$(gov_record "$dir/00-governance.json" "$rid" 2>/dev/null || true)" risk_level)
       [[ "$risk" != L0 && "$risk" != L1 ]] || docs=(00-governance.json 01-brief.md 03-verify.md)
     fi
@@ -811,10 +821,15 @@ validate_test_weakening() {
     fi
   done <<< "$files"
 }
-# v4.7.0 (CHG-152, ITEM-31, REQ-1424): GATE-E164 zero-dep staged Secret / PII scan.
+# v4.7.0 (CHG-152, ITEM-31, REQ-1424): GATE-E164 zero-dep staged/CI Secret / PII scan.
 validate_secret_scan() {
-  local files f added sec_hits=""
-  files=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
+  local mode="${1:-staged}" base="${2:-}" files f added sec_hits="" _r=""
+  if [[ "$mode" == ci ]]; then
+    _r="${base:-HEAD~1}...HEAD"
+    if ! files=$(git -c core.quotepath=false diff --name-only --diff-filter=ACMR "$_r" 2>/dev/null); then _r="${base:-HEAD~1}..HEAD"; files=$(git -c core.quotepath=false diff --name-only --diff-filter=ACMR "$_r" 2>/dev/null || true); fi
+  else
+    files=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
+  fi
   [[ -n "$files" ]] || return 0
   local _sec_re1='(^|[^A-Za-z0-9_])(AK''IA|AS''IA)[0-9A-Z]{16}'
   local _sec_re2='(^|[^A-Za-z0-9_])(gh''[pousr]_[A-Za-z0-9]{36}|github_p''at_[A-Za-z0-9_]{20,})'
@@ -824,14 +839,15 @@ validate_secret_scan() {
   local _sec_re6='(^|[^A-Za-z0-9_])xox''[baprs]-[0-9A-Za-z-]{10,}'
   local _sec_re="${_sec_re1}|${_sec_re2}|${_sec_re3}|${_sec_re4}|${_sec_re5}|${_sec_re6}"
   while IFS= read -r f; do
-    [[ -n "$f" && -f "$f" ]] || continue
-    added=$(git diff --cached -U0 -- "$f" 2>/dev/null | grep -E '^\+' | grep -vE '^\+\+\+' | grep -vF 'agent-guard: allow-secret' || true)
+    [[ -n "$f" ]] || continue
+    if [[ "$mode" == ci ]]; then added=$(git diff -U0 "$_r" -- "$f" 2>/dev/null | grep -E '^\+' | grep -vE '^\+\+\+' | grep -vF 'agent-guard: allow-secret' || true)
+    else added=$(git diff --cached -U0 -- "$f" 2>/dev/null | grep -E '^\+' | grep -vE '^\+\+\+' | grep -vF 'agent-guard: allow-secret' || true); fi
     [[ -n "$added" ]] || continue
     if grep -qE "$_sec_re" <<< "$added" 2>/dev/null; then
       sec_hits="${sec_hits}${sec_hits:+, }$f"
     fi
   done <<< "$files"
-  [[ -z "$sec_hits" ]] || die "GATE-E164: staged diff contains unexempted secret/token/private-key pattern in: $sec_hits (standards §2.5 / v4.7.0)"
+  [[ -z "$sec_hits" ]] || die "GATE-E164: ${mode} diff contains unexempted secret/token/private-key pattern in: $sec_hits (standards §2.5 / v4.7.0)"
 }
 # v4.7.0 (CHG-152, ITEM-32, REQ-1425): non-blocking WARN for AI-laziness smells in staged source diffs.
 warn_ai_laziness() {
@@ -926,15 +942,14 @@ check_staged_diff_guard() { # <files> [face] — real-diff risk escalation & sco
   if [[ "${AGENT_GUARD_ALLOW_SCOPE_OVERRUN:-0}" != "1" ]] && { [[ "$code_n" -gt "$max_f" ]] || [[ "${loc:-0}" -gt "$max_l" ]]; }; then
     # v5.1.0（CHG-179，REQ-1804）：plan 按本次实测口径取字段 —— staged 面比 staged_loc，
     # worktree（stop/ci）面比 worktree_loc（staged+unstaged）。旧 plan 无 worktree_loc 时回退 staged_loc。
-    local _rp_want _rp_json
+    local _rp_w _rp_s _rp_json _rp_ok=0
     _rp_json=$(cat "$repo_root/.agent-state/review-plan.json" 2>/dev/null || true)
-    if [[ "$face" == worktree || "$face" == branch ]]; then
-      _rp_want=$(sed -nE 's/.*"worktree_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
-      [[ -n "$_rp_want" ]] || _rp_want=$(sed -nE 's/.*"staged_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
-    else
-      _rp_want=$(sed -nE 's/.*"staged_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
-    fi
-    if [[ ! -s "$repo_root/.agent-state/review-plan.json" ]] || ! grep -qE '"sharded_review"[[:space:]]*:[[:space:]]*true' "$repo_root/.agent-state/review-plan.json" 2>/dev/null || [[ "$(json_field "$_rp_json" change 2>/dev/null)" != "${cur_id:-}" ]] || [[ "$_rp_want" != "${loc:-0}" ]]; then
+    _rp_w=$(sed -nE 's/.*"worktree_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
+    _rp_s=$(sed -nE 's/.*"staged_loc"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' <<< "$_rp_json" | head -1)
+    if [[ "$face" == worktree ]]; then [[ "${_rp_w:-$_rp_s}" == "${loc:-0}" ]] && _rp_ok=1
+    elif [[ "$face" == branch ]]; then [[ "$_rp_w" == "${loc:-0}" || "$_rp_s" == "${loc:-0}" ]] && _rp_ok=1
+    else [[ "$_rp_s" == "${loc:-0}" ]] && _rp_ok=1; fi
+    if [[ ! -s "$repo_root/.agent-state/review-plan.json" ]] || ! grep -qE '"sharded_review"[[:space:]]*:[[:space:]]*true' "$repo_root/.agent-state/review-plan.json" 2>/dev/null || [[ "$(json_field "$_rp_json" change 2>/dev/null)" != "${cur_id:-}" ]] || [[ "$_rp_ok" != 1 ]]; then
       die_e142 "scope overrun circuit breaker (staged_files=$code_n > $max_f or staged_loc=${loc:-0} > $max_l)$cal_note — split into batches, or (re-)run 'scripts/agent-gate review-plan ${cur_id:-<CHG>} --write' for a sharded parallel deep review bound to THIS change and THIS staged diff (staged_loc must match; needs python3)"
     fi
   fi
@@ -974,8 +989,13 @@ open_debt_ids() { # <files> -> space-separated open L2/L3 debt ids; empty when n
     rk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level 2>/dev/null || true)
     [[ "$rk" == L2 || "$rk" == L3 ]] || continue
     miss=0
-    [[ -s "$d/05-test-results.md" || -s "$d/03-verify.md" ]] || miss=1
-    [[ -s "$d/07-review-report.md" || -s "$d/04-review.md" ]] || miss=1
+    if is_v5_core_layout "$d"; then
+      { [[ -s "$d/03-verify.md" ]] && ! grep -qF '<真实测试命令>' "$d/03-verify.md" 2>/dev/null && grep -qE '(exit_code|rc)[[:space:]]*[=:][[:space:]]*0|passed|PASS|green_after' <(awk '!/^[[:space:]]*>/{gsub(/<[^>]*>/,"");print}' "$d/03-verify.md" 2>/dev/null); } || miss=1
+      { [[ -s "$d/04-review.md" ]] && grep -qE '(task|ses)-[A-Za-z0-9]' <(sed 's/<!--[^>]*-->//g' "$d/04-review.md" 2>/dev/null); } || miss=1
+    else
+      [[ -s "$d/05-test-results.md" || -s "$d/03-verify.md" ]] || miss=1
+      [[ -s "$d/07-review-report.md" || -s "$d/04-review.md" ]] || miss=1
+    fi
     [[ "$miss" == 1 ]] || continue
     if [[ -n "$files" ]] && grep -qF -- "${d%/}/" <<< "$files"; then continue; fi
     if [[ -s "$d/04.5-coding-record.md" || -s "$d/03-verify.md" ]] || grep -qwF -- "$id" <<< "$log_s" || [[ -n "$(git -c core.quotepath=false diff --name-only HEAD -- "$d" 2>/dev/null || true)" ]]; then out+="$id "; fi
@@ -1065,7 +1085,7 @@ validate_diff() {
       local has=0
       while IFS= read -r f; do is_code_path "$f" && { has=1; break; }; done <<< "$cp"
       [[ "$has" == 1 ]] || continue
-      co=$(git log -1 --format=%B "$cc" | grep -oE '[A-Z][A-Z0-9_]*-[0-9]+[A-Za-z0-9_-]*' | head -1 || true)
+      co=$(_extract_chg_id "$(git log -1 --format=%B "$cc")")
       [[ -n "$co" && " $seen_ids " != *" $co "* ]] || continue
       if is_change_card "$co"; then validate_change_card "$co"
       elif [[ -d "$(change_dir "$co")" ]]; then validate_governance_state "$co"
@@ -1080,7 +1100,7 @@ validate_diff() {
       if [[ $(wc -w <<< "$seen_ids") -eq 1 ]]; then scoped="$files"
       else
         while IFS= read -r commit; do
-          owner=$(git log -1 --format=%B "$commit" | grep -oE '[A-Z][A-Z0-9_]*-[0-9]+[A-Za-z0-9_-]*' | head -1 || true)
+          owner=$(_extract_chg_id "$(git log -1 --format=%B "$commit")")
           [[ "$owner" == "$branch_id" ]] || continue
           paths=$(git -c core.quotepath=false diff-tree --root --cc --no-commit-id --name-only -r "$commit")
           while IFS= read -r path; do
@@ -1118,7 +1138,7 @@ validate_diff() {
       return 0
     fi
     if [[ "$mode" == branch && -z "$_debt" ]] && git -C "$repo_root" check-ignore -q -- "$change_root/00-governance.json" 2>/dev/null; then
-      local _bi _bm; _bi=$(active_change_quiet); [[ -n "$_bi" ]] || { _bm=$(git -C "$repo_root" log -n 1 --format=%s "${base}..HEAD" 2>/dev/null || true); [[ "$_bm" =~ ([A-Z][A-Z0-9_]*-[0-9]+) ]] && _bi="${BASH_REMATCH[1]}"; }
+      local _bi _bm; _bi=$(active_change_quiet); [[ -n "$_bi" ]] || { _bm=$(git -C "$repo_root" log -n 1 --format=%s "${base}..HEAD" 2>/dev/null || true); _bi=$(_extract_chg_id "$_bm"); }
       if [[ -n "$_bi" && -d "$(change_dir "$_bi" 2>/dev/null || true)" ]]; then required_docs_present "$_bi"; validate_governance_state "$_bi"; validate_delivery "$_bi"; load_gate_cold; _cold_hol_g6 "$(change_dir "$_bi")" "$_bi" "" ci; return 0; fi
       if [[ -n "$_bi" && ! -d "$repo_root/$change_root" ]]; then echo "agent-gate: WARN — $change_root is gitignored and absent in fresh checkout; trusting commit id $_bi" >&2; return 0; fi
     fi
@@ -1130,20 +1150,27 @@ validate_diff() {
 
 # Attribution gate (v3.5.0): a code-bearing commit must reference its change
 # id so the gate and the pipeline metrics share one definition of ownership.
+_extract_chg_id() { # <text> -> first plausible change id (skips UTF-8/SHA-256/HTTP-2 etc.)
+  local c cand=""
+  for c in $(grep -Eo '[A-Z][A-Z0-9_]*-[0-9]+[A-Za-z0-9_-]*' <<< "$1" 2>/dev/null || true); do
+    case "$c" in UTF-*|SHA-*|HTTP-*|HTTPS-*|TLS-*|ISO-*|RFC-*|AES-*|ES-*|BASE-*|MD-*|CVE-*|CWE-*) continue ;; esac
+    [[ -d "$(change_dir "$c" 2>/dev/null || true)" ]] && { printf '%s' "$c"; return 0; }
+    [[ -z "$cand" ]] && cand="$c"
+  done
+  printf '%s' "$cand"
+}
 validate_commit_msg() { # message-file
   local msgfile="$1" msg f id files code_found=false
-  [[ -s "$msgfile" ]] || gate_soft GATE-E67 "commit message file is empty"
-  msg=$(cat "$msgfile")
-  # Ladder written in if-form: a bare `[[ x ]] && return` leaves the whole
-  if [[ -f "$(git rev-parse --git-path MERGE_HEAD)" ]]; then return 0; fi
-  if [[ "$msg" =~ ^Revert ]]; then return 0; fi
+  [[ -s "$msgfile" ]] || { gate_soft GATE-E67 "commit message file is empty"; return 0; }
+  msg=$(grep -v '^[[:space:]]*#' "$msgfile" 2>/dev/null || true)
+  if [[ -f "$(git rev-parse --git-path MERGE_HEAD)" || -f "$(git rev-parse --git-path REVERT_HEAD)" ]]; then return 0; fi
+  if [[ "$msg" =~ ^Revert[[:space:]]+\" ]]; then return 0; fi
   files=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMRDT)
   while IFS= read -r f; do
     if is_code_path "$f"; then code_found=true; fi
   done <<< "$files"
   if [[ "$code_found" != true ]]; then return 0; fi
-  # `|| true` guards the pipefail case: grep exits 1 when the message carries
-  id=$(printf '%s\n' "$msg" | grep -Eo '[A-Z][A-Z0-9_]*-[0-9]+[A-Za-z0-9_-]*' | head -n 1 || true)
+  id=$(_extract_chg_id "$msg")
   if [[ -z "$id" ]]; then
     die "GATE-E68: code commit must reference its change id (e.g. 'feat: CHG-123 implement ...')"
   fi
@@ -1249,7 +1276,7 @@ gate_staged_dispatch() {
       if [[ "$scaffold" = 1 ]]; then e69msg="usage: scripts/agent-gate begin <change-id> --scaffold [--risk L0|L1|L2|L3]"
       else e69msg="usage: scripts/agent-gate begin <change-id> [--risk L0|L1|L2|L3] [--scaffold]"; fi
     fi
-    [[ -z "$e69msg" ]] || gate_soft GATE-E69 "$e69msg"
+    [[ -z "$e69msg" ]] || { gate_soft GATE-E69 "$e69msg"; return 0; }
     if [[ "$scaffold" = 1 ]]; then
       : "${srisk:=L1}"
       scaffold_change "$id" "$srisk"
@@ -1783,6 +1810,7 @@ gate_staged_dispatch() {
       ci)
         base=""
         if [[ "${1:-}" == "--base" ]]; then base="${2:-}"; fi
+        validate_secret_scan ci "$base"
         check_staged_diff_guard "" worktree   # REQ-1804: unstaged oversize must not escape the circuit breaker
         validate_test_weakening ci "$base"
         validate_diff branch "$base"
@@ -1795,12 +1823,14 @@ gate_staged_dispatch() {
         if [[ "${1:-}" == "--cmd" ]]; then _pc_cmd="${2:-}"
         else
           [[ ! -t 0 ]] && IFS= read -r -t 2 -d '' _pc_in || true
-          _pc_cmd=$(printf '%s' "$_pc_in" | sed -nE 's/.*"(CommandLine|command|cmd)"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)+)".*/\2/p' | head -1)
+          if has_real_python3 && [[ "$_pc_in" == *'{'* ]]; then _pc_cmd=$(_hook_json_str "CommandLine,command,cmd" <<< "$_pc_in"); fi
+          [[ -n "$_pc_cmd" ]] || _pc_cmd=$(printf '%s' "$_pc_in" | sed -nE 's/.*"(CommandLine|command|cmd)"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)+)".*/\2/p' | head -1 | sed -E 's/\\n/ ; /g; s/\\"/"/g' || true)
           [[ -n "$_pc_cmd" ]] || _pc_cmd="$_pc_in"
         fi
         [[ -n "$_pc_cmd" ]] || return 0
-        _pc_scan=$(printf '%s' "$_pc_cmd" | sed -E 's/(-m|--message)[[:space:]=]+(\\"([^\\]|\\[^"])*\\"|"[^"]*"|'\''[^'\'']*'\'')//g; s/core\.hooksPath[[:space:]=]+(\.\/)?\.githooks([[:space:];|&]|$)/\2/g')
-        if grep -qE '(^|[[:space:];|&])git([[:space:]]+[^;|&]*)[[:space:]]--no-verify([[:space:];|&]|$)|(^|[[:space:];|&])git([[:space:]]+[^;|&]*)?[[:space:]]commit([[:space:]][^;|&]*)?[[:space:]]-[a-zA-Z]*n([[:space:];|&]|$)|AGENT_GUARD_(FRESH_CLONE=0|ALLOW_UNACCOUNTED=1|ALLOW_INDEPENDENT=1|ALLOW_FREEZE_WRITE=1|ALLOW_F2P_SKIP=1|ENFORCEMENT_MODE=advisory)([[:space:];|&]|$)|core\.hooksPath|(>|tee[[:space:]])[^;|&]*active-change|rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*[^;|&]*(\.githooks|agent-gate)' <<< "$_pc_scan"; then
+        local _gh_sed="${githooks_re:-\\.githooks}"; _gh_sed="${_gh_sed//\//\\/}"
+        _pc_scan=$(awk '{if(sub(/\\$/,"")){printf "%s ",$0}else{printf "%s; ",$0}}' <<< "$_pc_cmd" | sed -E 's/(-[a-lo-zA-LO-Z]*m[[:space:]=]*|--message[[:space:]=]+)("([^"\\]|\\.)*"|'\''[^'\'']*'\'')//g; s/[Cc][Oo][Rr][Ee]\.[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh][[:space:]=]+(\.\/)?('"$_gh_sed"')([[:space:];|&)]|$)/\3/g')
+        if grep -qE '(^|[[:space:];|&(`/\\"'\''])git([[:space:]]+[^;|&]*)[[:space:]]["'\'']?--no-verify["'\'']?([[:space:];|&)`"'\'']|$)|(^|[[:space:];|&(`/\\"'\''])git([[:space:]]+[^;|&]*)?[[:space:]]commit([[:space:]][^;|&]*)?[[:space:]]-[a-ln-zA-LN-Z]*n[a-zA-Z]*([[:space:];|&)`"'\'']|$)|AGENT_GUARD_(FRESH_CLONE=["'\'']?0|ALLOW_(UNACCOUNTED|INDEPENDENT|FREEZE_WRITE|F2P_SKIP|UNCONFIRMED|CAUSAL_SKIP|RISK_OVERRIDE|SCOPE_OVERRUN|SELF_VERIFY|NO_PROJECT_MASTERS|NO_SHIFT)=["'\'']?1|SKIP_(VERIFY|STATIC_CHECKS)=["'\'']?1|(STAGE_GATES|STAGE_CLOSE|RTVM_UNVERIFIED|SCOPE_OVERRUN|ADAPT)=["'\'']?0|ENFORCEMENT_MODE=["'\'']?(advisory|ratchet)|RATCHET_SINCE=)|AGENT_REVIEW_USER_APPROVED=["'\'']?1|[Cc][Oo][Rr][Ee]\.[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]|GIT_CONFIG_KEY_|((^|[[:space:]0-9])>>?[[:space:]]*[^;|&[:space:]]*|(^|[[:space:];|&(])(tee|cp|mv|chmod|rm|unlink|truncate|ln)[[:space:]]+[^;|&]*)(\.githooks|'"${githooks_re:-\\.githooks}"'|agent-gate|lib-gate-|active-change|\.agent-governance\.yml)' <<< "$_pc_scan"; then
           die_e125 "command blocked (anti-bypass: --no-verify, git commit -n, gate-bypass env, or hook tampering forbidden)"
         fi
         ;;

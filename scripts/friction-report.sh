@@ -56,6 +56,7 @@ awk -F'\t' -v top="$TOP" -v jmode="$JSON" '
     gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\r/, "", s); gsub(/\t/, " ", s)
     return s
   }
+  { gsub(/\r/, "") }
   NF >= 2 {
     code = $1; cid = "-"; kind = "DIE"
     if (NF >= 4) { cid = ($3 != "" ? $3 : "-"); kind = ($4 != "" ? $4 : "DIE") }

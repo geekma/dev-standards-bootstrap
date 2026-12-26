@@ -164,6 +164,7 @@ if [[ -n "$DOCS_CHANGED" ]]; then
   # 不重复实现——本脚本的定位本来就是"最基础的产物存在性校验"（见文件头）。
   # 若将来本脚本要独立承担批次判定，需先从 diff 里提取锚点再逐变更核对。
   for f in $(echo "$DOCS_CHANGED" | grep '09-changelog.md' || true); do
+    [[ -f "$f" ]] || continue
     for section in "追踪矩阵映射" "测试脚本与结论" "角色签署与独立性"; do
       if ! grep -q "$section" "$f"; then
         echo "❌ 门禁拦截：$f 缺少必填节「$section」（DEVELOPMENT_STANDARDS.md §4）"
@@ -172,17 +173,28 @@ if [[ -n "$DOCS_CHANGED" ]]; then
     done
     grep -q 'Observation' "$f" || { echo "❌ ReAct 拦截：$f 缺「执行记录（ReAct）」Observation 记录（§2.16.2 铁律）"; exit 1; }
   done
+  for f in $(echo "$DOCS_CHANGED" | grep '05-delivery\.md$' || true); do
+    [[ -f "$f" ]] || continue
+    grep -q 'Observation' "$f" || { echo "❌ ReAct 拦截：$f 缺「执行记录（ReAct）」Observation 记录（§2.16.2 铁律）"; exit 1; }
+  done
 
   # A 层验收（§2.5 验收标准总则）：更新过的产物必须含编号体系，防空洞骨架冒充成品
   for f in $(echo "$DOCS_CHANGED" | grep -E '(01-spec|01-brief)\.md$' || true); do
+    [[ -f "$f" ]] || continue
     grep -q 'REQ-' "$f" || { echo "❌ A 层验收拦截：$f 不含 REQ- 编号体系（§2.5 阶段1 验收标准 A 层）"; exit 1; }
   done
-  for f in $(echo "$DOCS_CHANGED" | grep '03-modification-plan.md' || true); do
+  for f in $(echo "$DOCS_CHANGED" | grep -E '(03-modification-plan|02-design)\.md$' || true); do
+    [[ -f "$f" ]] || continue
     grep -q 'DES-' "$f" || { echo "❌ A 层验收拦截：$f 不含 DES- 编号体系（§2.5 阶段3 验收标准 A 层）"; exit 1; }
   done
   for f in $(echo "$DOCS_CHANGED" | grep '04-test-scripts.md' || true); do
+    [[ -f "$f" ]] || continue
     grep -q 'TC-' "$f" || { echo "❌ A 层验收拦截：$f 不含 TC- 编号体系（§2.5 阶段4 验收标准 A 层）"; exit 1; }
     grep -q 'SC-' "$f" || { echo "❌ A 层验收拦截：$f 不含 SC- 业务场景清单（§2.5 阶段4，v3.3.0）"; exit 1; }
+  done
+  for f in $(echo "$DOCS_CHANGED" | grep '03-verify\.md$' || true); do
+    [[ -f "$f" ]] || continue
+    grep -q 'TC-' "$f" || { echo "❌ A 层验收拦截：$f 不含 TC- 编号体系（§2.5 阶段4 验收标准 A 层）"; exit 1; }
   done
 fi
 

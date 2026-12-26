@@ -87,20 +87,14 @@
 | R63 | 工具调用批处理与尾部增量读（§2.9.6；细则唯一权威=resources/AGENTS.md 纪律 12/13） | DEVELOPMENT_STANDARDS.md::**调用批处理、增量读与分阶段最小读集（v3.77.0/v3.80.0，CHG-101/107，REQ-1124/1125/1153）** | universal | 软（session-gate edits 黄灯，`AGENT_GUARD_EDIT_LIMIT`） | 行为 | 元 |
 | R64 | 冻结树并行派发评审/验证子代理（§2.2；前提三条=树冻结、输入契约互斥、不共写 `.agent-state`） | DEVELOPMENT_STANDARDS.md::**冻结树并行派发（REQ-1140）** | universal | 软 | 行为 | 元 |
 | R65 | 分阶段最小读集（§2.9.6；细则唯一权威=resources/AGENTS.md 纪律 15） | DEVELOPMENT_STANDARDS.md::**调用批处理、增量读与分阶段最小读集（v3.77.0/v3.80.0，CHG-101/107，REQ-1124/1125/1153）** | universal | 软 | 行为 | 元 |
-
-## GATE-E 码映射索引（v3.62.0，REQ-1021）
-
-- 来源唯一权威：`resources/templates/agent-gate.sh` 与懒加载模块 `resources/templates/lib-gate-{staged,docs,evidence,review,ui}.sh`、`resources/templates/lib-gate-cold.sh` 中的 `die "GATE-Exx:` 字符串（dev 份 `scripts/agent-gate` / `scripts/lib-gate-*.sh` 与模板份单源同文；可选 stdlib fastpath `resources/templates/lib-fastpath.py`）；语义逐码从 die 字符串提炼，不臆造。
-- 每码一行：码 / 一句话语义 / 落点（模板份函数或节名——**不写行号**，行号漂移，计数断言才稳）。
-- 计数互锁：本节 GATE-E 行数 == 模板 `die "GATE-E[0-9]+` 去重计数，由源层审计断言执法（`tests/audit-standards-src.sh`，源层脚本不随 Skill 下发；「CLAUSE_REGISTRY GATE-E rows == template die codes」）；agent-gate 新增 E 码必须同步加行，废止 E 码必须同步删行。本节只做索引，不复述门禁正文。
 | R66 | 业务合理性终审（§2.5 阶段 8，N1 依据独立性，v3.84.0） | DEVELOPMENT_STANDARDS.md::**业务合理性终审（v3.84.0，CHG-111，N1 依据独立性）** | L2-architecture | 硬 | 结构 | 见证 |
-| R67 | 现实质询：来源物禁作事实依据（§2.5 阶段 1，v3.84.0） | STAGE_PLAYBOOK.md::**现实质询（v3.84.0，CHG-111，REQ-1167）** | universal | 软 | 评审 | 参照 |
+| R67 | 现实质询：来源物禁作事实依据（§2.5 阶段 1，v3.84.0） | STAGE_PLAYBOOK.md::**现实质询（v3.84.0，CHG-111，REQ-1167）** | universal | 软 | 行为 | 参照 |
 | R68 | 来源物映射完备性（§2.5 阶段 3 条 10，N2，v3.84.0） | STAGE_PLAYBOOK.md::**来源物映射与范式关系（v3.84.0，CHG-111，REQ-1164/1165）细则** | L2-architecture | 硬 | 结构 | 参照 |
 | R69 | 既有范式关系声明（§2.5 阶段 3，N4，v3.84.0） | STAGE_PLAYBOOK.md::**来源物映射与范式关系（v3.84.0，CHG-111，REQ-1164/1165）细则** | universal | 硬 | 结构 | 参照 |
-| R70 | 同族推演扩邻接面（§2.5 阶段 6，N3，v3.84.0） | STAGE_PLAYBOOK.md::**邻接面走查（v3.84.0，CHG-111，REQ-1166/N3）** | universal | 软 | 评审 | 盘点 |
-| R71 | 业务上下文装载与合理性自检（§2.2/专家卡 §0.2，N5，v3.84.0） | DEVELOPMENT_STANDARDS.md::**业务上下文装载（v3.84.0，CHG-111，N5）** | universal | 软 | 评审 | 参照 |
-| R72 | subagent 硬预算（§2.2 派发契约，v3.98.0） | DEVELOPMENT_STANDARDS.md::**subagent 硬预算（v3.98.0，CHG-137，REQ-1353）** | universal | 软 | 评审 | 元 |
-| R73 | 评审修复批验证（§2.5 阶段 8，v3.98.0） | DEVELOPMENT_STANDARDS.md::**评审修复批验证（v3.98.0，CHG-137，REQ-1354）** | universal | 软 | 评审 | 断言 |
+| R70 | 同族推演扩邻接面（§2.5 阶段 6，N3，v3.84.0） | STAGE_PLAYBOOK.md::**邻接面走查（v3.84.0，CHG-111，REQ-1166/N3）** | universal | 软 | 行为 | 盘点 |
+| R71 | 业务上下文装载与合理性自检（§2.2/专家卡 §0.2，N5，v3.84.0） | DEVELOPMENT_STANDARDS.md::**业务上下文装载（v3.84.0，CHG-111，N5）** | universal | 软 | 行为 | 参照 |
+| R72 | subagent 硬预算（§2.2 派发契约，v3.98.0） | DEVELOPMENT_STANDARDS.md::**subagent 硬预算（v3.98.0，CHG-137，REQ-1353）** | universal | 软 | 行为 | 元 |
+| R73 | 评审修复批验证（§2.5 阶段 8，v3.98.0） | DEVELOPMENT_STANDARDS.md::**评审修复批验证（v3.98.0，CHG-137，REQ-1354）** | universal | 软 | 行为 | 断言 |
 | R74 | 六机制词表（§0.6，封闭集） | DEVELOPMENT_STANDARDS.md::## 0.6 专业判断力六机制 | universal | 硬 | 结构 | 元 |
 | R75 | 防生长元规则（新条款三声明+合拢审计） | DEVELOPMENT_STANDARDS.md::### 防生长元规则 | universal | 硬 | 行为 | 元 |
 | R76 | 专业质询三件（00.5 沟通稿，清单式+选择式） | templates/entry/00.5-communication.md::## 专业质询三件 | universal | 硬 | 结构 | 盘点 |

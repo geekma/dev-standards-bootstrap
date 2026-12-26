@@ -123,7 +123,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Bash syntax check across all shipped & dev scripts
         run: |
-          for f in scripts/*.sh scripts/dev/*.sh resources/templates/*.sh; do
+          for f in scripts/*.sh scripts/dev/*.sh resources/templates/*.sh extras/*.sh; do
             [ -f "$f" ] && bash -n "$f"
           done
       - name: Run shellcheck on new P1-1 libraries (when installed)

@@ -933,32 +933,34 @@ plan_strip_decision() { # <file> — drop a top-level "decision":{...} key with 
     print s
   }' "$1"
 }
-plan_write_json() { # <file> <decision-json> — append-only key, validated before replace
-  local f="$1" dec="$2" tmp base
+plan_write_json() { # <file> <decision-json> [change-id] — append-only key, JSONL-batch safe
+  local f="$1" dec="$2" cid="${3:-}" tmp base
   [[ -s "$f" ]] || return 1
-  base=$(plan_strip_decision "$f")
   tmp="$f.$$"
+  if [[ -n "$cid" && "$(grep -c '"change_id"' "$f" 2>/dev/null || echo 0)" -gt 1 ]]; then
+    local _ln _rec _b; : > "$tmp"
+    while IFS= read -r _ln || [[ -n "$_ln" ]]; do
+      if grep -qE "\"change_id\"[[:space:]]*:[[:space:]]*\"${cid}\"" <<< "$_ln"; then
+        _b=$(plan_strip_decision <(printf '%s\n' "$_ln") | sed 's/[[:space:]]*$//; s/}[[:space:]]*$//')
+        printf '%s,"decision":%s}\n' "$_b" "$dec" >> "$tmp"
+      else printf '%s\n' "$_ln" >> "$tmp"; fi
+    done < "$f"
+    if has_real_python3 && ! python3 -c 'import json,sys
+for l in open(sys.argv[1]):
+ l=l.strip()
+ if l: json.loads(l)' "$tmp" >/dev/null 2>&1; then rm -f "$tmp"; return 1; fi
+    mv -f "$tmp" "$f"; return 0
+  fi
+  base=$(plan_strip_decision "$f")
   printf '%s' "$base" | sed 's/[[:space:]]*$//' | sed 's/}[[:space:]]*$//' > "$tmp"
   printf ',%s}\n' "\"decision\":$dec" >> "$tmp"
-  # structural validation: balanced braces/quotes, real JSON parse when python3
-  # is available (belt and braces), decision readable back, change_id preserved.
   local o q qq
-  o=$(tr -cd '{' < "$tmp" | wc -c | tr -d ' ')
-  q=$(tr -cd '}' < "$tmp" | wc -c | tr -d ' ')
-  qq=$(tr -cd '"' < "$tmp" | wc -c | tr -d ' ')
-  if [[ "$o" != "$q" ]] || [[ $(( qq % 2 )) -ne 0 ]] \
-     || ! grep -q '"decision"' "$tmp" || ! grep -q '"change_id"' "$tmp" \
-     || [[ "$(grep -o '"decision"' "$tmp" | wc -l | tr -d ' ')" != "1" ]]; then
-    rm -f "$tmp"
-    echo "agent-gate: WARN — decision not written: rebuilt $f failed structural validation (P1-1)" >&2
-    return 1
+  o=$(tr -cd '{' < "$tmp" | wc -c | tr -d ' '); q=$(tr -cd '}' < "$tmp" | wc -c | tr -d ' '); qq=$(tr -cd '"' < "$tmp" | wc -c | tr -d ' ')
+  if [[ "$o" != "$q" ]] || [[ $(( qq % 2 )) -ne 0 ]] || ! grep -q '"decision"' "$tmp" || ! grep -q '"change_id"' "$tmp" || [[ "$(grep -o '"decision"' "$tmp" | wc -l | tr -d ' ')" != "1" ]]; then
+    rm -f "$tmp"; echo "agent-gate: WARN — decision not written: rebuilt $f failed structural validation (P1-1)" >&2; return 1
   fi
-  if has_real_python3; then
-    python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$tmp" >/dev/null 2>&1 || {
-      rm -f "$tmp"
-      echo "agent-gate: WARN — decision not written: rebuilt $f is not valid JSON (P1-1)" >&2
-      return 1
-    }
+  if has_real_python3 && ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$tmp" >/dev/null 2>&1; then
+    rm -f "$tmp"; echo "agent-gate: WARN — decision not written: rebuilt $f is not valid JSON (P1-1)" >&2; return 1
   fi
   mv -f "$tmp" "$f"
 }
@@ -1109,7 +1111,7 @@ plan_run() { # <id> <dry|write> [explain] — the only side-effecting entry poin
   [[ "$expl" == "explain" ]] && plan_explain "$id" "$dec"
   echo "plan: $dec"
   if [[ "$mode" == "write" ]]; then
-    if plan_write_json "$d/00-governance.json" "$dec"; then
+    if plan_write_json "$d/00-governance.json" "$dec" "$id"; then
       plan_append_intent "$d" "$dec"
       plan_log "$id" "$dec"
     fi
@@ -1340,7 +1342,7 @@ plan_consume_check() { # <id>
       && die "GATE-E147: $id decision is stale: diff_hash=$dec_hash, current=$cur — expected: re-run scripts/agent-gate plan $id after the last edit; allowed: PLAN_STRICT=0 (auto-refresh); fix: re-plan, then re-run; ref: CHG-127 G3"
     echo "agent-gate: decision refreshed for $id (stale diff_hash) (P2-2/G3)" >&2
     fresh=$(plan_json "$id")
-    plan_write_json "$d/00-governance.json" "$fresh" >/dev/null 2>&1 || true
+    plan_write_json "$d/00-governance.json" "$fresh" "$id" >/dev/null 2>&1 || true
     plan_log "$id" "$fresh"
     # measurable staleness (G16): one row per auto-refresh.
     mkdir -p "$repo_root/.agent-state" 2>/dev/null || true
@@ -1506,15 +1508,17 @@ validate_stop() {
     id=$(active_change_quiet)
     if [[ -n "$id" && -d "$(change_dir "$id")" ]]; then
       load_gate_cold
-      local ref delivery
+      local d ref delivery _rk=""
+      d=$(change_dir "$id")
       ref=$(_cold_review_commit "$id" code)
-      delivery=$(dp "$(change_dir "$id")" 09-changelog.md)
-      if [[ -n "$ref" ]] || { [[ -s "$delivery" ]] && grep -qE "$(anchor_re "$id")" "$delivery"; }; then
+      delivery=$(dp "$d" 09-changelog.md)
+      [[ -s "$d/00-governance.json" ]] && _rk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level 2>/dev/null || true)
+      if [[ -n "$ref" ]] || { [[ -s "$delivery" ]] && grep -qE "$(anchor_re "$id")" "$delivery"; } || [[ "$_rk" == "L3" && -n "$(_cold_review_commit "$id")" ]]; then
         validate_delivery "$id"
-        if [[ -n "$ref" ]]; then
-          _cold_hol_g6 "$(change_dir "$id")" "$id" "" ci
-        else
-          _cold_hol_g6 "$(change_dir "$id")" "$id" ""
+        if [[ -n "$ref" ]]; then _cold_hol_g6 "$d" "$id" "" ci; else _cold_hol_g6 "$d" "$id" ""; fi
+        if [[ -s "$d/00-governance.json" ]]; then
+          validate_mechanism_stop "$d"; validate_dimensional_stop "$d"
+          [[ -n "$ref" ]] && check_smoke_gate "$(git -c core.quotepath=false diff-tree --root --no-commit-id --name-only -r "$ref" 2>/dev/null || true)"
         fi
       fi
     fi
@@ -1741,9 +1745,10 @@ _is_behavior_req() { # <meta> <req-id> [rtvm-rows] — 有 rtvm 行的 REQ 只�
   [[ -n "$line" ]] || line=$(printf '%s\n' "$meta" | grep -m1 -E "$req" || true)
   [[ -n "$line" ]] && grep -qE '行为|状态变更|权限|缓存失效|计算口径|接口返回|持久化' <<< "$line"
 }
-_spec_criteria() { # <01-spec> <req-id> -> 该 REQ 的判据段（### 标题起，至下一 ### 或 落点/验收/预算约束 子项止）
-  awk -v r="$2" '$0 ~ "^###[[:space:]]*" r "([[:space:]]|$)" { f=1; next }
-    f && /^###[[:space:]]/ { f=0 }
+_spec_criteria() { # <01-spec> <req-id> -> 该 REQ 的判据段（### 标题或 v5 表格行）
+  awk -v r="$2" '$0 ~ "^#{2,4}[[:space:]]*" r "([[:space:]]|$)" { f=1; next }
+    $0 ~ "^\\|[[:space:]]*`?" r "`?[[:space:]]*\\|" { print; next }
+    f && /^#{2,4}[[:space:]]/ { f=0 }
     f && /^-[[:space:]]*\*\*[^*]*(落点|验收|预算约束)/ { f=0 }
     f { print }' "$1" 2>/dev/null
 }
@@ -1769,18 +1774,25 @@ _tc_map_check() { # <04-test-scripts.md> -> 空（全成立）或 "TC-x(理由) 
     n=$(printf '%s\n' "$decl" | awk 'NF { c++ } END { print c + 0 }')
     if [[ "$n" != "1" ]]; then out="$out $tc(映射声明 $n 条，须恰好 1 条)"; continue; fi
     if [[ "$decl" == 由既有断言* ]]; then
-      rest=${decl#由既有断言 }; loc=${rest%% *}; ln=${loc##*:}; file=${loc%:*}
-      name=${rest#*（断言名：}; name=${name%）}
+      rest="${decl#由既有断言}"; rest="${rest#"${rest%%[![:space:]]*}"}"; loc="${rest%% *}"; loc="${loc//\`/}"; ln="${loc##*:}"; file="${loc%:*}"
+      name="${rest#*（断言名：}"; name="${name%）}"
       if [[ ! -f "$root/$file" ]]; then out="$out $tc(文件不存在 $file)"
-      elif [[ ! "$ln" =~ ^[0-9]+$ ]] || [[ "$ln" -gt "$(wc -l < "$root/$file")" ]]; then out="$out $tc(行号越界 $file:$ln)"
+      elif [[ ! "$ln" =~ ^[0-9]+$ || "$ln" -lt 1 ]] || [[ "$ln" -gt "$(wc -l < "$root/$file")" ]]; then out="$out $tc(行号越界 $file:$ln)"
       else
+        local _prev=""; [[ "$ln" -gt 1 ]] && _prev=$(sed -n "$((ln-1))p" "$root/$file")
         src=$(sed -n "${ln}p" "$root/$file"); first=$(awk '{ print $1 }' <<< "$src")
-        arg=$(awk '{ if (match($0, /"[^"]*"/)) print substr($0, RSTART + 1, RLENGTH - 2) }' <<< "$src")
-        if [[ "$first" != "report" && "$first" != "check_output" ]]; then out="$out $tc($file:$ln 非 report/check_output 断言调用)"
-        elif [[ "$arg" != "$name" ]]; then out="$out $tc(断言名不逐字命中 $file:$ln)"; fi
+        if [[ "$file" == tests/suites/*.sh || "$file" == tests/audit-*.sh ]]; then
+          arg=$(awk '{ if (match($0, /"[^"]*"/)) print substr($0, RSTART + 1, RLENGTH - 2) }' <<< "$src")
+          if [[ "$first" != "report" && "$first" != "check_output" ]]; then out="$out $tc($file:$ln 非 report/check_output 断言调用)"
+          elif [[ "$arg" != "$name" ]]; then out="$out $tc(断言名不逐字命中 $file:$ln)"; fi
+        elif ! grep -qE '^[[:space:]]*((report|check_output|it|test|describe|expect|TEST(_[A-Z]+)?|Check|Should)([^A-Za-z0-9_]|$)|assert[A-Za-z0-9_]*([^A-Za-z0-9_]|$)|def[[:space:]]+test_|func[[:space:]]+Test|@Test([^A-Za-z0-9_]|$)|#\[test\])' <<< "$src" && ! grep -qE '^[[:space:]]*(@Test([^A-Za-z0-9_]|$)|#\[test\])' <<< "$_prev"; then
+          out="$out $tc($file:$ln 非测试/断言调用)"
+        elif [[ -z "$name" ]] || ! grep -qF -- "$name" <<< "$src"; then
+          out="$out $tc(断言名不逐字命中 $file:$ln)"
+        fi
       fi
     else
-      file=${decl#新增断言 }
+      file="${decl#新增断言}"; file="${file#"${file%%[![:space:]]*}"}"; file="${file%%[[:space:]（(]*}"; file="${file//\`/}"
       [[ -s "$root/$file" ]] || out="$out $tc(新增断言文件不存在或为空 $file)"
     fi
   done < <(awk '
@@ -1808,7 +1820,12 @@ validate_anti_fake_tests() { # <change-dir> — 逐 TC 机校（REQ-1798）+ beh
   local d="$1" tf="" meta="" map="" tc blk layer cmd assoc hits n bad="" breqs="" req rows="" err="" hint=""
   local runf="$(dp "$d" 05-test-results.md)"
   if [[ -s "$d/rtvm.json" ]]; then rows=$(_rtvm_behavior_rows < "$d/rtvm.json"); fi
-  err="$(_behavior_gate_errors "$d" "$rows")$(_tc_map_check "$(dp "$d" 04-test-scripts.md)")"
+  local _aft_risk="" _aft_id="${2:-$(basename "$d")}"; [[ -z "${2:-}" ]] && is_batch_dir "$d" && _aft_id=$(change_ids_in_dir "${d%/}" 2>/dev/null | head -n 1 || true)
+  [[ -s "$d/00-governance.json" ]] && _aft_risk=$(json_field "$(gov_record "$d/00-governance.json" "$_aft_id" 2>/dev/null || true)" risk_level)
+  err="$(_behavior_gate_errors "$d" "$rows")"
+  if ! { is_v5_core_layout "$d" && [[ "$_aft_risk" == L0 || "$_aft_risk" == L1 ]]; }; then
+    err="${err}$(_tc_map_check "$(dp "$d" 04-test-scripts.md)")"
+  fi
   if [[ -s "$d/03-verify.md" ]]; then tf="$d/03-verify.md"
   elif [[ -s "$d/04-test-scripts.md" ]]; then tf="$d/04-test-scripts.md"; fi
   if [[ -n "$tf" ]] && grep -qE 'TC-[0-9]+' "$tf" 2>/dev/null; then

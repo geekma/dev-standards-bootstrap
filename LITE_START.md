@@ -22,8 +22,8 @@ bash ~/.dev-standards-bootstrap/dev-standards-bootstrap/scripts/install.sh --fro
 ## 2. 日常 5 条命令（4 分钟跑通首个变更）
 
 ```bash
-# 1. 运行前预检当前仓库与客户端环境
-scripts/agent-gate preflight
+# 1. 运行前体检当前仓库、脚本与客户端接线状态
+scripts/agent-gate doctor --json
 
 # 2. 查看下一步唯一推荐动作（机器/人类可读）
 scripts/agent-gate next --json

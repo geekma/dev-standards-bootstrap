@@ -45,8 +45,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Derive eval cases (verify input face)
-        run: bash scripts/eval-cases --verify
+      - name: Derive eval cases (verify input face & generate ledger)
+        run: bash scripts/eval-cases --verify && bash scripts/eval-cases
 
       - name: Rescore
         id: rescore
@@ -65,8 +65,10 @@ jobs:
           path: .agent-state/eval-score-receipt.json
           if-no-files-found: warn
 
-      - name: Drift alert
-        if: steps.rescore.outputs.rc == '1'
+      - name: Drift or error alert
+        if: steps.rescore.outputs.rc != '0'
+        env:
+          RESCORE_RC: ${{ steps.rescore.outputs.rc }}
         run: |
-          echo "::warning::reviewer rescore drift detected — re-baseline with 'bash scripts/eval-rescore --update-baseline' after review (standards §2.17.4)"
+          echo "::warning::reviewer rescore drift or execution error (rc=$RESCORE_RC) — inspect logs or re-baseline with 'bash scripts/eval-rescore --update-baseline' after review (standards §2.17.4)"
           exit 1

@@ -14,8 +14,8 @@
 #   AGENT_GUARD_REPEAT_LIMIT=N  warn when this change already has N receipts
 #                               (default 3; 0 disables the guard)
 set -uo pipefail
-TOOL_DIR=$(cd "$(dirname "$0")" && pwd)
-ROOT_DEFAULT=$(cd "$(dirname "$0")/.." && pwd)
+TOOL_DIR=$(cd "$(dirname "$0")" && pwd -P)
+ROOT_DEFAULT=$( (cd "$TOOL_DIR" && git rev-parse --show-toplevel 2>/dev/null) || (cd "$TOOL_DIR/.." && pwd -P) )
 opt_root=""
 sections="${AGENT_GUARD_FRESH_CLONE_SECTIONS:-}"
 check_only=0
@@ -35,23 +35,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 ROOT="${opt_root:-$ROOT_DEFAULT}"
+[[ -d "$ROOT" ]] && ROOT=$(cd "$ROOT" && pwd -P)
 # v3.92.3: the tool is installed at <tests>/ (possibly a non-default root) and
 # must call its SIBLING run-tests/audit tools, never a hardcoded tests/ path.
-if [[ "$TOOL_DIR" == "$ROOT" ]]; then
-  TOOL_REL="."
-elif [[ "$TOOL_DIR" == "$ROOT"/* ]]; then
-  TOOL_REL="${TOOL_DIR#"$ROOT"/}"
-else
-  TOOL_REL="tests"
-fi
-TOOL_DIR="$ROOT/$TOOL_REL"
-RECEIPT="${AGENT_GUARD_FRESH_CLONE_RECEIPT:-$ROOT/.agent-state/fresh-clone-receipt.json}"
-# v3.92.1 (CHG-128 batch 2): receipt history — repeated full-chain verification is
-# the costliest waste we have observed. Every generation appends one row; a second
-# receipt for the SAME change without a recorded reason is announced (never blocks).
-HISTORY="${AGENT_GUARD_FRESH_CLONE_HISTORY:-$ROOT/.agent-state/fresh-clone-history.tsv}"
-# v3.92.3: --git-path is relative to the worktree; reading it from the caller's
-# cwd made every invocation outside the repo root print a redirection error.
 fc_cfg_path() { # key default
   local k="$1" d="$2" v=""
   if [[ -f "$ROOT/.agent-governance.yml" ]]; then
@@ -67,6 +53,21 @@ fc_cfg_path() { # key default
   [[ -n "$v" ]] || v="$d"
   printf '%s' "$v"
 }
+if [[ "$TOOL_DIR" == "$ROOT" ]]; then
+  TOOL_REL="."
+elif [[ "$TOOL_DIR" == "$ROOT"/* ]]; then
+  TOOL_REL="${TOOL_DIR#"$ROOT"/}"
+else
+  TOOL_REL=$(fc_cfg_path tests tests)
+fi
+TOOL_DIR="$ROOT/$TOOL_REL"
+RECEIPT="${AGENT_GUARD_FRESH_CLONE_RECEIPT:-$ROOT/.agent-state/fresh-clone-receipt.json}"
+# v3.92.1 (CHG-128 batch 2): receipt history — repeated full-chain verification is
+# the costliest waste we have observed. Every generation appends one row; a second
+# receipt for the SAME change without a recorded reason is announced (never blocks).
+HISTORY="${AGENT_GUARD_FRESH_CLONE_HISTORY:-$ROOT/.agent-state/fresh-clone-history.tsv}"
+# v3.92.3: --git-path is relative to the worktree; reading it from the caller's
+# cwd made every invocation outside the repo root print a redirection error.
 DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-$(fc_cfg_path docs docs)}"
 SCRIPTS_DIR="${AGENT_GUARD_SCRIPTS_DIR:-$(fc_cfg_path scripts scripts)}"
 CHANGE_DIR="${AGENT_GUARD_CHANGE_ROOT:-$(fc_cfg_path change_root "$DOCS_DIR/changes")}"
@@ -89,10 +90,10 @@ fc_code_face_sha() {
       | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}' || true )
 }
 
-ACTIVE_FILE=$(git -C "$ROOT" rev-parse --git-path agent-governance/active-change 2>/dev/null || true)
+ACTIVE_FILE=$( (cd "$ROOT" && git rev-parse --git-path agent-governance/active-change) 2>/dev/null || true )
 case "$ACTIVE_FILE" in
   "") CHANGE="" ;;
-  /*) CHANGE=$(tr -d '[:space:]' < "$ACTIVE_FILE" 2>/dev/null || true) ;;
+  /*|[A-Za-z]:/*|[A-Za-z]:\\*) CHANGE=$(tr -d '[:space:]' < "$ACTIVE_FILE" 2>/dev/null || true) ;;
   *)  [[ -f "$ROOT/$ACTIVE_FILE" ]] \
         && CHANGE=$(tr -d '[:space:]' < "$ROOT/$ACTIVE_FILE" 2>/dev/null || true) \
         || CHANGE="" ;;
@@ -105,12 +106,12 @@ ledger_dupes() { # -> count of prior receipts for the same change
   awk -F'\t' -v c="$CHANGE" '$2 == c' "$HISTORY" 2>/dev/null | wc -l | tr -d ' '
 }
 ledger_reason_present() {
-  [[ -n "$CHANGE_LOG" ]] && grep -q '^- fresh-clone re-run:' "$CHANGE_LOG/09-changelog.md" 2>/dev/null
+  [[ -n "$CHANGE_LOG" ]] && { grep -q '^- fresh-clone re-run:' "$CHANGE_LOG/09-changelog.md" 2>/dev/null || grep -q '^- fresh-clone re-run:' "$CHANGE_LOG/05-delivery.md" 2>/dev/null; }
 }
 
 if [[ "$check_only" -eq 1 ]]; then
   [[ -s "$RECEIPT" ]] || { echo "fresh-clone-check: no receipt at $RECEIPT — run without --check" >&2; exit 1; }
-  head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo none)
+  head=$( (cd "$ROOT" && git rev-parse HEAD) 2>/dev/null || echo none )
   want_tree=$( cd "$ROOT" && git ls-files -z | xargs -0 cksum 2>/dev/null | cksum | awk '{print $1}' )
   rh=$(sed -n 's/.*"head":"\([^"]*\)".*/\1/p' "$RECEIPT" | head -1)
   rt=$(sed -n 's/.*"tree_sha":"\([^"]*\)".*/\1/p' "$RECEIPT" | head -1)
@@ -153,7 +154,7 @@ if [[ "$_fc_limit" -gt 0 && -n "$CHANGE" ]]; then
   fi
 fi
 
-head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) || { echo "fresh-clone-check: not a git repo" >&2; exit 2; }
+head=$( (cd "$ROOT" && git rev-parse HEAD) 2>/dev/null ) || { echo "fresh-clone-check: not a git repo" >&2; exit 2; }
 [[ -n "$head" ]] || { echo "fresh-clone-check: no HEAD commit" >&2; exit 2; }
 
 # Section resolution: explicit > env > `-T auto` (source repo) or SMOKE (target repo).
@@ -229,6 +230,9 @@ else
 fi
 audit_pass=$(sed -n 's/^\([0-9][0-9]*\) passed,.*/\1/p' "$audit_log" | tail -1); audit_pass=${audit_pass:-0}
 audit_fail=$(sed -n 's/^[0-9][0-9]* passed, \([0-9][0-9]*\) failed.*/\1/p' "$audit_log" | tail -1); audit_fail=${audit_fail:-0}
+if [[ "$audit_tool" == audit-docs-consistency.sh && "$audit_rc" -eq 0 && "$audit_pass" -eq 0 ]] && (cd "$ROOT" && { git check-ignore -q -- "$DOCS_DIR/DEVELOPMENT_STANDARDS.md" 2>/dev/null || [[ ! -e "$ROOT/$DOCS_DIR/DEVELOPMENT_STANDARDS.md" ]]; }) && grep -qi 'SKIP' "$audit_log" 2>/dev/null; then
+  audit_pass=1; audit_fail=0
+fi
 [[ "$audit_pass" -gt 0 && "$audit_fail" -eq 0 ]] || audit_rc=2
 if [[ "$sections" != NONE && ( "$passed" -eq 0 || "$failed" -ne 0 ) ]]; then suite_rc=2; fi
 

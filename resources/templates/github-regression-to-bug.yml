@@ -45,29 +45,43 @@ jobs:
         id: failing
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -eu
-          names=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}/jobs" \
+          names=$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs" \
             --jq '[.jobs[] | select(.conclusion=="failure") | .name] | unique | join(",")')
           [[ -n "$names" ]] || names="unknown-failure"
           echo "names=$names" >> "$GITHUB_OUTPUT"
 
       - name: Scaffold six-piece skeleton (bug-autointent handles rate limiting)
         env:
+          GH_TOKEN: ${{ github.token }}
           BUG_SOURCE: ci-regression
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           FAILING: ${{ steps.failing.outputs.names }}
           AUTOBUG_WINDOW: ${{ vars.AGENT_GUARD_AUTOBUG_WINDOW }}
         run: |
           set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          docs_dir=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+docs:[[:space:]]*([^#]*).*$/\1/p' .agent-governance.yml 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+          docs_dir="${docs_dir:-docs}"
+          bugs_root=$(sed -nE "s/^[[:space:]]*bugs_root:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+          bugs_root="${bugs_root:-$docs_dir/bugs}"
+          if git check-ignore -q -- "${bugs_root}/01-diagnosis.md" 2>/dev/null; then
+            echo "regression-to-bug: ${bugs_root} is gitignored; skipping PR creation" >&2; exit 0
+          fi
           branch="autobug/$(date -u +%Y%m%d%H%M%S)"
           git checkout -b "$branch"
           bash scripts/bug-autointent \
+            --bugs-root "$bugs_root" \
             --source "$BUG_SOURCE" \
             --failing "$FAILING" \
             --run-url "$RUN_URL" \
             ${AUTOBUG_WINDOW:+--window "$AUTOBUG_WINDOW"}
-          git add docs/bugs docs/bugfix-log.md
+          git add "$bugs_root"
+          [ -f "$docs_dir/bugfix-log.md" ] && git add "$docs_dir/bugfix-log.md" || true
           git commit -m "autobug: defect skeleton from regression (fingerprint rate-limited)"
           git push origin "$branch"
           gh pr create --title "autobug: regression defect skeleton ($FAILING)" --body \

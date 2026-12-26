@@ -50,9 +50,9 @@ esac
 
 _SP_SCRIPT_DIR=$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo "")
 if [[ -n "$_SP_SCRIPT_DIR" && "$(basename "$(dirname "$_SP_SCRIPT_DIR")")/$(basename "$_SP_SCRIPT_DIR")" == "resources/templates" ]]; then
-  ROOT=$(cd "$_SP_SCRIPT_DIR/../.." 2>/dev/null && pwd || echo "")
+  ROOT=$(git rev-parse --show-toplevel 2>/dev/null || (cd "$_SP_SCRIPT_DIR/../.." 2>/dev/null && pwd) || echo "")
 elif [[ -n "$_SP_SCRIPT_DIR" ]]; then
-  ROOT=$(cd "$_SP_SCRIPT_DIR/.." 2>/dev/null && pwd || echo "")
+  ROOT=$( (cd "$_SP_SCRIPT_DIR" && git rev-parse --show-toplevel 2>/dev/null) || (cd "$_SP_SCRIPT_DIR/.." 2>/dev/null && pwd) || echo "" )
 else
   ROOT=""
 fi
@@ -349,40 +349,35 @@ fi
 sp_closed_chg_guard() { # <chg-id> <chg-dir>
   command -v git >/dev/null 2>&1 || return 0
   git rev-parse --git-dir >/dev/null 2>&1 || return 0
-  local cid="$1" d="$2" allowlisted="" _allow
-  _rbase=".agent-state/reopened-changes.tsv"
-  [[ -s "$_rbase" ]] && grep -qE "^${cid}[[:space:]]" "$_rbase" 2>/dev/null && return 0
-  [[ -s "$ROOT/$_rbase" ]] && grep -qE "^${cid}[[:space:]]" "$ROOT/$_rbase" 2>/dev/null && return 0
-  local _allow=""
-  for _allow in "$ROOT/$BUGS_ROOT/.gate-allowlist" "$BUGS_ROOT/.gate-allowlist" "$CHANGE_ROOT/.gate-allowlist"; do
-    [[ -s "$_allow" ]] && break
+  local cid="$1" d="$2" allowlisted="" _allow _rbase=".agent-state/reopened-changes.tsv"
+  for _rb in "$_rbase" "$ROOT/$_rbase"; do
+    [[ -s "$_rb" ]] && awk -F'\t' -v id="$cid" '$1==id {open=($4!="closed")} END {exit !open}' "$_rb" 2>/dev/null && return 0
   done
-  # allowlist row shapes: 'A20 <id>' or 'A20 <id> <reason…>' (space or tab sep)
-  if [[ -n "$_allow" && -s "$_allow" ]]; then
+  for _allow in "$ROOT/$BUGS_ROOT/.gate-allowlist" "$BUGS_ROOT/.gate-allowlist" "$ROOT/$CHANGE_ROOT/.gate-allowlist" "$CHANGE_ROOT/.gate-allowlist"; do
+    [[ -s "$_allow" ]] || continue
     grep -vE '^[[:space:]]*(#|$)' "$_allow" 2>/dev/null \
-      | awk '{print $1"\t"$2}' | grep -Fx "A20	$cid" >/dev/null 2>&1 && allowlisted=1
-  fi
+      | awk '{print $1"\t"$2}' | grep -Fx "A20	$cid" >/dev/null 2>&1 && { allowlisted=1; break; }
+  done
   [[ -n "$allowlisted" ]] && return 0
-  local closed=0
-  # batch branch mirrors check_closed_chg_lock() batch criteria: a committed
-  # batch closes ALL its members — either the member's anchor is in the batch's
-  # committed 09/05, or the batch dir itself is addressed by this id.
-  if [[ "$(basename "$d")" =~ ^BATCH-[0-9]{8}$ ]]; then
+  local closed=0 _rel="$d"
+  [[ "$_rel" == "$ROOT"/* ]] && _rel="${_rel#"$ROOT"/}"
+  _rel="${_rel#./}"
+  if [[ "$(basename "$_rel")" =~ ^BATCH-[0-9]{8}$ ]]; then
     local _batch_closed=0
-    if git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null; then
-      git show "HEAD:$d/09-changelog.md" 2>/dev/null | grep -qE "^##[[:space:]]+$cid([[:space:]]|\$)" && _batch_closed=1
-      [[ "$(basename "$d")" == "$cid" ]] && _batch_closed=1
+    if (cd "$ROOT" && git cat-file -e "HEAD:$_rel/09-changelog.md" 2>/dev/null); then
+      (cd "$ROOT" && git show "HEAD:$_rel/09-changelog.md" 2>/dev/null) | grep -qE "^##[[:space:]]+$cid([[:space:]]|\$)" && _batch_closed=1
+      [[ "$(basename "$_rel")" == "$cid" ]] && _batch_closed=1
     fi
-    if [[ "$_batch_closed" -eq 0 ]] && git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null; then
-      git show "HEAD:$d/05-delivery.md" 2>/dev/null | grep -qE "^##[[:space:]]+$cid([[:space:]]|\$)" && _batch_closed=1
-      [[ "$(basename "$d")" == "$cid" ]] && _batch_closed=1
+    if [[ "$_batch_closed" -eq 0 ]] && (cd "$ROOT" && git cat-file -e "HEAD:$_rel/05-delivery.md" 2>/dev/null); then
+      (cd "$ROOT" && git show "HEAD:$_rel/05-delivery.md" 2>/dev/null) | grep -qE "^##[[:space:]]+$cid([[:space:]]|\$)" && _batch_closed=1
+      [[ "$(basename "$_rel")" == "$cid" ]] && _batch_closed=1
     fi
     [[ "$_batch_closed" -eq 1 ]] || return 0
     closed=1
-  elif git cat-file -e "HEAD:$d/09-changelog.md" 2>/dev/null; then
+  elif (cd "$ROOT" && git cat-file -e "HEAD:$_rel/09-changelog.md" 2>/dev/null); then
     closed=1
-  elif git cat-file -e "HEAD:$d/05-delivery.md" 2>/dev/null \
-    && git show "HEAD:$d/05-delivery.md" 2>/dev/null | grep -qE "^##[[:space:]]+$cid([[:space:]]|$)"; then
+  elif (cd "$ROOT" && git cat-file -e "HEAD:$_rel/05-delivery.md" 2>/dev/null) \
+    && (cd "$ROOT" && git show "HEAD:$_rel/05-delivery.md" 2>/dev/null) | grep -qE "^##[[:space:]]+$cid([[:space:]]|$)"; then
     closed=1
   fi
   [[ "$closed" -eq 1 ]] || return 0
@@ -418,7 +413,14 @@ elif [[ "$stamp_bug" == true ]]; then
   targets=("$CHG_DIR"/*.md)
   default_target=false
 else
-  targets=("$CHG_DIR/04.5-coding-record.md")
+  if [[ ! -f "$CHG_DIR/04.5-coding-record.md" && -f "$CHG_DIR/01-brief.md" ]]; then
+    targets=()
+    [[ -f "$CHG_DIR/03-verify.md" ]] && targets+=("$CHG_DIR/03-verify.md")
+    [[ -f "$CHG_DIR/05-delivery.md" ]] && targets+=("$CHG_DIR/05-delivery.md")
+    [[ "${#targets[@]}" -gt 0 ]] || targets=("$CHG_DIR/01-brief.md")
+  else
+    targets=("$CHG_DIR/04.5-coding-record.md")
+  fi
   default_target=true
 fi
 

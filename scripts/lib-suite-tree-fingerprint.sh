@@ -48,9 +48,13 @@ suite_tree_fingerprint() {
   local repo="$1"; shift
   local claims=("$@") tmpdir out
   tmpdir=$(mktemp -d 2>/dev/null) || { printf ''; return 0; }
+  local _idx="$tmpdir/idx"
+  case "${AGENT_GUARD_FORCE_OS:-$(uname -s 2>/dev/null || echo unknown)}" in
+    MINGW*|MSYS*|CYGWIN*) command -v cygpath >/dev/null 2>&1 && _idx=$(cygpath -m "$_idx" 2>/dev/null || echo "$_idx") ;;
+  esac
   out=$( cd "$repo" 2>/dev/null || exit 1
          git rev-parse -q --verify HEAD >/dev/null 2>&1 || exit 1
-         export GIT_INDEX_FILE="$tmpdir/idx"
+         export GIT_INDEX_FILE="$_idx"
          git read-tree HEAD 2>/dev/null || exit 1
          git add -A -- 2>/dev/null || exit 1
          if (( ${#claims[@]} )); then

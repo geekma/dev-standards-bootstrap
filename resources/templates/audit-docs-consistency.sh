@@ -106,49 +106,6 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 ROOT="${ROOT:-$(pwd)}"
-
-# v4.25 --fix auto-repair mode: stamp provenance & backfill P10-change-ledger.md
-if [[ "$fix_mode" -eq 1 ]]; then
-  _af=$(git -C "$ROOT" rev-parse --git-path agent-governance/active-change 2>/dev/null || true)
-  [[ -n "$_af" && "$_af" != /* ]] && _af="$ROOT/$_af"
-  if [[ -s "$_af" ]]; then
-    _cid=$(tr -d '[:space:]' < "$_af" 2>/dev/null || true)
-    if [[ -n "$_cid" ]]; then
-      if [[ -x "$ROOT/scripts/stamp-provenance.sh" ]]; then
-        ( cd "$ROOT" && scripts/stamp-provenance.sh --all "$_cid" >/dev/null 2>&1 ) && echo "audit --fix: stamped provenance for $_cid"
-      fi
-      _cr="${AGENT_GUARD_CHANGE_ROOT:-$(sed -nE 's/^[[:space:]]*change_root:[[:space:]]*([^#]*).*$/\1/p' "$ROOT/.agent-governance.yml" 2>/dev/null | head -1 | tr -d '[:space:]"')}"
-      [[ -n "$_cr" ]] || _cr="docs/changes"; _cr="${_cr%"${_cr##*[!/]}"}"   # strip every trailing slash
-      [[ "$_cr" == /* ]] || _cr="$ROOT/$_cr"
-      _p10="${_cr%/changes}/project/P10-change-ledger.md"
-      [[ -s "$_p10" ]] || echo "audit --fix: ledger $_p10 not found — create it or fix change_root (no row appended)" >&2
-      if [[ -s "$_p10" ]] && ! grep -qF "| $_cid |" "$_p10" 2>/dev/null; then
-        printf '| %s | %s | auto-recorded | - |\n' "$_cid" "$(date -u +%Y-%m-%d 2>/dev/null || echo unknown)" >> "$_p10" 2>/dev/null && echo "audit --fix: appended $_cid to P10-change-ledger.md"
-      fi
-    fi
-  fi
-fi
-
-if [[ -n "$since_ref" ]]; then
-  # An unresolvable ref must never read as "nothing changed" (review CHG-123 #3).
-  if ! git -C "$ROOT" rev-parse --verify -q "$since_ref^{commit}" >/dev/null 2>&1; then
-    echo "audit: --since ref '$since_ref' does not resolve — fix the ref, or omit the flag for a full audit" >&2
-    exit 2
-  fi
-  _changed=$( { git -C "$ROOT" diff --name-only "$since_ref"; git -C "$ROOT" ls-files --others --exclude-standard; } 2>/dev/null || true )
-  if [[ -z "$_changed" ]]; then
-    echo "since: no changed files (tracked or untracked) vs $since_ref — nothing to audit (declared no-op)"
-    exit 0
-  fi
-  _subject_hit=$(printf '%s\n' "$_changed" | grep -cE '^(README|SKILL|resources/|scripts/|tests/(run-tests|audit)|\.agent-governance\.yml)' || true)
-  if [[ "$_subject_hit" -eq 0 ]]; then
-    echo "since: $(printf '%s\n' "$_changed" | grep -c . ) changed file(s) vs $since_ref, none in this audit's subject (README/SKILL/resources/scripts/tests/yml) — declared no-op"
-    echo "since-uncovered: whole-repo sweeps (G-group inventory) were NOT run — use the full audit before release"
-    exit 0
-  fi
-  echo "since: $_subject_hit subject file(s) changed vs $since_ref — running the full audit (incremental narrowing is never silent)"
-fi
-
 _ADC_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 for _gp in "$_ADC_SELF_DIR/lib-gov-paths.sh" "$_ADC_SELF_DIR/../resources/templates/lib-gov-paths.sh" "${ROOT:-.}/scripts/lib-gov-paths.sh" "${ROOT:-.}/resources/templates/lib-gov-paths.sh"; do
   [[ -f "$_gp" ]] && { . "$_gp"; break; }
@@ -164,6 +121,52 @@ cfg_path() { # key default
   printf '%s' "${v:-$d}"
 }
 DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs docs)}"; DOCS_DIR="${DOCS_DIR%"${DOCS_DIR##*[!/]}"}"   # strip every trailing slash
+SCRIPTS_DIR="${AGENT_GUARD_SCRIPTS_DIR:-$(cfg_path scripts scripts)}"; SCRIPTS_DIR="${SCRIPTS_DIR%"${SCRIPTS_DIR##*[!/]}"}"
+TESTS_DIR="${AGENT_GUARD_TESTS_DIR:-$(cfg_path tests tests)}"; TESTS_DIR="${TESTS_DIR%"${TESTS_DIR##*[!/]}"}"
+
+# v4.25 --fix auto-repair mode: stamp provenance & backfill P10-change-ledger.md
+if [[ "$fix_mode" -eq 1 ]]; then
+  _af=$( (cd "$ROOT" && git rev-parse --git-path agent-governance/active-change 2>/dev/null) || true )
+  [[ -n "$_af" && "$_af" != /* ]] && _af="$ROOT/$_af"
+  if [[ -s "$_af" ]]; then
+    _cid=$(tr -d '[:space:]' < "$_af" 2>/dev/null || true)
+    if [[ -n "$_cid" ]]; then
+      if [[ -x "$ROOT/$SCRIPTS_DIR/stamp-provenance.sh" ]]; then
+        ( cd "$ROOT" && "$SCRIPTS_DIR/stamp-provenance.sh" --all "$_cid" >/dev/null 2>&1 ) && echo "audit --fix: stamped provenance for $_cid"
+      fi
+      _cr="${AGENT_GUARD_CHANGE_ROOT:-$(cfg_path change_root "")}"; _cr="${_cr%"${_cr##*[!/]}"}"
+      _dr="${AGENT_GUARD_DOCS_DIR:-$(cfg_path docs "")}"; _dr="${_dr%"${_dr##*[!/]}"}"
+      _p10="${_dr:-${_cr:+${_cr%/changes}}}"
+      _p10="${_p10:-docs}/project/P10-change-ledger.md"
+      [[ "$_p10" == /* ]] || _p10="$ROOT/$_p10"
+      [[ -s "$_p10" ]] || echo "audit --fix: ledger $_p10 not found — create it or fix paths.docs (no row appended)" >&2
+      if [[ -s "$_p10" ]] && ! grep -qF "| $_cid |" "$_p10" 2>/dev/null; then
+        printf '| %s | %s | auto-recorded | - |\n' "$_cid" "$(date -u +%Y-%m-%d 2>/dev/null || echo unknown)" >> "$_p10" 2>/dev/null && echo "audit --fix: appended $_cid to P10-change-ledger.md"
+      fi
+    fi
+  fi
+fi
+
+if [[ -n "$since_ref" ]]; then
+  # An unresolvable ref must never read as "nothing changed" (review CHG-123 #3).
+  if ! (cd "$ROOT" && git rev-parse --verify -q "$since_ref^{commit}" >/dev/null 2>&1); then
+    echo "audit: --since ref '$since_ref' does not resolve — fix the ref, or omit the flag for a full audit" >&2
+    exit 2
+  fi
+  _changed=$( (cd "$ROOT" && { git diff --name-only "$since_ref"; git ls-files --others --exclude-standard; }) 2>/dev/null || true )
+  if [[ -z "$_changed" ]]; then
+    echo "since: no changed files (tracked or untracked) vs $since_ref — nothing to audit (declared no-op)"
+    exit 0
+  fi
+  _subject_hit=$(printf '%s\n' "$_changed" | grep -cE "^(README|SKILL|AGENTS\.md|${DOCS_DIR}/(DEVELOPMENT_STANDARDS|STANDARDS_CHANGELOG|METHODOLOGY|STAGE_PLAYBOOK|CLAUSE_REGISTRY|bugfix-log)\.md|resources/|${SCRIPTS_DIR}/|${TESTS_DIR}/(run-tests|audit)|\.agent-governance\.yml)" || true)
+  if [[ "$_subject_hit" -eq 0 ]]; then
+    echo "since: $(printf '%s\n' "$_changed" | grep -c . ) changed file(s) vs $since_ref, none in this audit's subject (README/SKILL/resources/scripts/tests/yml) — declared no-op"
+    echo "since-uncovered: whole-repo sweeps (G-group inventory) were NOT run — use the full audit before release"
+    exit 0
+  fi
+  echo "since: $_subject_hit subject file(s) changed vs $since_ref — running the full audit (incremental narrowing is never silent)"
+fi
+
 DOCS="$ROOT/$DOCS_DIR"
 STD="${AGENT_GUARD_STD_FILE:-$DOCS/DEVELOPMENT_STANDARDS.md}"
 AGENTS="$ROOT/AGENTS.md"
@@ -189,7 +192,7 @@ BUGS_DIR="${AGENT_GUARD_BUGS_ROOT:-$(cfg_path bugs_root "$DOCS_DIR/bugs")}"; BUG
 INC_ALLOWED_NL=""
 if [[ "$incremental" -eq 1 && -d "$CHANGES" ]]; then
   inc_active=""
-  inc_af=$(git -C "$ROOT" rev-parse --git-path agent-governance/active-change 2>/dev/null || true)
+  inc_af=$( (cd "$ROOT" && git rev-parse --git-path agent-governance/active-change 2>/dev/null) || true )
   case "$inc_af" in
     "") inc_af="" ;;
     /*) ;;
@@ -1139,11 +1142,11 @@ fi
 # 的废止标记 = 只废未清，FAIL 并列行。「加一删一」预算本身是政策层
 # （MAINTAINER §5.2，B 层），不在此机校（防过度设计，METHODOLOGY M2）。
 g10_bad=0; g10_hits=0
-for f10 in "$STD" "$ROOT/$DOCS_DIR/AGENTS.md"; do
+for f10 in "$STD" "$AGENTS"; do
   [[ -f "$f10" ]] || continue
   while IFS= read -r l10; do
     g10_hits=$((g10_hits+1))
-    grep -qE 'v3\.[0-9]' <<< "$l10" \
+    grep -qE 'v[3-9]\.[0-9]' <<< "$l10" \
       || { g10_bad=$((g10_bad+1)); echo "     G10 废止标记缺版本指向: $(basename "$f10"): $(printf '%s' "$l10" | cut -c1-72)"; }
   done < <(grep -Fn "废止" "$f10" 2>/dev/null | sed 's/^[0-9]*://')
 done
@@ -1167,12 +1170,13 @@ if [[ -d "$CHANGES" ]]; then
     if ! grep -qE 'UJ-[0-9A-Za-z]+' "$spec_" 2>/dev/null || [[ ! -s "$cd_/03.6-ui-spec.md" ]]; then
       g11_bad=$((g11_bad+1)); echo "     G11 $(basename "$cd_") ui_change:true 但缺 UJ-xxx 或 03.6-ui-spec.md"
     fi
-    if [[ -s "$cd_/07-review-report.md" ]]; then
-      if ! { grep -q "用户可用性验收" "$cd_/07-review-report.md" && grep -q "建议人类走查" "$cd_/07-review-report.md"; }; then
-        g12_bad=$((g12_bad+1)); echo "     G12 $(basename "$cd_") ui_change:true 但 07 缺用户可用性验收/人类走查行"
+    _rv12="$cd_/07-review-report.md"; [[ -s "$_rv12" ]] || _rv12="$cd_/04-review.md"
+    if [[ -s "$_rv12" ]]; then
+      if ! { grep -q "用户可用性验收" "$_rv12" && grep -q "建议人类走查" "$_rv12"; }; then
+        g12_bad=$((g12_bad+1)); echo "     G12 $(basename "$cd_") ui_change:true 但 $(basename "$_rv12") 缺用户可用性验收/人类走查行"
       fi
     fi
-  done < <(grep -rlE 'ui_change.*true' "$CHANGES"/*/01-spec.md 2>/dev/null || true)
+  done < <(grep -rlE 'ui_change.*true' "$CHANGES"/*/01-spec.md "$CHANGES"/*/01-brief.md 2>/dev/null || true)
 fi
 if [[ "$g_ui" -gt 0 ]]; then
   report "G11 UI-change requirements carry UJ + 03.6-ui-spec (v3.67.0)" 0 "$g11_bad"
@@ -1236,7 +1240,7 @@ g16_re_escape() { printf '%s' "$1" | sed 's/[.[\*^$]/\\&/g'; }
 g16_files=""
 g16_active=""
 g16_state="clean"   # clean | dirty | accounted | non-git
-if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if (cd "$ROOT" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
   g16_docs_re=$(g16_re_escape "$DOCS_DIR")
   g16_scripts_re=$(g16_re_escape "$(cfg_path scripts scripts)")
   g16_tests_re=$(g16_re_escape "$(cfg_path tests tests)")
@@ -1250,11 +1254,11 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   fi
   g16_non_code_re="^(${g16_docs_re}/|\\.github/|${g16_githooks_re}/|README|AGENTS\\.md|AGENTS\\.lite\\.md|CLAUDE\\.md|GEMINI\\.md|\\.agent-state/|\\.agent-governance\\.yml$|${g16_scripts_re}/(agent-gate|check-standards-compliance\\.sh|session-gate\\.sh|lib-[a-z0-9-]+\\.(sh|py)|audit-docs-consistency\\.sh)|${g16_tests_re}/audit-docs-consistency\\.sh)"
   command -v gov_non_code_regex >/dev/null 2>&1 && g16_non_code_re=$(gov_non_code_regex "$g16_docs_re" "$g16_scripts_re" "$g16_tests_re" "$g16_githooks_re")
-  g16_files=$(git -C "$ROOT" status --porcelain -uall 2>/dev/null | cut -c4- \
+  g16_files=$( (cd "$ROOT" && git status --porcelain -uall 2>/dev/null) | cut -c4- \
     | sed -E 's/.* -> //; s/^"//; s/"$//' \
     | grep -vE "$g16_non_code_re" \
     | grep -E "\.(${g16_ext_re})$" || true)
-  g16_af="$(git -C "$ROOT" rev-parse --git-path agent-governance/active-change 2>/dev/null || true)"
+  g16_af=$( (cd "$ROOT" && git rev-parse --git-path agent-governance/active-change 2>/dev/null) || true )
   # linked worktree 下 --git-path 返回绝对路径；普通仓为相对路径——两种形态都解析
   if [[ -n "$g16_af" && "$g16_af" != /* ]]; then g16_af="$ROOT/$g16_af"; fi
   if [[ -n "$g16_af" && -s "$g16_af" ]]; then
@@ -1316,7 +1320,7 @@ if mkdir -p "$(dirname "$_lg")" 2>/dev/null; then
   # ends with `[[ "$fail" -eq 0 ]]`); the audit *verdict* lives in `rc`/`outcome`.
   printf '%s\taudit\t%s\t%s\t%s\t0\tnone\t0\t%s\t%s\t%s\t%s\t\t\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" \
-    "${since_ref:-full}" "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || true)" \
+    "${since_ref:-full}" "$( (cd "$ROOT" && git rev-parse --short HEAD 2>/dev/null) || true )" \
     "${SECONDS:-0}" "$(( pass + fail ))" "$_rc" "$_out" "$_rk" >> "$_lg" 2>/dev/null || true
   # v3.91.1 (CHG-127 self-audit, final-plan §2.2): header + last 500 rows.
   _ln=$(wc -l < "$_lg" 2>/dev/null | tr -d ' ')

@@ -72,8 +72,8 @@ _AG_CURRENT_STAGE=""
 die() {
   local _code4="${1%%:*}" _code="${1%%:*}" _re='^GATE-E[0-9]+$'
   if [[ -n "${_AG_CURRENT_STAGE:-}" && "$_code4" =~ $_re ]]; then
-    case "$_code4" in
-      GATE-E01|GATE-E76|GATE-E77|GATE-E78|GATE-E79|GATE-E132|GATE-E149|GATE-E155|GATE-E156|GATE-E164) ;;
+    case "${_AG_CURRENT_STAGE:-}:$_code4" in
+      pre-cmd:GATE-E125|*:GATE-E01|*:GATE-E76|*:GATE-E77|*:GATE-E78|*:GATE-E79|*:GATE-E132|*:GATE-E149|*:GATE-E155|*:GATE-E156|*:GATE-E164) ;;
       *)
         local _eff_mode="strict"
         if command -v enforcement_mode >/dev/null 2>&1; then
@@ -120,7 +120,7 @@ die() {
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || die "GATE-E01: run inside a Git repository"
 cd "$repo_root"
 active_file=$(git rev-parse --git-path agent-governance/active-change)
-[[ "$active_file" == /* ]] || active_file="$repo_root/$active_file"
+[[ "$active_file" == /* || "$active_file" =~ ^[A-Za-z]:[/\\] ]] || active_file="$repo_root/$active_file"
 
 _AG_YML_DOCS="" _AG_YML_SCRIPTS="" _AG_YML_TESTS="" _AG_YML_GITHOOKS=""
 _AG_YML_CHANGE_ROOT="" _AG_YML_BUGS_ROOT="" _AG_YML_EXT=""
@@ -242,6 +242,13 @@ enforcement_mode() {
     fi
   fi
   case "$ym" in ""|strict|ratchet|advisory) ;; *) echo "agent-gate: WARN invalid enforcement.mode '$ym' — falling back to strict" >&2; ym="strict" ;; esac
+  local _hy _hm="" _hp=""
+  _hy=$(git show HEAD:.agent-governance.yml 2>/dev/null || true)
+  if [[ -n "$_hy" ]]; then
+    _hm=$(printf '%s\n' "$_hy" | sed -nE '/^enforcement:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+mode:[[:space:]]*([^#]*).*$/\1/p' | head -1 | tr -d "[:space:]\"'")
+    [[ -n "$_hm" ]] || { _hp=$(printf '%s\n' "$_hy" | sed -nE '/^enforcement:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+profile:[[:space:]]*([^#]*).*$/\1/p; s/^[[:space:]]*governance_profile:[[:space:]]*([^#]*).*$/\1/p' | head -1 | tr -d "[:space:]\"'"); case "$_hp" in solo-fast) _hm="advisory" ;; startup) _hm="ratchet" ;; *) _hm="strict" ;; esac; }
+    if { [[ "$_hm" == "strict" && "${ym:-strict}" != "strict" ]] || [[ "$_hm" == "ratchet" && "${ym:-strict}" == "advisory" ]]; }; then echo "agent-gate: WARN [ANTI-BYPASS] worktree .agent-governance.yml cannot weaken tracked HEAD enforcement.mode=$_hm — keeping $_hm" >&2; ym="$_hm"; elif [[ -z "$ym" ]]; then ym="$_hm"; fi
+  fi
   if [[ -n "$em" ]]; then
     if { [[ "$ym" == "strict" ]] && [[ "$em" == "advisory" || "$em" == "ratchet" ]]; } || { [[ "$ym" == "ratchet" ]] && [[ "$em" == "advisory" ]]; }; then
       echo "agent-gate: WARN [ANTI-BYPASS] AGENT_GUARD_ENFORCEMENT_MODE=$em cannot weaken repo enforcement.mode=$ym — keeping $ym" >&2; m="$ym"
@@ -257,18 +264,11 @@ is_code_path() {
   gov_is_non_code_path "$path" "$docs_re" "$scripts_re" "$tests_re" "$githooks_re" && return 1
   [[ "$path" =~ \.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$ ]] && return 0
   if [[ "${_AG_EXT_LOADED:-0}" != "1" ]]; then
-    local _ag_ext="${_AG_YML_EXT:-}"
-    _AG_EXT_RE=""
-    if [[ -n "$_ag_ext" && "$_ag_ext" =~ ^[A-Za-z0-9_+]+(,[A-Za-z0-9_+]+)*$ ]]; then
-      _AG_EXT_RE="${_ag_ext//,/|}"
-      _AG_EXT_RE="${_AG_EXT_RE//+/\\+}"
-    fi
+    local _ag_ext="${_AG_YML_EXT:-}"; _AG_EXT_RE=""
+    [[ -n "$_ag_ext" && "$_ag_ext" =~ ^[A-Za-z0-9_+]+(,[A-Za-z0-9_+]+)*$ ]] && { _AG_EXT_RE="${_ag_ext//,/|}"; _AG_EXT_RE="${_AG_EXT_RE//+/\\+}"; }
     _AG_EXT_LOADED=1
   fi
-  if [[ -n "${_AG_EXT_RE:-}" ]] && [[ "$path" =~ \.(${_AG_EXT_RE})$ ]]; then
-    return 0
-  fi
-  return 1
+  [[ -n "${_AG_EXT_RE:-}" && "$path" =~ \.(${_AG_EXT_RE})$ ]]
 }
 
 prewrite_ledger_append() { # <chg> <file>
@@ -295,41 +295,28 @@ active_change_quiet() {
 }
 
 _freeze_abs() { # <path> -> absolute physical path
-  local p="$1" tail="" anc
-  case "$p" in
-    /*|[A-Za-z]:/*) ;;
-    *) p="$(pwd -P 2>/dev/null || pwd)/$p" ;;
-  esac
+  local p="${1//\\//}" tail="" anc _lk _i=0
+  case "$p" in /*|[A-Za-z]:/*) ;; *) p="$(pwd -P 2>/dev/null || pwd)/$p" ;; esac
+  while [[ -L "$p" && $_i -lt 16 ]]; do _lk=$(readlink "$p" 2>/dev/null) || break; _lk="${_lk//\\//}"; [[ "$_lk" == /* || "$_lk" =~ ^[A-Za-z]:/ ]] && p="$_lk" || p="$(dirname "$p")/$_lk"; _i=$((_i+1)); done
   while :; do
-    if anc=$(cd "$(dirname "$p")" 2>/dev/null && pwd -P); then
-      printf '%s/%s%s\n' "$anc" "$(basename "$p")" "$tail"
-      return 0
-    fi
-    tail="/$(basename "$p")$tail"
-    p=$(dirname "$p")
-    if [[ "$p" == "/" || -z "$p" ]]; then printf '/%s\n' "${tail#/}"; return 0; fi
+    [[ "$p" =~ ^[A-Za-z]:/?$ ]] && { printf '%s%s\n' "${p%/}" "$tail"; return 0; }
+    anc=$(cd "$(dirname "$p")" 2>/dev/null && pwd -P) && { printf '%s/%s%s\n' "$anc" "$(basename "$p")" "$tail"; return 0; }
+    tail="/$(basename "$p")$tail"; p=$(dirname "$p")
+    [[ "$p" == "/" || "$p" == "." || -z "$p" ]] && { printf '/%s\n' "${tail#/}"; return 0; }
   done
 }
-
 _freeze_norm() { # <absolute path> -> normalized absolute path
-  local _p="$1" _out="" _seg
-  local IFS=/
-  for _seg in $_p; do
-    case "$_seg" in
-      ''|.) continue ;;
-      ..) [[ -n "$_out" ]] && _out="${_out%/*}"; continue ;;
-    esac
-    _out="$_out/$_seg"
-  done
-  printf '%s\n' "${_out:-/}"
+  local _p="${1//\\//}" _out="" _seg _og=0; [[ $- == *f* ]] && _og=1; set -f; local IFS=/
+  for _seg in $_p; do case "$_seg" in ''|.) continue ;; ..) [[ -n "$_out" ]] && _out="${_out%/*}"; continue ;; esac; _out="$_out/$_seg"; done
+  [[ $_og == 1 ]] || set +f; printf '%s\n' "${_out:-/}"
 }
 validate_freeze_window() {
   local lock="$repo_root/.agent-state/evidence-round.lock"
   [[ -e "$lock" && -f "$lock" ]] || return 0
-  local f="$1" rel pid lstart cur _chg _round _round_tree
-  rel=$(_freeze_norm "$(_freeze_abs "$f")")
+  local f="$1" rel _froot pid lstart cur _chg _round _round_tree
+  rel=$(_freeze_norm "$(_freeze_abs "$f")"); _froot=$(_freeze_norm "$(_freeze_abs "$repo_root")")
   case "$rel" in
-    "$repo_root"/*) rel="${rel#"$repo_root"/}" ;;
+    "$_froot"/*) rel="${rel#"$_froot"/}" ;;
     /*) return 0 ;;
   esac
   case "$rel" in
@@ -424,18 +411,19 @@ case "$command" in
     if [[ "$2" == "pre-write" ]]; then
       shift 2; _AG_CURRENT_STAGE="pre-write"; file=""
       _pw_cwd="$_AG_INVOCATION_DIR"
-      if [[ "${1:-}" == "--file" ]]; then _pw_files="${2:-}"; else
-        load_gate_staged; read_hook_targets
-      fi
-      [[ -n "$_pw_files" ]] || die "GATE-E76: cannot determine the target file from hook input"
+      if [[ "${1:-}" == "--file" ]]; then _pw_files="${2:-}"
+      elif [[ $# -gt 0 ]]; then _pw_files=""
+      else load_gate_staged; read_hook_targets; fi
+      [[ -n "$_pw_files" ]] || die "GATE-E76: cannot determine target file (use --file <path> or stdin JSON)"
       while IFS= read -r file; do
-      [[ -n "$file" ]] || continue
-      [[ "$file" == /* ]] || file="$_pw_cwd/$file"
+      [[ -n "$file" ]] || continue; file="${file//\\//}"
+      [[ "$file" == /* || "$file" =~ ^[A-Za-z]:/ ]] || file="$_pw_cwd/$file"
       validate_freeze_window "$file"
       file=$(_freeze_norm "$(_freeze_abs "$file")"); _pw_root=$(_freeze_norm "$(_freeze_abs "$repo_root")"); [[ "$file" == "$_pw_root"/* ]] && file="${file#"$_pw_root"/}"; [[ "$file" == /* ]] && continue
-      if is_code_path "$file"; then
+      _pw_gov=0; case "$file" in "$githooks_dir"/*|"$scripts_dir"/agent-gate|"$scripts_dir"/lib-gate-*.sh|.agent-governance.yml) _pw_gov=1 ;; esac
+      if [[ "$_pw_gov" == 1 ]] || is_code_path "$file"; then
         _pw_bd="$repo_root/${bugs_root:-docs/bugs}/BATCH-$(date -u +%Y%m%d)/01-diagnosis.md"
-        [[ -z "$(active_change_quiet)" && -s "$_pw_bd" ]] && grep -qE '^##[[:space:]]+BUG-[0-9A-Za-z_-]+' "$_pw_bd" 2>/dev/null && continue
+        [[ "$_pw_gov" == 0 && -z "$(active_change_quiet)" && -s "$_pw_bd" ]] && grep -qE '^##[[:space:]]+BUG-[0-9A-Za-z_-]+' "$_pw_bd" 2>/dev/null && continue
         active_change >/dev/null; load_gate_staged; validate_active_change; stage_ready_for_code "$(active_change_quiet)"; prewrite_ledger_append "$(active_change_quiet)" "$file"
       fi
       done <<< "$_pw_files"

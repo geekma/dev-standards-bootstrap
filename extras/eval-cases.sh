@@ -64,7 +64,9 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-bugs_dir="$root/docs/bugs"
+_ec_docs=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+docs:[[:space:]]*([^#]*).*$/\1/p' "$root/.agent-governance.yml" 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+_ec_bugs=$(sed -nE "s/^[[:space:]]*bugs_root:[[:space:]]*([^#]*).*$/\1/p" "$root/.agent-governance.yml" 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+bugs_dir="$root/${_ec_bugs:-${_ec_docs:-docs}/bugs}"
 [[ -n "$out" ]] || out="$root/.agent-state/eval-cases.tsv"
 
 # extract_section <file> <anchor-or-empty> — 无锚点时整文件即一节（独立/嵌套形态）
@@ -77,7 +79,7 @@ extract_section() {
   fi
   awk -v a="$a" '
     $0 ~ "^##[[:space:]]+" a "([[:space:]]|$)" { sec=1; next }
-    /^##[[:space:]]/ { if (sec) exit }
+    /^##[[:space:]]+BUG-/ { if (sec) exit }
     sec { print }
   ' "$f"
 }
@@ -95,9 +97,8 @@ diag_value() { # <text> — 「应捕获层」行的值，缺失输出空串（�
     val=${val##*应捕获层}
   fi
   val=${val//\*}
-  # 去首尾空白（含全角空格）
-  val=${val#"${val%%[! 　	]*}"}
-  val=${val%"${val##*[! 　	]}"}
+  # 去首尾空白（ASCII 与 UTF-8 全角空格分别处理，避免 LC_ALL=C 字符类截断多字节汉字）
+  val=$(printf '%s' "$val" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/^(　)+//; s/(　)+$//; s/^[[:space:]]+//; s/[[:space:]]+$//')
   printf '%s' "$val"
 }
 
@@ -123,7 +124,7 @@ for f in "${diags[@]:-}"; do
     [[ "$base" = BUG-* ]] || continue
     bug_id="$base"
     body=$(cat "$f")
-    ref=$(printf '%s\n' "$(extract_section "$dir/04-matrix.md" "")" | grep -oE 'TC-[0-9]+' | head -1 || true)
+    ref=$(printf '%s\n' "$(extract_section "$root/$dir/04-matrix.md" "")" | grep -oE 'TC-[0-9]+' | head -1 || true)
     layer=$(diag_value "$body"); [[ -n "$layer" ]] || layer=未声明
     src=manual
     if grep -q '复现记录（自动）' <<< "$body"; then
@@ -137,7 +138,7 @@ for f in "${diags[@]:-}"; do
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
     body=$(extract_section "$f" "$a")
-    ref=$(printf '%s\n' "$(extract_section "$dir/04-matrix.md" "$a")" | grep -oE 'TC-[0-9]+' | head -1 || true)
+    ref=$(printf '%s\n' "$(extract_section "$root/$dir/04-matrix.md" "$a")" | grep -oE 'TC-[0-9]+' | head -1 || true)
     layer=$(diag_value "$body"); [[ -n "$layer" ]] || layer=未声明
     src=manual
     if grep -q '复现记录（自动）' <<< "$body"; then

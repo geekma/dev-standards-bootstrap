@@ -55,12 +55,6 @@ if [[ -n "${active:-}" && -s "$active" && -f scripts/stamp-provenance.sh ]]; the
         echo "pre-commit: skip index backfill for $f (unstaged changes beyond stamp)" >&2
       fi
     done
-    # v4.25 auto-fix: auto-append missing change row into P10-change-ledger.md
-    _p10="${CHANGE_ROOT%/changes}/project/P10-change-ledger.md"
-    if [[ -s "$_p10" ]] && ! grep -qF "| $id |" "$_p10" 2>/dev/null; then
-      printf '| %s | %s | auto-recorded | - |\n' "$id" "$(date -u +%Y-%m-%d 2>/dev/null || echo unknown)" >> "$_p10" 2>/dev/null || true
-      git ls-files --error-unmatch -- "$_p10" >/dev/null 2>&1 && git add -- "$_p10" 2>/dev/null || true
-    fi
   fi
 fi
 
@@ -105,6 +99,15 @@ if [[ -n "${active:-}" && -s "$active" ]]; then
   _pc_id=$(tr -d '[:space:]' < "$active" 2>/dev/null || true)
 fi
 if [[ "$_pc_rc" -eq 0 ]]; then
+  # v4.25/v5.2.12: append P10 row only AFTER staged gate passes (prevents dirty P10 on rejected commit)
+  if [[ -n "$_pc_id" ]]; then
+    _docs_r=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+docs:[[:space:]]*([^#]*).*$/\1/p' .agent-governance.yml 2>/dev/null | head -1 | tr -d "[:space:]\"'" || true)
+    _p10="${_docs_r:-${CHANGE_ROOT%/changes}}/project/P10-change-ledger.md"
+    if [[ -s "$_p10" ]] && ! grep -qF "| $_pc_id |" "$_p10" 2>/dev/null; then
+      printf '| %s | %s | auto-recorded | - |\n' "$_pc_id" "$(date -u +%Y-%m-%d 2>/dev/null || echo unknown)" >> "$_p10" 2>/dev/null || true
+      git ls-files --error-unmatch -- "$_p10" >/dev/null 2>&1 && git add -- "$_p10" 2>/dev/null || true
+    fi
+  fi
   if [[ -n "$_pc_id" && -s ".agent-state/pre-commit-streak.tsv" ]]; then
     awk -F'\t' -v id="$_pc_id" '$1!=id' ".agent-state/pre-commit-streak.tsv" > ".agent-state/pre-commit-streak.tsv.tmp" 2>/dev/null \
       && mv -f ".agent-state/pre-commit-streak.tsv.tmp" ".agent-state/pre-commit-streak.tsv" || rm -f ".agent-state/pre-commit-streak.tsv.tmp"

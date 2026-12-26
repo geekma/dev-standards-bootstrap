@@ -445,4 +445,9 @@ AGENT_GUARD_OFFLINE=1 AGENT_GUARD_PROBE_WINDOW=0.05 SG_STUB_MARKER=1 SG_STUB_VER
   DEV_STANDARDS_OPENCODE_BIN="$STUB_SH" DEV_STANDARDS_OPENCODE_DESKTOP_BIN="$STUB_SH" \
   bash "$ROOT/scripts/bootstrap.sh" --guard "$REPO" >/dev/null 2>&1
 report "T49 bootstrap dir-evidence wires dual-active adapter" 1 "$(grep -c 'export default { id: "dev-standards-gate", setup: DevStandardsGateV2, server: DevStandardsGate }' .opencode/plugins/dev-standards-gate.js 2>/dev/null)"
+_ci94=$(mktemp -d); rm -rf "$REPO/.github/workflows"; bash "$ROOT/resources/templates/install-ci-adapter.sh" --fix-pr --repo "$REPO" --out-dir "$_ci94" >/dev/null 2>&1
+_c94a=$(grep -c 'BASE_REF="origin/\$PR_BASE_REF"' "$_ci94/agent-governance.yml" 2>/dev/null || echo 0):$(grep -c 'git cat-file -e' "$_ci94/agent-governance.yml" 2>/dev/null || echo 0)
+_c94b=$(awk 'FNR==1{r=0} /^[[:space:]]*run:[[:space:]]*[|>]/ {r=1;i=match($0,/[^ ]/);next} /^[[:space:]]*run:/ {if($0~/\$\{\{/)c++;next} r{if(/^[[:space:]]*$/)next; if(match($0,/[^ ]/)<=i)r=0; else if($0~/\$\{\{/)c++} END{print c+0}' "$_ci94/agent-governance.yml" "$ROOT/resources/templates/github-"*.yml "$ROOT/extras/github-reviewer-rescore.yml")
+_c94c=$(grep -c 'eval-cases --verify && bash scripts/eval-cases' "$ROOT/extras/github-reviewer-rescore.yml" 2>/dev/null || echo 0); _c94d=$(grep -c "rc != '0'" "$ROOT/extras/github-reviewer-rescore.yml" 2>/dev/null || echo 0); rm -rf "$_ci94"
+report "T49 TC-1944 CI fix-pr origin ref, zero inline Actions expressions, and rescore non-zero fail" "1:1:0:1:1" "$_c94a:$_c94b:$_c94c:$_c94d"
 }

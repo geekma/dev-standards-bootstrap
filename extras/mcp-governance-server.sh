@@ -4,7 +4,7 @@
 set -euo pipefail
 
 SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-REPO_ROOT=$(cd "$SELF_DIR/.." && pwd)
+REPO_ROOT=$( (cd "$SELF_DIR" && git rev-parse --show-toplevel 2>/dev/null) || (cd "$SELF_DIR/.." && pwd) )
 for _jlib in "$REPO_ROOT/resources/templates/lib-json.sh" "$SELF_DIR/lib-json.sh"; do
   if [[ -f "$_jlib" ]]; then
     # shellcheck source=/dev/null
@@ -19,12 +19,31 @@ if ! command -v json_field >/dev/null 2>&1; then
   json_field() { printf '%s' "${1:-}" | sed -nE "s/.*\"${2:-}\"[[:space:]]*:[[:space:]]*\"([^\"]*)\".*/\1/p" 2>/dev/null | head -n 1 || true; }
 fi
 
-GATE_BIN="$REPO_ROOT/scripts/agent-gate"
+GATE_BIN="$SELF_DIR/agent-gate"
+[[ -f "$GATE_BIN" ]] || GATE_BIN="$REPO_ROOT/scripts/agent-gate"
 [[ -f "$GATE_BIN" ]] || GATE_BIN="$REPO_ROOT/resources/templates/agent-gate.sh"
 
+_strip_json_key() {
+  awk -v key="\"${2:-params}\"" '{
+    s=$0; k=index(s,key)
+    if (k>0) {
+      d=0; q=0; p=""; sv=0; ev=0; op=""; cl=""
+      for (i=k+length(key); i<=length(s); i++) {
+        c=substr(s,i,1)
+        if (c=="\"" && p!="\\") q=!q
+        if (!q) {
+          if (sv==0 && (c=="{" || c=="[")) { op=c; cl=(c=="{"?"}":"]"); sv=i; d=1 }
+          else if (sv>0) { if (c==op) d++; else if (c==cl) { d--; if (d==0) { ev=i; break } } }
+        }
+        p=(c=="\\" && p=="\\")?"":c
+      }
+      if (sv>0 && ev>0) s=substr(s,1,k-1) substr(s,ev+1)
+    }
+    print s
+  }' <<< "${1:-}"
+}
 _rpc_id() {
   local top="${1:-}" v
-  top=$(printf '%s' "$top" | sed -E 's/"params"[[:space:]]*:\{.*//')
   v=$(json_field "$top" id)
   if [[ -n "$v" ]]; then printf '"%s"' "$(json_escape "$v")"; return 0; fi
   v=$(printf '%s' "$top" | sed -nE 's/.*"id"[[:space:]]*:[[:space:]]*(-?[0-9]+)([[:space:],}]|$).*/\1/p' | head -n 1 || true)
@@ -32,9 +51,7 @@ _rpc_id() {
 }
 
 _has_rpc_id() {
-  local top
-  top=$(printf '%s' "${1:-}" | sed -E 's/"params"[[:space:]]*:\{.*//')
-  grep -qE '"id"[[:space:]]*:' <<< "$top"
+  grep -qE '"id"[[:space:]]*:' <<< "${1:-}"
 }
 
 _run_tool() {
@@ -64,11 +81,12 @@ _run_tool() {
 }
 
 serve_stdio() {
-  local line method id tname res_out tool_rc=0
+  local line top method id tname res_out tool_rc=0
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
-    method=$(json_field "$line" method)
-    id=$(_rpc_id "$line")
+    top=$(_strip_json_key "$line" params)
+    method=$(json_field "$top" method)
+    id=$(_rpc_id "$top")
     case "$method" in
       notifications/*) continue ;;
       initialize)
@@ -76,7 +94,7 @@ serve_stdio() {
       tools/list)
         printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"governance_status","description":"Read-only agent-gate runtime status JSON","inputSchema":{"type":"object","properties":{}}},{"name":"governance_next","description":"Read-only next stage/command wizard JSON","inputSchema":{"type":"object","properties":{"change_id":{"type":"string"}}}},{"name":"governance_doctor","description":"Read-only governance health check JSON","inputSchema":{"type":"object","properties":{}}},{"name":"governance_preflight","description":"Read-only artifact gate preflight JSON","inputSchema":{"type":"object","properties":{"change_id":{"type":"string"}},"required":["change_id"]}}]}}\n' "$id" ;;
       tools/call)
-        tname=$(json_field "$line" name)
+        tname=$(json_field "$(_strip_json_key "$line" arguments)" name)
         tool_rc=0
         res_out=$(_run_tool "$tname" "$line") || tool_rc=$?
         if [[ "$tool_rc" -ne 0 && "$res_out" == '{"error":'* ]]; then
@@ -90,7 +108,7 @@ serve_stdio() {
           printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"%s"}]}}\n' "$id" "$(json_escape "$res_out")"
         fi ;;
       *)
-        _has_rpc_id "$line" || continue
+        _has_rpc_id "$top" || continue
         printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"method not found"}}\n' "$id" ;;
     esac
   done

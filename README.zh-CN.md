@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/geekma/dev-standards-bootstrap/actions/workflows/ci.yml)
-[![Standards Version](https://img.shields.io/badge/规范版本-v5.2.11-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
+[![Standards Version](https://img.shields.io/badge/规范版本-v5.2.12-green.svg)](resources/DEVELOPMENT_STANDARDS.md)
 [![AGENTS.md](https://img.shields.io/badge/Entry_Point-AGENTS.md-orange.svg)](resources/AGENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](../../pulls)
 
@@ -105,9 +105,9 @@ scripts/uninstall-standards             # 正式卸载
 
 | 资产分级 | 卸载行为 |
 |---|---|
-| **可执行运行时件**（`agent-gate`、Hooks、`.agent-state/`、`governance.manifest.json`、`.dev-standards-manifest`） | **一律直接删除，含被改动者**（避免残留篡改门禁形成安全风险） |
-| **托管模板件**（规范、模板、workflows、tests） | 安装器标记完好时删除；本地修改过的保留并提示 |
-| **用户知识资产**（`AGENTS.md`、`docs/` 历史、`bugfix-log.md`） | **默认保留**；加 `--force` 时备份移动至 `.uninstall-backup-<时间戳>/` |
+| **可执行运行时件**（`agent-gate`、取消 `core.hooksPath`、OpenCode 插件、`.agent-state/`、`governance.manifest.json`、`.dev-standards-manifest`） | **一律直接删除，含被改动者**（避免残留篡改门禁形成安全风险） |
+| **托管模板件**（Git Hooks `.githooks/*`、入口/总册/缺陷模板、workflows、PR 模板、托管桥接/规则切片） | 安装器标记完好时删除；本地修改过的保留并提示 |
+| **用户知识资产**（`AGENTS.md`、`CLAUDE.md`、`DEVELOPMENT_STANDARDS.md`、`methodologies/`、`audit-docs-consistency.sh`、`docs/` 历史、`bugfix-log.md`） | **默认保留**；加 `--force` 时备份移动至 `.uninstall-backup-<时间戳>/` |
 
 <details>
 <summary>高级参数、自定义目录根、多客户端 `--as-skill` 与供应链说明（低频配置，按需展开）</summary>
@@ -248,7 +248,7 @@ dev-standards-bootstrap/
 └── resources/
     ├── AGENTS.md                           # AI Agent 入口（复制到目标仓根）
     ├── CLAUSE_REGISTRY.md                  # 条款注册表：规范条款机器索引（Rxx 行号 ID + 文件名::锚点 + 类型封闭词表）；DS 仍是正文唯一权威；供阅读包生成器消费（v3.46.0）
-    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v5.2.11（复制到 docs/）
+    ├── DEVELOPMENT_STANDARDS.md             # 完整规范文档 v5.2.12（复制到 docs/）
     ├── STANDARDS_CHANGELOG.md              # 规范升级历史（§2.14 升级日志唯一落点，v3.8.0 起；复制到 docs/）
     ├── METHODOLOGY.md                       # 方法论选型指南：M0-M3 分级 + 阶段×方法论×适用/不适用表（复制到 docs/）
     ├── STAGE_PLAYBOOK.md                    # 阶段执行手册：DS §2.5/§2.16.6 叙事细则载体（条款权威仍在 DS，复制到 docs/）
@@ -326,7 +326,7 @@ dev-standards-bootstrap/
 | Job | 命令与职责 |
 |---|---|
 | **规范自检** | 校验版本链、关键词矩阵与文档一致性不变量（断言：843） |
-| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2783 条 golden-case 断言，bash + git 零依赖） |
+| **Golden-case self-tests** | `tests/run-tests.sh` —— 在一次性临时仓回归门禁与安装器（2787 条 golden-case 断言，bash + git 零依赖） |
 
 ```bash
 bash tests/run-tests.sh -j 4         # 并行跑全量回归套件
@@ -344,7 +344,7 @@ bash tests/run-tests.sh -j 4         # 并行跑全量回归套件
 
 <div align="center">
 
-**规范版本：** v5.2.11 | **最后更新：** 2026-12-23 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
+**规范版本：** v5.2.12 | **最后更新：** 2026-12-26 | **维护者：** [geekma](https://x.com/geekma) | **邮箱：** geekma@gmail.com
 
 [报告缺陷](../../issues) | [功能建议](../../issues) | [阅读规范](resources/DEVELOPMENT_STANDARDS.md) | [更新日志](resources/STANDARDS_CHANGELOG.md)
 

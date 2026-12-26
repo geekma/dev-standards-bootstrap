@@ -550,9 +550,9 @@ sg_is_code_path() { # <path> — delegates exclusion face to single-source lib-g
 # 不归一则 02/03/04 阶段谓词永不命中（静默假绿）。按 git toplevel（含符号链接的物理
 # 路径兜底）或 PWD 剥前缀；仓库外路径原样返回，由调用方降级不拦。
 sg_repo_relative() { # <path> -> repo-relative when inside the worktree, unchanged otherwise
-  local p="$1" root rp rr
+  local p="${1//\\//}" root rp rr
   p="${p#./}"
-  [[ "$p" == /* ]] || { printf '%s' "$p"; return 0; }
+  [[ "$p" == /* || "$p" =~ ^[A-Za-z]:/ ]] || { printf '%s' "$p"; return 0; }
   root=$(git rev-parse --show-toplevel 2>/dev/null || true)
   if [[ -n "$root" ]]; then
     case "$p" in
@@ -703,7 +703,7 @@ if [[ "$mode" == "check" ]]; then
     [[ -n "${SG_FILE:-}" ]] || return 0   # 取不到路径 = 降级不拦（三层冗余兜底）
     # 绝对路径归一（见 sg_repo_relative 头注）；仓库外路径不归本仓治理
     SG_FILE=$(sg_repo_relative "$SG_FILE")
-    [[ "$SG_FILE" != /* ]] || return 0
+    [[ "$SG_FILE" != /* && ! "$SG_FILE" =~ ^[A-Za-z]:/ ]] || return 0
     # 流程动作本身永不拦：00-intent / 00-governance / 00.5 / 01-spec、bugs 根下、
     # 目标仓入口模板目录（<docs>/templates/ —— new-change 骨架生成面）
     case "$SG_FILE" in
@@ -723,18 +723,22 @@ if [[ "$mode" == "check" ]]; then
           if [[ ! -s "$_sp" ]] || ! grep -qE 'REQ-[0-9]+' "$_sp" 2>/dev/null; then
             echo "session-gate: HARD STOP — 编辑 $SG_FILE 缺 G-规格门（$_sp 的 REQ 表在位即放行）；补 REQ-xxx 行后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层（理由登记 09）(standards §2.16.2/§2.17, v3.89.0 CHG-117)" >&2
             exit 2
+          fi
+          if [[ "$_sg_v5" == 1 && "$SG_FILE" == */03-verify.md && -f "$sgdir/02-design.md" ]] && { ! grep -qE 'DES-[0-9]+' "$sgdir/02-design.md" 2>/dev/null || grep -qF '方案 A vs 方案 B' "$sgdir/02-design.md" 2>/dev/null; }; then
+            echo "session-gate: HARD STOP — 编辑 $SG_FILE 缺 G-设计门（$sgdir/02-design.md 的 DES 表在位即放行）；补 DES-xxx 后重试 (standards §2.16.2/§2.17, v5)" >&2
+            exit 2
           fi ;;
         */04-*)
           design_gate=1
           if [[ "$_sg_v5" == 1 ]]; then
-            [[ -s "$sgdir/02-design.md" ]] || design_gate=0
+            [[ -s "$sgdir/03-verify.md" ]] && ! grep -qF '<真实测试命令>' "$sgdir/03-verify.md" 2>/dev/null || design_gate=0
           else
             [[ -s "$sgdir/02-code-impact-analysis.md" ]] || design_gate=0
             [[ -s "$sgdir/03-modification-plan.md" ]] || design_gate=0
             [[ -s "$sgdir/03.5-tasks.md" ]] || design_gate=0
           fi
           if [[ "$design_gate" != 1 ]]; then
-            echo "session-gate: HARD STOP — 编辑 $SG_FILE 缺 G-设计门（docs/changes/$cid/ 设计产物在位即放行）；补产物后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层（理由登记 09）(standards §2.16.2/§2.17, v3.89.0 CHG-117)" >&2
+            echo "session-gate: HARD STOP — 编辑 $SG_FILE 缺前置阶段门（docs/changes/$cid/ 上游产物在位即放行）；补产物后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层（理由登记 09）(standards §2.16.2/§2.17, v3.89.0 CHG-117)" >&2
             exit 2
           fi ;;
       esac
@@ -775,8 +779,8 @@ if [[ "$mode" == "check" ]]; then
         return 0
       fi
       if [[ -s "$src_dir/01-brief.md" && ! -f "$src_dir/01-spec.md" ]]; then
-        [[ -s "$src_dir/03-verify.md" ]] && return 0
-        echo "session-gate: HARD STOP — 源码编辑缺 G-测试门（$src_dir/03-verify.md 在位即放行）；补 03-verify.md 后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层 (standards §2.16.2/§2.17, v5)" >&2
+        if [[ -s "$src_dir/03-verify.md" ]] && ! grep -qF '<真实测试命令>' "$src_dir/03-verify.md" 2>/dev/null; then return 0; fi
+        echo "session-gate: HARD STOP — 源码编辑缺 G-测试门（$src_dir/03-verify.md 须含真实 TC 与可执行命令，不可为占位骨架）；补齐后重试，或 AGENT_GUARD_STAGE_GATES=0 关闭阶段谓词层 (standards §2.16.2/§2.17, v5)" >&2
         exit 2
       fi
       d04="$src_dir/04-test-scripts.md"
@@ -819,7 +823,8 @@ if [[ "$mode" == "check" ]]; then
     done
     [[ -n "$sg_ln" ]] && SG_INPUT+="$sg_ln"
     SG_TOOL=$(printf '%s' "$SG_INPUT" | sed -nE 's/.*"tool_name"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -1)
-    SG_FILE=$(printf '%s' "$SG_INPUT" | sed -nE 's/.*"(file_path|path|filePath|target_file)"[[:space:]]*:[[:space:]]*"([^"\\]+)".*/\2/p' | head -1)
+    SG_FILE=$(printf '%s' "$SG_INPUT" | sed -nE 's/.*"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)+)".*/\2/p' | head -1)
+    SG_FILE="${SG_FILE//\\\\//}"
     sg_edit_predicate
   fi
   exit 0

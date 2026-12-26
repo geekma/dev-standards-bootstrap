@@ -26,7 +26,7 @@
 | `scripts/bootstrap.sh` | 清单驱动安装器（**清单即单一权威源**） | ✅ |
 | `scripts/install.sh` | 一键安装/升级器（v3.22.0，源层工具）：克隆 checkout + 薄委托 bootstrap，**不复制任何安装逻辑**；`--as-skill` 把 Skill 本体以 symlink 注册进 AI 客户端技能目录（不动目标仓，与安装/升级模式互斥） | ❌（不随 Skill 分发，同 bootstrap.sh 自身） |
 | `CHANGELOG.md` | **已删除（CHG-050，用户裁定"不要两套"）**：版本历史唯一落点 = `resources/STANDARDS_CHANGELOG.md`（项目叙事并入对应版本行） | — |
-| `tests/run-tests.sh` | 治理自测试（golden cases），随 `--guard` 分发 | ✅ → `<tests>/` |
+| `tests/run-tests.sh` | 治理自测试（golden cases，源仓专用；v5.2.8 起不再随 `--guard` 下发目标仓） | ❌（仅本仓使用） |
 | `tests/audit-standards-src.sh` | **规范源层**审计，仅本仓库使用 | ❌ |
 | `scripts/dev/update-assertion-count.sh` | 断言数生成器，仅本仓库使用 | ❌ |
 | `tests/.audit-baseline` | 审计执行数基线（由生成器维护，A10 校验漂移），仅本仓库使用 | ❌ |
@@ -76,7 +76,7 @@
 
 ```bash
 bash scripts/dev/selfcheck.sh          # v3.87.0：单一入口 = 委托 verify-all（载体 → 私有台账 → 源层审计 → 套件）+ 评测派生校验；参数透传（--fresh / --skip-suite …）
-bash tests/run-tests.sh            # 通用层全量：golden cases，断言 agent-gate 的退出码与输出（2627 条断言，支持 -j 4 并行）
+bash tests/run-tests.sh            # 通用层全量：golden cases，断言 agent-gate 的退出码与输出（见 tests/.suite-baseline，支持 -j 4 并行）
 bash tests/run-tests.sh -T auto    # 按 git diff 选节（未映射文件回落全量）——改文档/模板/单脚本用这个（秒~分钟）
 bash tests/run-tests.sh -l         # 列全部节名（T1 … T88，含 T53/T53b/T53c/T53d 拆分与 T49a/b/c；--shard N/6 走 LPT 成本分片；evidence-round.sh 跑 6 分片）
 bash tests/audit-standards-src.sh  # 源层：版本链 / 关键词落点 / §3↔§4 同源 / 树↔磁盘 …
@@ -90,17 +90,17 @@ bash tests/audit-standards-src.sh  # 源层：版本链 / 关键词落点 / §3�
 - **改规范正文 / 模板 / README → 必须先跑通 `audit-standards-src.sh`**。
 - **CHG-115 起源层审计不再内嵌整跑**：A3 消费 `tests/.suite-baseline`（上一次真实绿跑计数的入库件），纯读/比，A3 改造当时实测 9.0s；本批 A56 边界段一度付到 ≈20s（受跟踪面措辞扫描 + 夹具实跑），R4 删去载荷专用措辞环后收口实跑 15s——这个数的机器真值是 verify 收据 `audit` 步的 duration_s，不要把任何复述当常量。旧写法（`update-assertion-count.sh --check`）会在同树收据过期（30min TTL）时隐式跑整套——620 条断言的审计曾因此付 300.984s（占墙钟 97.2%）。**运行期真值只有一个落点**：CI 的那一次全量跑，跑完由 `scripts/dev/ci-summary.sh --check` 把基线与收据 `passed` 硬对齐；本地基线过期就会在 CI 响亮地红。本地同理：`bash scripts/dev/verify-all.sh --fresh` 是唯一会跑整套的入口。
 - **两道自测试并行是安全的**（v3.87.0）：audit 侧不再有隐式整跑，工作区锁（`lib-suite-lock.sh`）只约束"同一工作区同时只有一次全量套件"；`-T` 过滤跑不取锁（子用例靠它）。收据/红档/verify 产物路径全部可 `AGENT_GUARD_*` 覆盖，自测不污染真实台账。**CI 侧同样并行**：`source-audit` 已去掉 `needs: golden-case`（它只读入库基线，对套件运行无依赖），串行那一头曾是白等的 4 分钟，而且套件一红就完全不报审计发现。
-- `run-tests.sh` 是**双布局自适应**的：在 Skill 仓库内跑全量；被 `--guard` 复制到目标仓库后，源路径自动回退、Skill 仓库专属用例（T11 安装器、T14b 安装器路径用例、依赖未装层的 T10/T12）自动 SKIP。
+- `run-tests.sh` 自 `v5.2.8` 起仅在 Skill 源仓使用（不再随 `--guard` 下发目标仓），仍保留源路径回退逻辑供手工/历史布局复用。
 
 ### 3.0 源层验证工具链（v3.87.0，CHG-115；v4.14.0 CHG-160 全数移至 `scripts/dev/`；全部**不下发**）
 
-这批 `scripts/dev/` 工具是 B 面（源仓公开、不随 Skill 分发；含下表中 6 个工具 + `lib-source-facts.sh`、以及 `complexity-budget.sh`、`pre-round-check.sh`、`shard-plan.sh`、`replay-plan.sh`、`selfcheck.sh`、`sync-local-wrappers.sh`、`update-assertion-count.sh`、`setup-branch-protection.sh` 共 **15 个脚本**）。判据：**目标仓装完 Skill 看不见它们**，所以它们不进 `scripts/bootstrap.sh` 清单、不进 payload 模板字段，且 `run-tests.sh` 的 T69~T73b 在缺失时自动 SKIP（A56/A78 钉住分发边界）。
+这批 `scripts/dev/` 工具是 B 面（源仓公开、不随 Skill 分发；含下表中 6 个工具 + `lib-source-facts.sh`、以及 `complexity-budget.sh`、`defect-replay.sh`、`pre-round-check.sh`、`recall-eval.sh`、`replay-plan.sh`、`rework-metric.sh`、`selfcheck.sh`、`setup-branch-protection.sh`、`shard-plan.sh`、`sync-local-wrappers.sh`、`update-assertion-count.sh` 等共 **18 个脚本**）。判据：**目标仓装完 Skill 看不见它们**，所以它们不进 `scripts/bootstrap.sh` 清单、不进 payload 模板字段，且 `run-tests.sh` 的 T69~T73b 在缺失时自动 SKIP（A56/A78 钉住分发边界）。
 
 | 工具 | 一句话职责 | 常用调用 |
 |---|---|---|
 | `scripts/dev/facts.sh` | 一次只读 JSON 快照：HEAD/分支/DS 版本/树指纹/脏文件/两个基线/套件收据新鲜度。**绝不跑套件**，实测 <1s | `bash scripts/dev/facts.sh`；`--write` 落 `.agent-state/facts.json`（覆写：`AGENT_GUARD_FACTS_PATH`）；`--root DIR` 看别的检出 |
 | `scripts/dev/verify-all.sh` | 单串验证入口：release → ledger → audit → suite → **gate**（`ci-summary.sh --check`，把「入库基线 == 本次收据」这道 CI 头号硬门也在本地跑上），**失败全收集**（前面红不短路后面）；新鲜同树收据直接复用，`--fresh` 强制真跑；产 `.agent-state/verify-receipt.json` + 每步日志 | `bash scripts/dev/verify-all.sh`；逐步跳过 `--skip-release` / `--skip-ledger` / `--skip-audit` / `--skip-suite` / `--skip-gate`（记为 `skip`，绝不算 pass）；`--jobs N`（别名 `-j N`，与它转发的套件同拼写）；落点覆写 `AGENT_GUARD_VERIFY_RECEIPT_PATH` / `AGENT_GUARD_VERIFY_LOG_DIR`；测试缝 `AGENT_GUARD_VERIFY_{RELEASE,LEDGER,AUDIT,SUITE,GATE}_CMD` |
-| `scripts/dev/pre-review-check.sh` | 把"可评审"里能机检的一半检查完：16 产物在位非空、FILL 残留、00.5 确认行、05 执行证据、责任人独立、07 署名与结论、溯源戳、载体一致、README 计数 vs 基线、`ls -d` 空 glob 陷阱。**只读** | `bash scripts/dev/pre-review-check.sh [--change CHG-N] [--strict]`；`--strict` 把 warning 升成失败 |
+| `scripts/dev/pre-review-check.sh` | 把"可评审"里能机检的一半检查完：默认 v5 五核（或 legacy 产物集）在位非空、FILL 残留、确认行、执行证据、责任人独立、评审署名与结论、溯源戳、载体一致、README 计数 vs 基线、`ls -d` 空 glob 陷阱。**只读** | `bash scripts/dev/pre-review-check.sh [--change CHG-N] [--strict]`；`--strict` 把 warning 升成失败 |
 | `scripts/dev/mutation-check.sh` | 检查器自证：四类固定变异（DS 版本 / gate 版本 / 基线缺失 / README 计数）必须让对应快检查器变红；只在一次性副本里动手，前后对**全部 git 可见路径**（受跟踪 ∪ 未跟踪未忽略）做内容哈希比对，证明活树没变（含新增/删除），control 前后必须绿 | `bash scripts/dev/mutation-check.sh`；`--list` / `--only NAME` |
 | `scripts/dev/ci-summary.sh` | CI 唯一真值面的两件事：`--check` 硬门（收据在位、failed=0、HEAD 对齐、**收据树指纹 == 当前树指纹**、`passed == tests/.suite-baseline`）+ 把运行渲染成 job 汇总（含"私有台账不推送也不在此校验"的口径声明与收据树指纹）。指纹判定与 `sf_receipt_fresh` 同一条规则，避免出现"复用面拒绝、CI 门接受"的两种信任。退出码：`--check` 是门（0/1/2=用法），默认渲染只报告恒 0——问题以 `Baseline/provenance problems: N` 出现在汇总里，而不是在写汇总之前把渲染步骤判红 | `bash scripts/dev/ci-summary.sh --check` |
 | `scripts/dev/batch-metrics.sh` | 每批次成本台账：产物完整度（含 `handoff.md`，16 件）、两个基线、收据计数/墙钟、轮次/编辑/**轮询**/整跑次数、verify 总状态。TSV 为权威，JSON 每次由 TSV 重生成（两者不可能不一致）；值里的引号/反斜杠转义后再写，台账引用不会撑坏镜像。**verify 状态只读顶层 `status`（`sf_verify_status`）**——verify 收据的每个 step 也带同名字段，通用读取器取最后一个匹配会把「audit 红」的批次记成 `pass` | `bash scripts/dev/batch-metrics.sh record [--batch ID]`；`report [--limit N]`；覆写 `AGENT_GUARD_BATCH_METRICS_PATH`（JSON，TSV 随之 `%json→%tsv`）或 `AGENT_GUARD_BATCH_METRICS_TSV_PATH`（只改 TSV） |
