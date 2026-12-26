@@ -133,12 +133,17 @@ if [[ -f ".agent-state/packs.list" ]]; then
       [[ "$DRY" != 1 ]] && find "$DOCS_DIR/$_pk" -depth -type d -empty -delete 2>/dev/null || true
     fi
   done < ".agent-state/packs.list"
+elif [[ -d "$DOCS_DIR/standards-modules" ]]; then
+  while IFS= read -r _pf; do
+    if grep -qF "dev-standards-bootstrap:standards-module" "$_pf" 2>/dev/null; then act_rm "$_pf"; fi
+  done < <(find "$DOCS_DIR/standards-modules" -type f 2>/dev/null)
+  [[ "$DRY" != 1 ]] && find "$DOCS_DIR/standards-modules" -depth -type d -empty -delete 2>/dev/null || true
 fi
 act_rm ".agent-state"
 act_rm ".dev-standards-manifest"   # v3.51.0 install baseline ledger (runtime artifact)
 act_rm "governance.manifest.json"  # P3-2 unified governance manifest (runtime artifact)
-act_rm ".git/agent-governance"
-act_rm "$SCRIPTS_DIR/uninstall-standards"   # self — removed last below
+_ag_git_state=$(git rev-parse --git-path agent-governance 2>/dev/null || echo ".git/agent-governance")
+act_rm "$_ag_git_state"
 hp=$(git config core.hooksPath 2>/dev/null || true)
 if [[ "$hp" == "$GITHOOKS_DIR" || "$hp" == "$repo_root/$GITHOOKS_DIR" ]]; then
   if [[ "$DRY" == 1 ]]; then note "would unset    core.hooksPath ($hp)"; else git config --unset core.hooksPath; fi
@@ -148,6 +153,7 @@ elif [[ -n "$hp" ]]; then
 fi
 # adapter full-file output (generated, owned)
 [[ -f ".opencode/plugins/dev-standards-gate.js" ]] && { act_rm ".opencode/plugins/dev-standards-gate.js"; }
+[[ -f ".opencode/command/gate-check.md" ]] && grep -q 'agent-gate' ".opencode/command/gate-check.md" 2>/dev/null && { act_rm ".opencode/command/gate-check.md"; }
 
 # ---- Tier2: installer templates — delete ONLY on marker match ---------------
 tier2() { # <path> <marker-ERE> <label>
@@ -218,10 +224,12 @@ $DOCS_DIR/bugs
 .agent-review-models.example.json
 .agents/hooks.json
 .claude/settings.json
+.codex/hooks.json
 .cursor/hooks.json
 .gemini/settings.json
 EOF
 
+act_rm "$SCRIPTS_DIR/uninstall-standards"   # self — removed last below
 # ---- summary ----------------------------------------------------------------
 echo
 echo "uninstall-standards: removed=$REMOVED backup_moved=$MOVED kept=$KEPT"

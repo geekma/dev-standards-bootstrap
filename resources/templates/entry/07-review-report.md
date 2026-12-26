@@ -17,8 +17,9 @@
 
 - **评审验证动作**：<!-- 本评审实际执行的独立验证：命令/面/查过的锚点；未做的验证也要写明（如"未跑构建"）——禁"证据链完整"式背书。
      建议含变异抽查：临时变异一条关键断言/实现，验证测试真红后还原（自证测试非摆设）。判据唯一权威=review-intelligence §6。 -->
-- dispatch_id：<!-- dispatch --pack 生成的派发号（G-6；无外部派发可删除此行） -->
-- prompt_sha：<!-- dispatch --pack 生成的包 SHA256 前 16 位（G-6） -->
+- dispatch_id: <!-- dispatch --pack 生成的派发号（G-6；无外部派发可删除此行） -->
+- prompt_sha: <!-- dispatch --pack 生成的包 SHA256 前 16 位（G-6） -->
+- brief_sha: <!-- dispatch --pack 生成的 01-brief/brief SHA256（G-6） -->
 
 ## 评审输入契约与专业能力（v3.90.4）
 
@@ -48,7 +49,7 @@
 
 - **运行时探测**：<!-- 目标仓 runtime / family / effective layers -->
 - **评审执行体**：<!-- 客户端或外部 CLI / 独立会话 id -->
-- **模型与档位**：<!-- model-id / economy|standard|deep -->
+- **模型与档位**：<!-- model-id / fast|standard|deep -->
 - **候选与成本**：<!-- review-plan 输出的候选清单摘要 -->
 - **用户确认**：<!-- 用户确认模型 id + 时间；经济档写未命中 -->
 

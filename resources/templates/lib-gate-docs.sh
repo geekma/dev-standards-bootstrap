@@ -23,16 +23,14 @@ validate_dimensional_begin() { # <change-dir>
     inv="$d/behavior-inventory.json"
     [[ -s "$inv" ]] \
       || gate_soft GATE-E99 "origin_artifact declared but $inv missing — run behavior-extract.sh on the artifact during 勘察, before coding (standards §2.5 stage 1, v3.68.0)"
-    hrec=$(grep -m1 -o '"artifact_hash": *"[a-f0-9]\{64\}"' "$inv" 2>/dev/null | grep -o '[a-f0-9]\{64\}' || true)
-    hcur=$(sha256_file "$oa")
-    hfail=""
-    if [[ -z "$hrec" || -z "$hcur" ]]; then
-      hfail="cannot verify artifact hash — inventory header line or sha256 tool missing"
-    elif [[ "$hrec" != "$hcur" ]]; then
-      hfail="origin artifact hash mismatch — artifact changed after extraction, anchors rotted; re-run behavior-extract.sh and re-anchor"
+    if [[ -f "$oa" && -s "$inv" ]]; then
+      hrec=$(grep -m1 -o '"artifact_hash": *"[a-f0-9]\{64\}"' "$inv" 2>/dev/null | grep -o '[a-f0-9]\{64\}' || true)
+      hcur=$(sha256_file "$oa")
+      hfail=""
+      if [[ -z "$hrec" || -z "$hcur" ]]; then hfail="cannot verify artifact hash — inventory header line or sha256 tool missing"
+      elif [[ "$hrec" != "$hcur" ]]; then hfail="origin artifact hash mismatch — artifact changed after extraction, anchors rotted; re-run behavior-extract.sh and re-anchor"; fi
+      [[ -z "$hfail" ]] || gate_soft GATE-E100 "$hfail (standards §2.5 stage 1, v3.68.0)"
     fi
-    [[ -z "$hfail" ]] \
-      || gate_soft GATE-E100 "$hfail (standards §2.5 stage 1, v3.68.0)"
   fi
   if [[ "$cc" == "true" ]]; then
     e105=""
@@ -151,7 +149,7 @@ light_verify_result_ok() { # <03-verify.md> — the final recorded run must succ
       if (seen_exit++ || $0 !~ /^[[:space:]]*exit_code[[:space:]]*[=:][[:space:]]*[0-9]+[[:space:]]*$/) failed=1
       result=$0; sub(/^.*[=:][[:space:]]*/, "", result); sub(/[[:space:]]+$/, "", result)
     }
-    section && fence && /(^|[[:space:]])(FAIL|ERROR|FAILED)([[:space:]:]|$)/ { failed=1 }
+    section && fence { _l=$0; gsub(/(^|[[:space:]])0[[:space:]]+(FAIL|ERROR|FAILED)([[:space:]:]|$)/, " ", _l); if (_l ~ /(^|[[:space:]])(FAIL|ERROR|FAILED)([[:space:]:]|$)/) failed=1 }
     END { exit !(valid && !fence) }
   ' "$1"
 }
@@ -987,9 +985,9 @@ validate_governance_state() {
       fi
     fi
     for bug_ref in $bug_refs_current; do
-      [[ "$bug_ref" =~ ^[A-Za-z0-9._-]+$ ]] || gate_soft GATE-E40 "$file field 'bug_ref' has invalid defect id '$bug_ref'"
+      [[ "$bug_ref" =~ ^[A-Za-z0-9._-]+$ ]] || die "GATE-E40: $file field 'bug_ref' has invalid defect id '$bug_ref'"
       local bug_gdir p3_exempt=""
-      bug_gdir=$(bug_group_dir "$bug_ref") || gate_soft GATE-E41 "$file bug_ref '$bug_ref': defect group not found under $bugs_root (standalone, BATCH-*/<id>, or flat BATCH-*/ anchor — standards §1.1)"
+      bug_gdir=$(bug_group_dir "$bug_ref") || { gate_soft GATE-E41 "$file bug_ref '$bug_ref': defect group not found under $bugs_root (standalone, BATCH-*/<id>, or flat BATCH-*/ anchor — standards §1.1)"; continue; }
       # v3.40.0 (CHG-045): P3 copy-class groups may omit the three optional
       # pieces; flat batches read severity from the member's own section.
       local re_bid
@@ -1155,7 +1153,7 @@ validate_delivery_shape_front() { # change-id — probe-safe face 1 (no side eff
 validate_delivery_shape_back() { # change-id — probe-safe face 2 (no side effects)
   local id="$1" d ch rv rec risk=""
   d=$(change_dir "$id")
-  validate_anti_fake_tests "$d"
+  validate_anti_fake_tests "$d" "$id"
   rv=$(dp "$d" 07-review-report.md); ch=$(dp "$d" 09-changelog.md)
   if [[ -s "$rv" ]]; then
     assert_finding_disposition "$d" "$rv"
@@ -1652,6 +1650,7 @@ stage_close_check() { # <id> [stage-number] — E127 prerequisites + E145/E146 o
   fi
   if [[ -n "$reason" ]]; then
     gate_soft GATE-E127 "$id cannot close: $reason — expected: confirmation + child-agent release recorded before closing; allowed: L0 single-line exemption; fix: record both, then re-run --stage close; ref: CHG-125 P2-1 / standards §2.17.2d"
+    return 0
   fi
   # v3.90.5 (CHG-126, P2-5): stage number defaults to "next after the last close".
   n="$argn"

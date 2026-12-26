@@ -58,14 +58,14 @@ assert_finding_disposition() { # <dir> <report-file>
   # placeholder rows and header/separator/short rows are not data rows —
   # otherwise the shape template itself would satisfy the guard (v3.74.0
   # independent review of CHG-098, same short-circuit class as F3).
-  dhead='^#{1,6}[[:space:]]*发现处置'
+  dhead='^#{1,6}[[:space:]]*([0-9]+\.[[:space:]]*)?发现处置'
   ddecl='^[[:space:]]*-[[:space:]]*\*\*发现处置\*\*(：|:)[[:space:]]*未命中，不适用（.+）'
   e115=""
   if ! grep -qE "$dhead" "$f" && ! grep -qE "$ddecl" "$f"; then
     e115="missing the 「发现处置」 section (declare 未命中 when there is nothing to dispose of)"
   fi
   rows=$(awk -F'|' '
-    /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
+    /^#{1,6}[[:space:]]*([0-9]+\.[[:space:]]*)?发现处置/ { sec=1; next }
     sec && /^#{1,6}[[:space:]]/ { sec=0 }
     !sec { next }
     /^[[:space:]]*\|/ {
@@ -82,7 +82,7 @@ assert_finding_disposition() { # <dir> <report-file>
   if [[ -z "$e115" && "${rows:-0}" -gt 0 ]]; then
     local proc_rows
     proc_rows=$(awk -F'|' '
-      /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
+      /^#{1,6}[[:space:]]*([0-9]+\.[[:space:]]*)?发现处置/ { sec=1; next }
       sec && /^#{1,6}[[:space:]]/ { sec=0 }
       !sec { next }
       /^[[:space:]]*\|/ {
@@ -106,7 +106,7 @@ assert_finding_disposition() { # <dir> <report-file>
   # marked 「不处理」. HTML comments are stripped first so a leftover
   # `<!-- 待填 -->` cell is read as empty, not as content.
   bad=$(awk -F'|' '
-    /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
+    /^#{1,6}[[:space:]]*([0-9]+\.[[:space:]]*)?发现处置/ { sec=1; next }
     sec && /^#{1,6}[[:space:]]/ { sec=0 }
     !sec { next }
     /^[[:space:]]*\|/ {
@@ -125,7 +125,7 @@ assert_finding_disposition() { # <dir> <report-file>
 finding_source_counts() { # <report-file> — prints "<introduced> <pre_existing> <none>" (none=1 when no 来源 column)
   local f=$1 has col
   has=$(awk -F'|' '
-    /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
+    /^#{1,6}[[:space:]]*([0-9]+\.[[:space:]]*)?发现处置/ { sec=1; next }
     sec && /^#{1,6}[[:space:]]/ { exit }
     !sec { next }
     /^[[:space:]]*\|/ {
@@ -136,7 +136,7 @@ finding_source_counts() { # <report-file> — prints "<introduced> <pre_existing
     }' "$f" 2>/dev/null || true)
   [[ "$has" = 1 ]] || { printf '0 0 1'; return 0; }
   awk -F'|' '
-    /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
+    /^#{1,6}[[:space:]]*([0-9]+\.[[:space:]]*)?发现处置/ { sec=1; next }
     sec && /^#{1,6}[[:space:]]/ { sec=0 }
     !sec { next }
     /^[[:space:]]*\|/ {
@@ -153,7 +153,7 @@ finding_source_counts() { # <report-file> — prints "<introduced> <pre_existing
 assert_finding_source() { # <dir> <report-file> — v3.75.0 (CHG-099, REQ-1111, GATE-E117)
   local d=$1 f=$2 counts bad
   [[ -s "$f" ]] || return 0
-  grep -qE '^#{1,6}[[:space:]]*发现处置' "$f" || return 0
+  grep -qE '^#{1,6}[[:space:]]*([0-9]+\.[[:space:]]*)?发现处置' "$f" || return 0
   counts=$(finding_source_counts "$f")
   if [[ "${counts##* }" = 1 ]]; then
     # Backward-compatible upgrade path (user-adjudicated): pre-v3.75.0 report
@@ -162,7 +162,7 @@ assert_finding_source() { # <dir> <report-file> — v3.75.0 (CHG-099, REQ-1111, 
     return 0
   fi
   bad=$(awk -F'|' '
-    /^#{1,6}[[:space:]]*发现处置/ { sec=1; next }
+    /^#{1,6}[[:space:]]*([0-9]+\.[[:space:]]*)?发现处置/ { sec=1; next }
     sec && /^#{1,6}[[:space:]]/ { sec=0 }
     !sec { next }
     /^[[:space:]]*\|/ {
@@ -221,16 +221,16 @@ review_plan_json() { # <id> -> one-line plan JSON; no writes, never exits 2
   if has_real_python3; then
     python3 - "$cfg" "$(printf '%s' "$roles" | tr ' ' ',')" "$id" "$rt" "$fam" "$clients" "$layers" "${_rp_loc:-0}" "$(printf '%s' "$_rp_files" | tr '
 ' ',')" "${_rp_wloc:-0}" <<'PY'
-import json, os, sys, datetime
+import json, os, subprocess, sys, datetime
 cfg, roles_s, cid, rt, fam, clients, layers, loc_s, files_s, wloc_s = sys.argv[1:11]
 staged_files = [f for f in files_s.split(',') if f]
 staged_loc = int(loc_s) if loc_s.isdigit() else 0
 worktree_loc = int(wloc_s) if wloc_s.isdigit() else 0
-sharded_review = (len(staged_files) > 8) or (staged_loc > 800)
+sharded_review = (len(staged_files) > 8) or (staged_loc > 800) or (worktree_loc > 800)
 shards = []
 if sharded_review:
     buckets = {'core-auth-cache-config': [], 'write-tx-security': [], 'read-report-logic': [], 'cross-boundary-contract': []}
-    for f in staged_files:
+    for f in (staged_files or [l for l in subprocess.run(['git', 'diff', '--name-only', 'HEAD'], capture_output=True, text=True).stdout.splitlines() if l]):
         fl = f.lower()
         if any(k in fl for k in ('auth', 'security', 'cache', 'config', 'session', 'token', 'middleware', 'schema', 'migration')):
             buckets['core-auth-cache-config'].append(f)
@@ -300,22 +300,26 @@ out = {
 print(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 PY
   else
-    printf '{"change":"%s","created_at":"%s","runtime":"%s","runtime_family":"%s","runtime_clients":[],"effective_layers":"","scheme":"blocked-no-independent-executor","roles":%s,"models":[],"selected":{},"tier":"economy","approval_required":false,"approved":false,"approved_by":"","approved_at":"","staged_files":%d,"staged_loc":%d,"sharded_review":false,"shards":[],"role_evidence":%s}\n' \
+    local _rp_nf _rp_sh=false _rp_shj="[]"
+    _rp_nf=$(printf '%s\n' "$_rp_files" | awk 'NF{n++} END{print n+0}')
+    if [[ "$_rp_nf" -gt 8 || "${_rp_loc:-0}" -gt 800 || "${_rp_wloc:-0}" -gt 800 ]]; then
+      _rp_sh=true; _rp_shj='[{"name":"full-diff","files":['"$(printf '%s\n' "$_rp_files" | awk 'NF{printf "%s\"%s\"", (n++?",":""), $0}')"']}]'
+    fi
+    printf '{"change":"%s","created_at":"%s","runtime":"%s","runtime_family":"%s","runtime_clients":[],"effective_layers":"","scheme":"blocked-no-independent-executor","roles":%s,"models":[],"selected":{},"tier":"economy","approval_required":false,"approved":false,"approved_by":"","approved_at":"","staged_files":%d,"staged_loc":%d,"worktree_loc":%d,"sharded_review":%s,"shards":%s,"role_evidence":%s}\n' \
       "$id" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$rt" "$fam" \
       "$(printf '%s' "$roles" | awk '{printf "["; for(i=1;i<=NF;i++) printf "%s\"%s\"", (i>1?",":""), $i; printf "]"}')" \
-      "$(printf '%s\n' "$_rp_files" | awk 'NF{n++} END{print n+0}')" "${_rp_loc:-0}" \
+      "$_rp_nf" "${_rp_loc:-0}" "${_rp_wloc:-0}" "$_rp_sh" "$_rp_shj" \
       "$(printf '%s' "$roles" | awk 'BEGIN{m["code"]="git diff + 05 test evidence";m["handoff"]="handoffs/stage-*.brief.md ack";m["architecture"]="02 affected_files + 03 pre-mortem";m["business"]="01-spec + P12 context";m["ui"]="evidence/ui-probe.json";m["bug"]="record-red/record-green receipts"} {printf "{"; for(i=1;i<=NF;i++) printf "%s\"%s\":\"%s\"", (i>1?",":""), $i, (m[$i]?m[$i]:""); printf "}"}')"
   fi
 }
 review_plan_write() { # <id> [approved-model] — write the runtime plan; no die
-  local id="$1" am="${2:-}" f js
+  local id="$1" am="${2:-}" f js _am_esc
   f="$repo_root/.agent-state/review-plan.json"
   js=$(review_plan_json "$id") || return 0
   [[ -n "$js" ]] || return 0
   if [[ -n "$am" ]]; then
-    js=$(printf '%s' "$js" | sed "s/\"approved\":false/\"approved\":true/; s/\"approved_by\":\"\"/\"approved_by\":\"user\"/; s/\"approved_at\":\"\"/\"approved_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)\"/")
-    # record which model the user approved (replace the selected map's targets)
-    js=$(printf '%s' "$js" | sed "s/\"selected\":{[^}]*}/\"selected\":{\"approved\":\"$am\"}/")
+    _am_esc=$(printf '%s' "$am" | sed 's/[&|\\]/\\&/g')
+    js=$(printf '%s' "$js" | sed "s|\"approved\":false|\"approved\":true|; s|\"approved_by\":\"\"|\"approved_by\":\"user\"|; s|\"approved_at\":\"\"|\"approved_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)\"|; s|\"selected\":{[^}]*}|\"selected\":{\"approved\":\"$_am_esc\"}|")
   fi
   mkdir -p "$(dirname "$f")" 2>/dev/null || true
   printf '%s\n' "$js" > "$f" 2>/dev/null || { echo "agent-gate: WARN — cannot write $f (review plan)" >&2; return 0; }

@@ -177,9 +177,9 @@ for arg in "$@"; do
     --rules-glob-key)   pending="rules-glob-key" ;;
     --rules-glob-key=*) passthrough+=("$arg") ;;
     --adapt-agent)  passthrough+=("--adapt-agent") ;;
-    --extras)       layers_given=true; passthrough+=("--extras") ;;
+    --extras)       passthrough+=("--extras") ;;
     --merge)        passthrough+=("--merge") ;;
-    --rollback)     passthrough+=("--rollback") ;;
+    --rollback)     rollback_mode=true; passthrough+=("--rollback") ;;
     --snapshot)     pending="snapshot" ;;
     --snapshot=*)   passthrough+=("$arg") ;;
     -*)          echo "install: unknown flag '$arg'" >&2; usage >&2; exit 2 ;;
@@ -214,6 +214,13 @@ else
   echo "install: target is not a directory: $target" >&2; exit 2
 fi
 skill_dir="${opt_skill_dir:-$DEFAULT_SKILL_DIR}"
+_inst_git_path() {
+  case "${AGENT_GUARD_FORCE_OS:-$(uname -s 2>/dev/null || echo unknown)}" in
+    MINGW*|MSYS*|CYGWIN*) command -v cygpath >/dev/null 2>&1 && cygpath -m "$1" 2>/dev/null && return 0 ;;
+  esac
+  printf '%s' "$1"
+}
+skill_git() (cd "$skill_dir" && git "$@")
 
 # --- 1) ensure the skill checkout -------------------------------------------
 if [[ -n "$opt_from" ]]; then
@@ -222,34 +229,39 @@ if [[ -n "$opt_from" ]]; then
   [[ -z "$opt_ref" ]]      || echo "install: NOTE  --ref ignored together with --from (offline mode uses the checkout as-is)" >&2
   skill_dir=$(cd "$opt_from" && pwd)
   echo "install: using local checkout (offline): $skill_dir"
-elif [[ -d "$skill_dir/.git" ]]; then
+elif [[ -d "$skill_dir/.git" || -f "$skill_dir/.git" ]]; then
   if [[ "$dry_run" == true ]]; then
     echo "install: [dry-run] would update existing checkout: $skill_dir (zero writes)"
   else
-    if [[ -n "$(git -C "$skill_dir" status --porcelain 2>/dev/null)" ]]; then
+    if [[ -n "$(skill_git status --porcelain 2>/dev/null)" ]]; then
       echo "install: skill checkout has local changes: $skill_dir" >&2
       echo "install:   commit or stash them first — this tool never overwrites your checkout" >&2
       exit 2
     fi
     if [[ -n "$opt_ref" ]]; then
-      if ! git -C "$skill_dir" rev-parse --verify --quiet "$opt_ref^{commit}" >/dev/null 2>&1 \
-         && ! GIT_TERMINAL_PROMPT=0 git -C "$skill_dir" fetch --quiet origin "$opt_ref" 2>/dev/null; then
-        echo "install: --ref '$opt_ref' not found in $skill_dir (and fetch failed)" >&2
-        exit 2
+      if ! skill_git rev-parse --verify --quiet "$opt_ref^{commit}" >/dev/null 2>&1; then
+        if ! GIT_TERMINAL_PROMPT=0 skill_git fetch --quiet --tags origin "$opt_ref" 2>/dev/null; then
+          echo "install: --ref '$opt_ref' not found in $skill_dir (and fetch failed)" >&2
+          exit 2
+        fi
       fi
-      if ! git -C "$skill_dir" rev-parse --verify --quiet "$opt_ref^{commit}" >/dev/null 2>&1; then
+      _co_ref="$opt_ref"
+      skill_git rev-parse --verify --quiet "$opt_ref^{commit}" >/dev/null 2>&1 || _co_ref="FETCH_HEAD"
+      if ! skill_git rev-parse --verify --quiet "$_co_ref^{commit}" >/dev/null 2>&1; then
         echo "install: --ref '$opt_ref' not found in $skill_dir" >&2
         exit 2
       fi
-      if ! git -C "$skill_dir" checkout --quiet "$opt_ref" 2>/dev/null; then
+      if ! skill_git checkout --quiet "$_co_ref" 2>/dev/null; then
         echo "install: cannot switch $skill_dir to '$opt_ref' — checkout failed (untracked files in the way?)" >&2
         exit 2
       fi
     fi
-    if GIT_TERMINAL_PROMPT=0 git -C "$skill_dir" pull --ff-only --quiet 2>/dev/null; then
-      echo "install: skill checkout up to date: $skill_dir"
-    else
-      echo "install: NOTE  pull failed (offline?) — continuing with the local copy (possibly stale)" >&2
+    if [[ "${rollback_mode:-false}" != true ]] && skill_git symbolic-ref -q HEAD >/dev/null 2>&1; then
+      if GIT_TERMINAL_PROMPT=0 skill_git pull --ff-only --quiet 2>/dev/null; then
+        echo "install: skill checkout up to date: $skill_dir" >&2
+      else
+        echo "install: NOTE  pull failed (offline?) — continuing with the local copy (possibly stale)" >&2
+      fi
     fi
   fi
 else
@@ -273,7 +285,7 @@ else
     clone_args+=("--branch" "$opt_ref")
   fi
   echo "install: cloning $repo -> $skill_dir"
-  GIT_TERMINAL_PROMPT=0 git clone "${clone_args[@]}" "$repo" "$skill_dir" >&2 \
+  GIT_TERMINAL_PROMPT=0 git clone "${clone_args[@]}" "$repo" "$(_inst_git_path "$skill_dir")" >&2 \
     || { echo "install: git clone failed — check network / URL / --ref" >&2; exit 2; }
 fi
 
@@ -432,6 +444,10 @@ fi
 if [[ "$recommend" == true ]]; then
   [[ -d "$target" ]] || { echo "install: target is not a directory: $target" >&2; exit 2; }
   exec bash "$skill_dir/scripts/bootstrap.sh" --recommend-profile ${passthrough[@]+"${passthrough[@]}"} "$target"
+fi
+if [[ "${rollback_mode:-false}" == true ]]; then
+  [[ -d "$target" ]] || { echo "install: target is not a directory: $target" >&2; exit 2; }
+  exec bash "$skill_dir/scripts/bootstrap.sh" ${passthrough[@]+"${passthrough[@]}"} "$target"
 fi
 if [[ "$dry_run" == true && ! -d "$target" ]]; then
   echo "install: [dry-run] mode=${mode}  target=$target  skill=v${carried:-unknown} (target does not exist yet — zero writes)"

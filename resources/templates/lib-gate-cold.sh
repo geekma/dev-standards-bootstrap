@@ -419,6 +419,19 @@ next_cmd() { # [chg] [--json] — ITEM-27 read-only wizard
   done
   [[ -n "$id" ]] || id=$(active_change_quiet)
   cur_ac=$(active_change_quiet)
+  if [[ -z "$id" && -d "$change_root" ]]; then
+    local _pend="" _pd _pn _pids _pc=0
+    for _pd in "$change_root"/*/; do
+      [[ -d "$_pd" && -s "$_pd/00-governance.json" ]] || continue
+      if is_batch_dir "$_pd"; then _pids=$(change_ids_in_dir "${_pd%/}" 2>/dev/null || true); else _pids=$(basename "${_pd%/}"); fi
+      for _pn in $_pids; do
+        [[ -e "$_pd/09-changelog.md" ]] && { ! is_batch_dir "$_pd" || grep -qE "$(anchor_re "$_pn")" "$_pd/09-changelog.md" 2>/dev/null; } && continue
+        [[ -e "$_pd/05-delivery.md" ]] && grep -qE "$(anchor_re "$_pn")" "$_pd/05-delivery.md" 2>/dev/null && continue
+        _pend="$_pn"; _pc=$((_pc + 1))
+      done
+    done
+    [[ "$_pc" -eq 1 ]] && id="$_pend"
+  fi
   if [[ -z "$id" ]]; then
     cur_stage="uninitialized"
     next_cmd_str="scripts/agent-gate start CHG-xxx --risk L1"
@@ -538,6 +551,7 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
   [[ -n "$id" ]] || { echo "agent-gate: fix needs a change id or active change" >&2; exit 2; }
   d=$(change_dir "$id" 2>/dev/null || true)
   [[ -d "$d" ]] || { echo "agent-gate: fix unknown change dir for $id" >&2; exit 2; }
+  check_closed_chg_lock "$id"
   _fix_plan() {
     local r="$1" f="$2" act="$3" item
     item=$(printf '{"rule":"%s","file":"%s","action":"%s"}' "$(json_escape "$r")" "$(json_escape "$f")" "$(json_escape "$act")")
@@ -565,8 +579,8 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
       fixed=$((fixed + 1))
     fi
   }
-  [[ "$only" == "all" || "$only" == "rtvm" ]] && _fix_skel "rtvm" "$f_rtvm" "$(_fx_ttl "$f_rtvm" "RTVM 矩阵")" '| REQ | DES | 任务 | TC | 状态 |
-|---|---|---|---|---|'
+  [[ "$only" == "all" || "$only" == "rtvm" ]] && _fix_skel "rtvm" "$f_rtvm" "$(_fx_ttl "$f_rtvm" "RTVM 矩阵")" '| REQ | 需求简述 | DES | 核心设计方案 | TASK | CHG/位置 | TC | 测试方法 / 脚本 | 验证状态 | 行为类 |
+|---|---|---|---|---|---|---|---|---|---|'
   [[ "$only" == "all" || "$only" == "masters" ]] && (( ! _fx_light )) && _fix_skel "masters" "$f_masters" "$(_fx_ttl "$f_masters" "变更日志")" '<!-- 机器骨架：由 agent-gate fix 补齐台账行，正文由作者填写 -->'
   [[ "$only" == "all" || "$only" == "deploy_miss" ]] && (( ! _fx_light )) && _fix_skel "deploy_miss" "$f_deploy" "$(_fx_ttl "$f_deploy" "部署配置")" '未命中，不适用（由 agent-gate fix 补齐，请核对适用性）'
   [[ "$only" == "all" || "$only" == "dispatch_labels" ]] && (( ! _fx_light )) && _fix_skel "dispatch_labels" "$f_tasks" "$(_fx_ttl "$f_tasks" "任务拆解")" '<!-- 机器骨架：由 agent-gate fix 补齐派发标签行，正文由作者填写 -->'
@@ -580,7 +594,7 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
         if ! grep -qE "^\|[[:space:]]*\`?${req}\`?([[:space:]]|\|)" <<< "$_rtvm_body" 2>/dev/null; then
           _fix_plan "rtvm" "$f_rtvm" "append_req_${req}"
           if [[ "$dry_run" -eq 0 ]]; then
-            if [[ "$f_rtvm" == */01-brief.md ]]; then printf '| %s | 待补充 | TBD | TBD |\n' "$req" >> "$f_rtvm"; else printf '| %s | 待补充 | TBD | TBD | TBD | %s | TBD | TBD | 待验证 |\n' "$req" "$id" >> "$f_rtvm"; fi
+            if [[ "$f_rtvm" == */01-brief.md ]]; then printf '| %s | 待补充 | TBD | TBD | true |\n' "$req" >> "$f_rtvm"; else printf '| %s | 待补充 | TBD | TBD | TBD | %s | TBD | TBD | 待验证 | true |\n' "$req" "$id" >> "$f_rtvm"; fi
             fixed=$((fixed + 1))
           fi
         fi
@@ -677,8 +691,7 @@ fix_cmd() { # [<chg>] [--dry-run] [--json] [--only <rule>] — mechanical auto-h
         if [[ -f "$sp" ]]; then
           _fix_plan "provenance" "$d" "stamp_provenance"
           if [[ "$dry_run" -eq 0 ]]; then
-            bash "$sp" --all "$id" >/dev/null 2>&1 || true
-            fixed=$((fixed + 1))
+            bash "$sp" --all "$id" >/dev/null 2>&1 && fixed=$((fixed + 1)) || echo "agent-gate: WARN — stamp-provenance failed for $id" >&2
           fi
           break
         fi
@@ -1233,7 +1246,7 @@ emit_metrics() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --summary) sum=1 ;;
-      --json) jmode=1 ;;
+      --json) jmode=1; sum=1 ;;
       --report)
         [[ $# -ge 2 && -n "${2:-}" ]] || { echo "agent-gate: metrics --report requires md|html" >&2; exit 2; }
         rpt="$2"; sum=1; shift ;;
@@ -1244,9 +1257,6 @@ emit_metrics() {
   done
   if [[ -n "$rpt" && "$rpt" != "md" && "$rpt" != "html" ]]; then
     echo "agent-gate: metrics --report supports md|html (got '$rpt')" >&2; exit 2
-  fi
-  if [[ "$jmode" -eq 1 && "$sum" -eq 0 ]]; then
-    echo "agent-gate: metrics --json requires --summary" >&2; exit 2
   fi
   if [[ "$sum" -eq 1 ]]; then
     local _raw _dm_bugs _dm_esc _dm_erate _dm_fps _dm_reop _dm_rrate _cutoff _retire="[]"
@@ -1545,7 +1555,7 @@ _cold_generate_runtime_profile() { # <rt> <fam> [write:1|0] [explicit_tier] -> J
         if [[ "$_hf" == unknown ]]; then bwi=unknown
         elif (cd "$repo_root" && python3 "$_fp_ri" hook-verify "$(_ag_py_path "$cfg")" "$scripts_dir" "$_hf") >/dev/null 2>&1; then
           bwi=true
-        else
+        elif [[ "$bwi" != "false" ]]; then
           bwi=unknown
         fi
       fi
@@ -1887,7 +1897,7 @@ doctor_cmd() { # [--json] [--live [--arm|--verify]] — ITEM-47 + H-1/H-3 diagno
     _doc_add "verify_channel" "warn" ".agent-governance.yml not found" "bash scripts/bootstrap.sh --guard ."
   fi
   local _ad_found=""
-  for _ad_p in "$repo_root/.agents/hooks.json" "$repo_root/.claude/settings.json" "$repo_root/.cursor/hooks.json" "$repo_root/.gemini/settings.json" "$repo_root/.opencode/plugins"; do
+  for _ad_p in "$repo_root/.agents/hooks.json" "$repo_root/.claude/settings.json" "$repo_root/.codex/hooks.json" "$repo_root/.cursor/hooks.json" "$repo_root/.gemini/settings.json" "$repo_root/.opencode/plugins"; do
     if [[ -e "$_ad_p" ]]; then _ad_found="$_ad_p"; break; fi
   done
   if [[ -n "$_ad_found" ]]; then
@@ -1899,7 +1909,7 @@ doctor_cmd() { # [--json] [--live [--arm|--verify]] — ITEM-47 + H-1/H-3 diagno
   if [[ -f "$repo_root/.claude/settings.json" ]]; then
     local _hw_err="" _fp_dh="" _hw_msg=".claude/settings.json has all 6 hooks wired once"
     if _fp_dh=$(_ag_fastpath_py 2>/dev/null); then
-      _hw_err=$(python3 "$_fp_dh" doctor-hooks "$(_ag_py_path "$repo_root/.claude/settings.json")" 2>/dev/null || echo "invalid JSON")
+      _hw_err=$(python3 "$_fp_dh" doctor-hooks "$(_ag_py_path "$repo_root/.claude/settings.json")" "$scripts_dir" 2>/dev/null || echo "invalid JSON")
     else
       _hw_msg=".claude/settings.json pre-write hook wired once (fallback check)"
       local _pc_cnt

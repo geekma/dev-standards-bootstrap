@@ -97,9 +97,9 @@
 ## 5. 模型选择与成本确认
 
 - 配置文件：仓库根 `.agent-review-models.json`（可选）。声明模型 `id/provider/cli/tier/strengths` 与角色 `min_tier`。
-- 档位语义：`economy`（低）/`standard`（中）/`deep`（高）。`deep` 或配置 `approval: true` 的模型必须用户确认。
-- 流程：`agent-gate review-plan <变更号>` 输出候选 → 用户选择 → 用户设置 `AGENT_REVIEW_MODEL_APPROVED=<model-id>`（或显式批准记录）→ 再次运行 `review-plan` 写入 `.agent-state/review-plan.json`。
-- 禁止：AI 自行把档位从 economy 升到 deep；AI 以"效果更好"为由绕过用户确认；同模型同会话自评后补签名。
+- 档位语义：`fast`（低，经济档）/`standard`（中）/`deep`（高）。`deep` 或配置 `requires_user_approval: true` 的模型必须用户确认。
+- 流程：`agent-gate review-plan <变更号>` 输出候选 → 用户选择 → 用户执行 `AGENT_REVIEW_USER_APPROVED=1 scripts/agent-gate review-plan <变更号> --approve <model-id>` 写入 `.agent-state/review-plan.json`。
+- 禁止：AI 自行把档位从 fast 升到 deep；AI 以"效果更好"为由绕过用户确认；同模型同会话自评后补签名。
 
 ## 6. 评审输出契约
 
@@ -155,4 +155,4 @@
 
 ---
 
-_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v5.2.11_
+_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v5.2.12_

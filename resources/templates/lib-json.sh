@@ -266,7 +266,7 @@ rtvm_json_backfill_status() { # <rtvm.json> <tc> [tc...] — 机器回填：tc �
       while ((i = index(s, "}")) > 0) { seg = substr(s, 1, i); s = substr(s, i + 1)
         if (match(seg, /"tc"[[:space:]]*:[[:space:]]*"[^"]*"/)) {
           t = substr(seg, RSTART, RLENGTH); hit = 0
-          for (k=1; k<=n; k++) if (arr[k] != "" && index(t, "\"" arr[k] "\"") > 0) hit = 1
+          for (k=1; k<=n; k++) if (arr[k] != "" && match(t, "(^|[^A-Za-z0-9_-])" arr[k] "([^A-Za-z0-9_-]|$)") > 0) hit = 1
           if (hit) sub(/"status"[[:space:]]*:[[:space:]]*"[^"]*"/, "\"status\":\"verified\"", seg)
         }
         out = out seg }

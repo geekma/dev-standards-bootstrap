@@ -59,7 +59,7 @@
 
 ## 2. 回填与变更注记语义（每次变更强制，整体-部分关联 + 有据可查）
 
-- **回填清单（每次变更必填）**：`09-changelog.md` 每个 CHG 条目新增「项目总册回填清单」节——13 册**逐册一行**，形状 `- [x] P01 已回填（章节：需求全景索引；变更注记 CHG-xxx）` 或 `- [ ] P01 未命中（理由：纯配置变更，未触及需求）`。禁止删行、禁止留空、禁止整节标"全部未命中"而不逐册给理由（§2.16.6 第 3 条）。gate stop/CI 逐册机校（P00–P12 逐行出现且带 `[x]`/`未命中`）。
+- **回填清单（每次变更必填）**：交付文档（v5 `05-delivery.md` / legacy `09-changelog.md`）每个 CHG 条目须含「项目总册回填清单」节——按当前仓启用的总册集合逐册一行（默认 3 核 `P02/P10/P11`；`--pack enterprise-masters` 或 `--profile enterprise-audit` 为全量 13 册 `P00–P12`），形状 `- [x] P02 已回填（章节：…；变更注记 CHG-xxx）` 或 `- [ ] P02 未命中（理由：纯配置变更，未触及架构）`。禁止删行、禁止留空、禁止整节标"全部未命中"而不逐册给理由（§2.16.6 第 3 条）。gate stop/CI 逐册机校（已启用册逐行出现且带 `[x]`/`未命中`）。
 - **变更注记（册内留痕）**：被更新的章节末尾追加一行 `> 变更注记 CHG-xxx（YYYY-MM-DD）：<一句变动摘要>`——任何人打开总册任意章节，都能看到"这节最后被哪次变更、为何而改"。
 - **原值可查**：总册是活文档（回填可覆盖旧正文），**历史原文由变更目录快照 + 09 CHG「方案」节承担**（§2.15 规则 2：任何正文覆盖必须能在 changelog 追溯，否则按覆盖丢历史拦截）；变更注记行本身**追加不删**（换行追加新注记，旧行保留）。
 - **回填触发面**：需求/功能行为变化 → P01；流程/顺序/时序变化 → P02；接口/契约变化 → P03（联动 §2.13.3）；表结构/配置/DB → P04；任务/里程碑 → P05；测试策略/TC 增删 → P06；测试结论/覆盖率 → P07；部署/环境/配置基线 → P08；风险/FU → P09；**每次变更（无条件）** → P10（CHG 总索引追加一行）；决策变化 → P11；**用户可见界面/产品上下文变化** → P12（命中 `ui_change: true` 时 ⑥ 体验与交互域强制回填，§0.1）。**判不准就多回填**——漏回填由 Review（门禁 5 B 层）与审计 G9 拦截。
@@ -67,7 +67,7 @@
 
 ## 3. 初始化（首次变更强制）
 
-- 仓库**第一次变更**（`docs/project/` 尚无 13 册）时：先复制骨架 `resources/templates/project/`（安装后位于 `<docs>/templates/project/`）到 `docs/project/`，**回填现状合成实文**（从 README/既有 01-spec/代码现状提炼；冊内容可以薄，但必含章节不可缺），并逐册完成初评（`reviews/` 13 份）——**然后才允许 `agent-gate begin`**（begin 机校 13 册存在；豁免须 `AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1` 且在 09「重要上下文」登记理由，fail-closed 不是静默旁路）。
+- 仓库**第一次变更**（`docs/project/` 尚无必选总册）时：先复制骨架 `resources/templates/project/`（安装后位于 `<docs>/templates/project/`；默认 3 核 `P02/P10/P11`，`--pack enterprise-masters` 或 `--profile enterprise-audit` 为全量 13 册 `P00–P12`）到 `docs/project/`，**回填现状合成实文**（从 README/既有 01-spec/代码现状提炼；册内容可以薄，但必含章节不可缺），并逐册完成初评（`reviews/`）——**然后才允许 `agent-gate begin`**（begin 机校必选总册存在；豁免须 `AGENT_GUARD_ALLOW_NO_PROJECT_MASTERS=1` 且在交付文档登记理由，fail-closed 不是静默旁路）。
 - 存量仓库升级到 v3.35.0 后：**下一个变更**的 begin 同样强制（存量回填义务见 STANDARDS_CHANGELOG 对应行，§2.14）。
 - 源仓自身已随 v3.35.0 实例化 `docs/project/`（dogfood 基准形态）。
 
@@ -92,12 +92,12 @@
 
 | 检查 | 执行者 | 内容 |
 |---|---|---|
-| begin：13 册存在性 | `agent-gate begin` | `docs/project/` 下 P00–P12 十三文件存在且非空（骨架含 TEMPLATE-MARKER 亦放行——填充义务由 stop/Review 承担）；缺失即 die（豁免见 §3） |
-| stop/CI：回填清单 | `agent-gate stop` / branch CI | 09 活跃变更条目含「项目总册回填清单」节，P00–P12 逐行出现且同行带 `[x]` 或 `未命中` |
-| 审计 G9：总册存在与自证 | `tests/audit-docs-consistency.sh` | 13 册存在、逐册含 `总册编号：Pxx` 与 `独立完整声明`、`reviews/` 13 份成对存在；最新变更 09 含回填清单节（存量回填清单语义，§2.14） |
+| begin：总册存在性 | `agent-gate begin` | `docs/project/` 下必选总册（默认 3 核 `P02/P10/P11`；`enterprise-audit`/`--pack enterprise-masters` 为 `P00–P12` 十三册）存在且非空（骨架含 TEMPLATE-MARKER 亦放行——填充义务由 stop/Review 承担）；缺失即 die（豁免见 §3） |
+| stop/CI：回填清单 | `agent-gate stop` / branch CI | 交付文档活跃变更条目含「项目总册回填清单」节，必选总册逐行出现且同行带 `[x]` 或 `未命中` |
+| 审计 G9：总册存在与自证 | `tests/audit-docs-consistency.sh` | 必选总册存在（默认 3 核 / 扩展 13 册）、逐册含 `总册编号：Pxx` 与 `独立完整声明`、`reviews/` 成对存在；最新变更交付件含回填清单节（存量回填清单语义，§2.14） |
 | 审计 G8/A21：缺陷组双形态 | 同上 | 六件套扫描覆盖 `<bugs_root>/BUG-*/` 与 `<bugs_root>/BATCH-*/BUG-*/` 两种布局 |
 | 内容质量 | B 层 Review（门禁 5） | 必含章节实文非占位、回填与实动一致、变更注记可追溯 |
 
 > 模板骨架**不得预置**回填清单的可勾选结论或"独立完整声明"以外的结论性文字——与 `03.5` 骨架同纪律：空骨架必须填，不许绕过（§2.17.1）。
 
-_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v5.2.11_
+_本文件随 `docs/DEVELOPMENT_STANDARDS.md` 版本同步维护，当前对应规范版本：v5.2.12_

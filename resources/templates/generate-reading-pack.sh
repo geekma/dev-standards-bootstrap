@@ -57,29 +57,49 @@ fi
 # 仓根解析：git 优先，退化为脚本相对（resources/templates/ → 上两级）。
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 [[ -n "$ROOT" ]] || ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+_GRP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOCS_DIR="docs"; SCRIPTS_DIR="scripts"
+for _plib in "$_GRP_DIR/lib-gov-paths.sh" "$ROOT/resources/templates/lib-gov-paths.sh"; do
+  if [[ -f "$_plib" ]]; then
+    # shellcheck source=/dev/null
+    . "$_plib"
+    gov_load_paths "$ROOT"
+    DOCS_DIR="${AGENT_GUARD_DOCS_DIR:-${_GOV_Y_DOCS:-docs}}"
+    SCRIPTS_DIR="${AGENT_GUARD_SCRIPTS_DIR:-${_GOV_Y_SCRIPTS:-scripts}}"
+    break
+  fi
+done
 # 注册表落点候选（源仓 resources/，安装仓 <docs>/，env 显式优先）。
 REG="${CLAUSE_REGISTRY_FILE:-}"
 if [[ -z "$REG" ]]; then
-  for cand in "$ROOT/resources/CLAUSE_REGISTRY.md" "$ROOT/docs/CLAUSE_REGISTRY.md"; do
+  for cand in "$ROOT/resources/CLAUSE_REGISTRY.md" "$ROOT/$DOCS_DIR/CLAUSE_REGISTRY.md" "$ROOT/docs/CLAUSE_REGISTRY.md"; do
     [[ -s "$cand" ]] && { REG="$cand"; break; }
   done
 fi
-[[ -n "$REG" && -s "$REG" ]] || die "registry missing (tried CLAUSE_REGISTRY_FILE, resources/, docs/)" 2
+[[ -n "$REG" && -s "$REG" ]] || die "registry missing (tried CLAUSE_REGISTRY_FILE, resources/, $DOCS_DIR/)" 2
 
 # 锚点落点解析：注册表登记 basename（DEVELOPMENT_STANDARDS.md::anchor），按仓形态
-# 多候选定位（源仓 resources/、安装仓 docs/、仓根），首个存在者胜。
+# 多候选定位（源仓 resources/、安装仓 <docs>/ / <scripts>/ / 仓根），首个存在者胜。
 resolve_loc() { # <basename-or-path> -> absolute file or empty
-  local p="$1"
-  local cand
+  local p="$1" cand
   # 纵深防御：注册表 path 字段禁止路径穿越（评审 P3-1）。
   [[ "$p" == *..* || "$p" == /* ]] && return 1
-  for cand in "$ROOT" "$ROOT/resources" "$ROOT/docs"; do
+  for cand in "$ROOT" "$ROOT/resources" "$ROOT/$DOCS_DIR" "$ROOT/docs"; do
     [[ -f "$cand/$p" && -s "$cand/$p" ]] && { printf '%s' "$cand/$p"; return 0; }
   done
-  if [[ "$p" == templates/project/* ]]; then
-    cand="$ROOT/packs/enterprise-masters/${p#templates/project/}"
-    [[ -f "$cand" && -s "$cand" ]] && { printf '%s' "$cand"; return 0; }
-  fi
+  case "$p" in
+    resources/AGENTS.md) [[ -s "$ROOT/AGENTS.md" ]] && { printf '%s' "$ROOT/AGENTS.md"; return 0; } ;;
+    resources/templates/agent-governance.yml) [[ -s "$ROOT/.agent-governance.yml" ]] && { printf '%s' "$ROOT/.agent-governance.yml"; return 0; } ;;
+    templates/lib-*.sh|resources/templates/lib-*.sh)
+      cand="$ROOT/$SCRIPTS_DIR/${p##*/}"
+      [[ -s "$cand" ]] && { printf '%s' "$cand"; return 0; } ;;
+    resources/*)
+      cand="$ROOT/$DOCS_DIR/${p#resources/}"
+      [[ -s "$cand" ]] && { printf '%s' "$cand"; return 0; } ;;
+    templates/project/*)
+      cand="$ROOT/packs/enterprise-masters/${p#templates/project/}"
+      [[ -s "$cand" ]] && { printf '%s' "$cand"; return 0; } ;;
+  esac
   return 1
 }
 
@@ -118,8 +138,13 @@ while IFS= read -r row; do
   [[ -n "$path" && -n "$anchor" && "$loc" == *::* ]] \
     || { echo "generate-reading-pack: MALFORMED LOC ($id): '$loc'" >&2; exit 3; }
   target_file="$(resolve_loc "$path" || true)"
-  [[ -n "$target_file" ]] \
-    || { echo "generate-reading-pack: ANCHOR FILE MISSING ($id): $path" >&2; exit 3; }
+  if [[ -z "$target_file" ]]; then
+    # Target repos without optional --pack enterprise-masters only ship 3 core masters (P02/P10/P11).
+    if [[ ! -d "$ROOT/packs/enterprise-masters" && "$path" == templates/project/P* ]]; then
+      case "${path##*/}" in P02-*|P10-*|P11-*) ;; *) continue ;; esac
+    fi
+    echo "generate-reading-pack: ANCHOR FILE MISSING ($id): $path" >&2; exit 3
+  fi
 
   hits="$(grep -nF -- "$anchor" "$target_file" || true)"
   hit_count="$(printf '%s' "$hits" | grep -c . || true)"

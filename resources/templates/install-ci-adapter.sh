@@ -44,9 +44,9 @@ ci_cfg_path() { # <repo_root> <key> <default>
 
 ci_detect_default_branch() { # <repo_root>
   local root="$1" b=""
-  if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
-    b=$(git -C "$root" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)
-    [[ -n "$b" ]] || b=$(git -C "$root" symbolic-ref -q --short HEAD 2>/dev/null || true)
+  if (cd "$root" && git rev-parse --git-dir >/dev/null 2>&1); then
+    b=$( (cd "$root" && git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null) | sed 's|^origin/||' || true )
+    [[ -n "$b" ]] || b=$( (cd "$root" && git symbolic-ref -q --short HEAD 2>/dev/null) || true )
   fi
   [[ -n "$b" ]] || b="main"
   printf '%s' "$b"
@@ -96,8 +96,8 @@ ci_detect_platform() { # <repo_root> -> "<platform>|<evidence>|<remote_url>|<can
     cands="${cands:+${cands},}github"
   fi
 
-  if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
-    remote_url=$(git -C "$root" remote get-url origin 2>/dev/null || true)
+  if (cd "$root" && git rev-parse --git-dir >/dev/null 2>&1); then
+    remote_url=$( (cd "$root" && git remote get-url origin 2>/dev/null) || true )
   fi
   if [[ -z "$plat" && -n "$remote_url" ]]; then
     case "$remote_url" in
@@ -262,8 +262,8 @@ ci_cmd_verify_wiring() {
     echo "install-ci-adapter: CI config missing required 'agent-gate --stage ci' step: $cfg" >&2
     exit 2
   fi
-  if ! grep -qE 'check-standards-compliance|audit-docs-consistency' <<< "$_nc" 2>/dev/null; then
-    echo "install-ci-adapter: CI config missing check-standards-compliance.sh or audit-docs-consistency.sh: $cfg" >&2
+  if ! grep -qE 'check-standards-compliance|audit-docs-consistency|AGENT_GUARD_VERIFY_COMMAND|verification_command' <<< "$_nc" 2>/dev/null; then
+    echo "install-ci-adapter: CI config missing check-standards-compliance.sh, audit-docs-consistency.sh, or verify command: $cfg" >&2
     exit 2
   fi
   sdir=$(ci_cfg_path "$root" scripts scripts)
@@ -425,9 +425,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: bash ${_GH_SCRIPTS}/agent-gate --stage ci --base "\${{ github.event.pull_request.base.ref || '${_GH_BR}' }}"
-      - run: bash ${_GH_SCRIPTS}/check-standards-compliance.sh "\${{ github.event.pull_request.base.ref || '${_GH_BR}' }}"
-      - run: bash ${_GH_TESTS}/audit-docs-consistency.sh --only-fail
+      - name: Run governance gates
+        env:
+          PR_BASE_REF: \${{ github.base_ref }}
+          PUSH_BEFORE_SHA: \${{ github.event.before }}
+        run: |
+          if [[ -n "\$PR_BASE_REF" ]]; then
+            BASE_REF="origin/\$PR_BASE_REF"
+          elif [[ -n "\$PUSH_BEFORE_SHA" && "\$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "\${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
+            BASE_REF="\$PUSH_BEFORE_SHA"
+          else
+            echo "agent-governance: cannot determine a diff baseline; refusing to run a no-op gate." >&2; exit 2
+          fi
+          bash ${_GH_SCRIPTS}/agent-gate --stage ci --base "\$BASE_REF"
+          bash ${_GH_SCRIPTS}/check-standards-compliance.sh "\$BASE_REF"
+          bash ${_GH_TESTS}/audit-docs-consistency.sh --only-fail
 EOF
   fi
   cat > "$out_dir/PR_BODY.md" <<EOF

@@ -69,10 +69,12 @@ validate_ux_conditions() {
   risk=$(json_field "$(gov_record "$d/00-governance.json" "$id" 2>/dev/null || true)" risk_level 2>/dev/null || true)
   [[ -s "$d/03.6-ui-spec.md" ]] \
     || gate_soft GATE-E92 "ui_change: true but $d/03.6-ui-spec.md is missing (conditional artifact, standards §2.5 stage 3, v3.67.0)"
-  grep -qE "主键映射|显示名.*主键|主键.*显示名" "$d/03.6-ui-spec.md" \
-    || gate_soft GATE-E94 "$d/03.6-ui-spec.md missing the 显示名↔主键映射 section — a bare DB key field is not a user interface (standards §2.5 stage 3, v3.67.0)"
-  if grep -qE "直接输入[^。]*[A-Za-z_]*[Ii]d([^A-Za-z]|$)" "$d/03.6-ui-spec.md" 2>/dev/null; then
-    gate_soft GATE-E97 "$d/03.6-ui-spec.md describes a bare primary-key entry as the user's main input — entities must be chosen via list/search/context (standards §2.5 stage 3, v3.67.0)"
+  if [[ -s "$d/03.6-ui-spec.md" ]]; then
+    grep -qE "主键映射|显示名.*主键|主键.*显示名" "$d/03.6-ui-spec.md" \
+      || gate_soft GATE-E94 "$d/03.6-ui-spec.md missing the 显示名↔主键映射 section — a bare DB key field is not a user interface (standards §2.5 stage 3, v3.67.0)"
+    if grep -qE "直接输入[^。]*[A-Za-z_]*[Ii]d([^A-Za-z]|$)" "$d/03.6-ui-spec.md" 2>/dev/null; then
+      gate_soft GATE-E97 "$d/03.6-ui-spec.md describes a bare primary-key entry as the user's main input — entities must be chosen via list/search/context (standards §2.5 stage 3, v3.67.0)"
+    fi
   fi
   if [[ ! -s "$(_ui_dp "$d" 03.5-tasks.md)" ]] \
      || ! grep -qE '^\|.*\b(UX|UI)\b' <(sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 03.5-tasks.md)" 2>/dev/null); then
@@ -87,14 +89,15 @@ validate_ux_conditions() {
     grep -q "来源物映射" <(sed 's/<!--[^>]*-->//g' "$d/03.6-ui-spec.md" 2>/dev/null) \
       || gate_soft GATE-E123 "$d/03.6-ui-spec.md missing 「来源物映射」 section while 01-spec declares an external source artifact (standards §2.5 stage 3, v3.84.0 CHG-111)"
   fi
-  if [[ -s "$(_ui_dp "$d" 07-review-report.md)" ]]; then
-    grep -q "用户可用性验收" "$(_ui_dp "$d" 07-review-report.md)" \
-      || gate_soft GATE-E96 "$(_ui_dp "$d" 07-review-report.md) missing 「用户可用性验收」 signature section (standards §2.5 stage 8, v3.67.0)"
-    grep -q "建议人类走查" "$(_ui_dp "$d" 07-review-report.md)" \
-      || gate_soft GATE-E98 "$(_ui_dp "$d" 07-review-report.md) missing 「建议人类走查（非阻塞）」 line (standards §2.5 stage 8, v3.67.0)"
-    grep -q "业务合理性终审" <(sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 07-review-report.md)" 2>/dev/null) \
-      && grep -qE '业务终审主体.*(task-|ses-)' <(sed 's/<!--[^>]*-->//g' "$(_ui_dp "$d" 07-review-report.md)" 2>/dev/null) \
-      || gate_soft GATE-E124 "$(_ui_dp "$d" 07-review-report.md) missing 「业务合理性终审」 section or 业务终审主体 signature line carrying a task-/ses- id (standards §2.5 stage 8, v3.84.0 CHG-111)"
+  local _rev_f; _rev_f=$(_ui_dp "$d" 07-review-report.md)
+  if [[ -s "$_rev_f" ]] && { [[ "$_rev_f" != */04-review.md || "${_AG_CURRENT_STAGE:-}" == "stop" || "${_AG_CURRENT_STAGE:-}" == "ci" ]] || grep -qE '(task|ses)-[A-Za-z0-9]' <(sed 's/<!--[^>]*-->//g' "$_rev_f" 2>/dev/null); }; then
+    grep -q "用户可用性验收" "$_rev_f" \
+      || gate_soft GATE-E96 "$_rev_f missing 「用户可用性验收」 signature section (standards §2.5 stage 8, v3.67.0)"
+    grep -q "建议人类走查" "$_rev_f" \
+      || gate_soft GATE-E98 "$_rev_f missing 「建议人类走查（非阻塞）」 line (standards §2.5 stage 8, v3.67.0)"
+    grep -q "业务合理性终审" <(sed 's/<!--[^>]*-->//g' "$_rev_f" 2>/dev/null) \
+      && grep -qE '业务终审主体.*(task-|ses-)' <(sed 's/<!--[^>]*-->//g' "$_rev_f" 2>/dev/null) \
+      || gate_soft GATE-E124 "$_rev_f missing 「业务合理性终审」 section or 业务终审主体 signature line carrying a task-/ses- id (standards §2.5 stage 8, v3.84.0 CHG-111)"
   fi
 }
 # fail-closed: this file owns no v5 map — a mixed install that dropped lib-gate-docs.sh must never turn a dual-name call into a silent no-op.

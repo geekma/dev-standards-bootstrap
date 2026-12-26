@@ -99,9 +99,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          docs_dir=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+docs:[[:space:]]*([^#]*).*$/\1/p' .agent-governance.yml 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+          docs_dir="${docs_dir:-docs}"
+          change_root=$(sed -nE "s/^[[:space:]]*change_root:[[:space:]]*([^#]*).*$/\1/p" .agent-governance.yml 2>/dev/null | head -n 1 | tr -d "[:space:]\"'" || true)
+          change_root="${change_root:-$docs_dir/changes}"
+          if git check-ignore -q -- "${change_root}/00-governance.json" 2>/dev/null; then
+            echo "incident-to-intent: ${change_root} is gitignored; skipping PR creation" >&2; exit 0
+          fi
           git checkout -b "incident/${CHANGE_ID}"
-          mkdir -p "docs/changes/${CHANGE_ID}"
-          cat > "docs/changes/${CHANGE_ID}/00-intent.md" <<'EOF'
+          mkdir -p "${change_root}/${CHANGE_ID}"
+          target_doc="${change_root}/${CHANGE_ID}/00-intent.md"
+          cat > "$target_doc" <<'EOF'
           # 00-intent.md - 变更意图（事故自动创建）
 
           > 本文件由监控告警经 Incident-to-intent workflow 自动创建（规范 §2.17.2）。
@@ -120,8 +130,8 @@ jobs:
             "- 严重度：${INCIDENT_SEVERITY:-unknown}" \
             "- 触发时间：${INCIDENT_TRIGGERED_AT:-unknown}" \
             "- 详情链接：${INCIDENT_DETAIL_LINK:-unknown}" \
-            "" >> "docs/changes/${CHANGE_ID}/00-intent.md"
-          cat >> "docs/changes/${CHANGE_ID}/00-intent.md" <<'EOF'
+            "" >> "$target_doc"
+          cat >> "$target_doc" <<'EOF'
 
           ## 1. 问题（Problem）
 
@@ -147,14 +157,9 @@ jobs:
 
           [追加式]
           EOF
-          git add "docs/changes/${CHANGE_ID}"
+          git add "${change_root}/${CHANGE_ID}"
           git commit -m "incident: create intent skeleton for ${CHANGE_ID}"
           git push origin "incident/${CHANGE_ID}"
           gh pr create --title "incident: ${CHANGE_ID} intent (auto-created)" --body \
-            "由监控告警自动创建（规范 §2.17.2 事故重入）。接手者：按 §2.5 阶段 6 诊断根因、补全 00-governance.json 与其余四项产物后执行 scripts/agent-gate begin ${CHANGE_ID}。生产事故须遵守 §2.11 热修通道。"
-
-      - name: Summary
-        if: steps.skip.outputs.exists == 'false'
-        env:
-          CHANGE_ID: ${{ steps.id.outputs.id }}
-        run: echo "created intent skeleton docs/changes/${CHANGE_ID}/00-intent.md"
+            "由监控告警自动创建（规范 §2.17.2 事故重入）。接手者：按 §2.5 阶段 6 诊断根因、补全 00-governance.json 与其余产物后执行 scripts/agent-gate begin ${CHANGE_ID}。生产事故须遵守 §2.11 热修通道。"
+          echo "created intent skeleton ${target_doc}"

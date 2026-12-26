@@ -32,6 +32,12 @@ esac
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 SKILL_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 skill_git() (cd "$SKILL_ROOT" && git "$@")
+_bs_git_path() {
+  case "${AGENT_GUARD_FORCE_OS:-$(uname -s 2>/dev/null || echo unknown)}" in
+    MINGW*|MSYS*|CYGWIN*) command -v cygpath >/dev/null 2>&1 && cygpath -m "$1" 2>/dev/null && return 0 ;;
+  esac
+  printf '%s' "$1"
+}
 if [[ -f "$SKILL_ROOT/resources/templates/lib-json.sh" ]]; then
   # shellcheck source=/dev/null
   . "$SKILL_ROOT/resources/templates/lib-json.sh"
@@ -205,7 +211,7 @@ for arg in "$@"; do
     --ci)       layers="$layers ci";       layers_explicit=true ;;
     --guard)    layers="$layers guard";    layers_explicit=true ;;
     --pipeline) layers="$layers pipeline"; layers_explicit=true ;;
-    --extras)   layers="$layers extras";   layers_explicit=true ;;
+    --extras)   extras_requested=true ;;
     --all)      layers="core claude ci guard pipeline"; layers_explicit=true ;;
     # D4 (v3.16.0): --upgrade must NOT clobber an explicit layer selection.
     # It used to rewrite `layers` unconditionally, so `--core --upgrade` silently
@@ -326,6 +332,9 @@ fi
 if [[ "$upgrade" == true && "$layers_explicit" != true ]]; then
   layers="core claude ci guard pipeline"
 fi
+if [[ "${extras_requested:-false}" == true ]]; then
+  if [[ -n "$layers" ]]; then layers="$layers extras"; else layers="extras"; fi
+fi
 [[ -n "$layers" ]] || layers="core"
 [[ -n "$target" ]] || target="$PWD"
 
@@ -362,7 +371,7 @@ ver_ge() {
 # Never mutates the checkout: fetch is read-only, and a dirty tree short-circuits
 # (we must not compare, let alone pull, on top of uncommitted local evolution).
 skill_source_state() {
-  if [[ ! -d "$SKILL_ROOT/.git" ]]; then printf 'unknown:not-a-git-checkout'; return 0; fi
+  if [[ ! -e "$SKILL_ROOT/.git" ]]; then printf 'unknown:not-a-git-checkout'; return 0; fi
   if ! command -v git >/dev/null 2>&1; then printf 'unknown:git-not-found'; return 0; fi
   if [[ -n "$(skill_git status --porcelain 2>/dev/null)" ]]; then
     printf 'unknown:working-tree-dirty'; return 0
@@ -453,8 +462,8 @@ fi
 # a git clone with a clean tree), so "全面升级" = source latest + target sync.
 # If the pull actually changed files, re-exec so the NEW installer code runs
 # (bash must never execute a script file that changed underneath it).
-if [[ "$upgrade" == true && "$dry_run" != true ]]; then
-  if [[ -d "$SKILL_ROOT/.git" ]] && command -v git >/dev/null 2>&1; then
+if [[ "$upgrade" == true && "$dry_run" != true && "$rollback_mode" != true && "$manifest_mode" != true ]]; then
+  if [[ -e "$SKILL_ROOT/.git" ]] && command -v git >/dev/null 2>&1; then
     if [[ -n "$(skill_git status --porcelain 2>/dev/null)" ]]; then
       echo "NOTE       skill repo has uncommitted changes — skipping self-update; run with a clean skill repo for a full upgrade" >&2
     else
@@ -473,7 +482,7 @@ if [[ "$upgrade" == true && "$dry_run" != true ]]; then
     # D1 (v3.15.0): a non-git install (the common case for a copied Skill dir)
     # used to skip self-update in total silence while still reporting success —
     # the user believed the upgrade ran. Say it out loud instead.
-    if [[ ! -d "$SKILL_ROOT/.git" ]]; then
+    if [[ ! -e "$SKILL_ROOT/.git" ]]; then
       echo "NOTE       self-update unavailable: skill dir is not a git checkout ($SKILL_ROOT) — using the local copy as-is. Reinstall via git clone or scripts/install.sh for a full upgrade." >&2
     else
       echo "NOTE       self-update unavailable: git not found on PATH — using the local copy as-is." >&2
@@ -540,18 +549,23 @@ if [[ "$rollback_mode" == true ]]; then
     case "$_rk" in
       existed)
         if [[ -f "$_rb_dir/files/$_rrel" ]]; then
-          mkdir -p "$(dirname "$target/$_rrel")"
-          cp -p "$_rb_dir/files/$_rrel" "$target/$_rrel"
+          if [[ "$dry_run" == true ]]; then echo "[dry-run] would restore $_rrel"
+          else mkdir -p "$(dirname "$target/$_rrel")"; cp -p "$_rb_dir/files/$_rrel" "$target/$_rrel"; fi
           _rb_res=$(( _rb_res + 1 ))
         fi ;;
       added)
         if [[ -e "$target/$_rrel" ]]; then
-          rm -f "$target/$_rrel"
+          if [[ "$dry_run" == true ]]; then echo "[dry-run] would remove $_rrel"
+          else rm -f "$target/$_rrel"; fi
           _rb_rem=$(( _rb_rem + 1 ))
         fi ;;
     esac
   done < "$_rb_dir/manifest.tsv"
-  echo "bootstrap: rollback complete from .agent-state/upgrade-snapshots/$_rb_id (restored=$_rb_res removed=$_rb_rem)"
+  if [[ "$dry_run" != true && -d "$_rb_dir/manifest-base" ]]; then
+    rm -rf "$target/.agent-state/manifest-base"
+    cp -Rp "$_rb_dir/manifest-base" "$target/.agent-state/manifest-base" 2>/dev/null || true
+  fi
+  echo "bootstrap: rollback $([[ "$dry_run" == true ]] && echo "dry-run" || echo "complete") from .agent-state/upgrade-snapshots/$_rb_id (restored=$_rb_res removed=$_rb_rem)"
   exit 0
 fi
 
@@ -573,7 +587,7 @@ detect_recommended_profile() { # <target> -> sets REC_SCENARIO REC_PROFILE REC_R
     -not -path '*/.git/*' -not -path '*/.agent-state/*' -not -path '*/node_modules/*' \
     -not -path '*/target/*' -not -path '*/dist/*' -not -path '*/vendor/*' 2>/dev/null \
     | grep -cE '\.(c|cc|cpp|cs|go|java|js|jsx|kt|kts|php|py|rb|rs|scala|sh|sql|swift|ts|tsx|vue)$' || true)
-  if [[ -d "$t/.git" ]] && command -v git >/dev/null 2>&1; then
+  if [[ -e "$t/.git" ]] && command -v git >/dev/null 2>&1; then
     commits=$(cd "$t" && git rev-list --count HEAD 2>/dev/null || echo 0)
   fi
   if [[ -d "$t/.github/workflows" ]]; then
@@ -581,7 +595,7 @@ detect_recommended_profile() { # <target> -> sets REC_SCENARIO REC_PROFILE REC_R
   fi
   REC_CODE_FILES="${code_files:-0}"
   REC_COMMITS="${commits:-0}"
-  if [[ ! -d "$t/.git" ]] || [[ "$REC_CODE_FILES" -le 15 && "$REC_COMMITS" -le 5 ]]; then
+  if [[ ! -e "$t/.git" ]] || [[ "$REC_CODE_FILES" -le 15 && "$REC_COMMITS" -le 5 ]]; then
     REC_SCENARIO="fresh-repo"
     REC_PROFILE="solo-fast"
     REC_REASON="new or small repo (code_files=$REC_CODE_FILES, commits=$REC_COMMITS) — advisory mode for low friction"
@@ -844,6 +858,7 @@ needs_transform() { # <src>
   case "${1##*/}" in
     AGENTS.md|DEVELOPMENT_STANDARDS.md|STAGE_PLAYBOOK.md|METHODOLOGY.md|expert-capabilities.md|project-masters.md) return 0 ;;
   esac
+  grep -qF 'resources/methodologies/' "$1" 2>/dev/null && return 0
   if [[ "$TARGET_DEFAULT_BRANCH" != "main" ]]; then
     case "${1##*/}" in
       github-agent-governance.yml|github-artifact-pipeline.yml) return 0 ;;
@@ -914,7 +929,11 @@ transform_src() { # src -> stdout
       -e "s|\$(sg_cfg_path tests tests)|\$(sg_cfg_path tests $e_tests_q)|g" \
       -e "s|\$(sg_cfg_path githooks \.githooks)|\$(sg_cfg_path githooks $e_gh_q)|g" \
       -e "s|resources/methodologies/|$e_docs/methodologies/|g" \
+      -e "s|\(https\{0,1\}://[^[:space:]\"')]*\)docs/|\1__DSB_URL_DOCS__|g" \
+      -e "s|docs/CODEOWNERS|__DSB_GH_CODEOWNERS__|g" \
       -e "s|docs/|$e_docs/|g" \
+      -e "s|__DSB_GH_CODEOWNERS__|docs/CODEOWNERS|g" \
+      -e "s|__DSB_URL_DOCS__|docs/|g" \
       "$1"
 }
 # v3.91.6: the project-profile block appended to .agent-governance.yml is
@@ -974,11 +993,17 @@ LIVE_SKIP=(
 # 强制刷新通道）。通用文件的 CONFLICT/--force 语义不受影响（仅 agents-md 键）。
 M_BEGIN='<!-- dev-standards:managed begin'
 M_END='<!-- dev-standards:managed end'
+has_managed_markers() {
+  awk -v B="$M_BEGIN" -v E="$M_END" '
+    index($0,B)==1 && !b { b=NR }
+    index($0,E)==1 && !e { e=NR }
+    END { exit !(b>0 && e>b) }' "$1" 2>/dev/null
+}
 merge_managed() { # src dest -> stdout merged; rc 2 = dest lacks markers
-  # 行首锚定（index==1）：用户区中「含」标记子串的行不受影响，仅整行标记触发分段（评审 P3-1/P3-2）
+  # 行首锚定（index==1）且 begin < end：防行内/乱序标记误删用户内容
   # CHG-182 (v5.2.2): 存量仓若把「## 本仓评审要点」填在旧托管区内且用户区尚无该节，升级时无损迁出至 M_END 之后（遇下一 ^## 或页脚 --- 截断）
   local src="$1" dest="$2" tail="" migrated=""
-  grep -qF "$M_BEGIN" "$dest" && grep -qF "$M_END" "$dest" || return 2
+  has_managed_markers "$dest" || return 2
   tail=$(awk -v E="$M_END" 'seen{print;next} index($0,E)==1{seen=1}' "$dest")
   if ! grep -q '^## 本仓评审要点' <(printf '%s\n' "$tail"); then
     migrated=$(awk -v B="$M_BEGIN" -v E="$M_END" '
@@ -1092,6 +1117,9 @@ _snap_init() {
   else
     printf 'added\tgovernance.manifest.json\n' >> "$_SNAP_DIR/manifest.tsv" || return 1
   fi
+  if [[ -d "$target/.agent-state/manifest-base" ]]; then
+    cp -Rp "$target/.agent-state/manifest-base" "$_SNAP_DIR/manifest-base" 2>/dev/null || true
+  fi
 }
 
 _snap_before_write() { # <dest_rel> <dest>
@@ -1125,7 +1153,7 @@ install_file() {
   # 有标记 → 只换托管区（区外保留）；无标记差异 → kept（--force 不越）。
   if [[ "$key" == "agents-md" && -f "$dest" ]] && ! same_as_src "$src" "$dest"; then
     if [[ "$dry_run" == true ]]; then
-      if grep -qF "$M_BEGIN" "$dest" && grep -qF "$M_END" "$dest"; then
+      if has_managed_markers "$dest"; then
         echo "[dry-run] would merge $dest_rel (managed block updated; user sections preserved)"
         upgraded=$(( upgraded + 1 ))
       else
@@ -1231,7 +1259,12 @@ install_file() {
           tmp_theirs=$(mktemp "${TMPDIR:-/tmp}/bs-mtheirs.XXXXXX")
           cp "$dest" "$tmp_ours"
           copy_src "$src" "$tmp_theirs"
-          git merge-file -L "ours ($dest_rel)" -L "base ($dest_rel)" -L "theirs ($src_rel)" "$tmp_ours" "$base_f" "$tmp_theirs" >/dev/null 2>&1 || m_rc=$?
+          git merge-file -L "ours ($dest_rel)" -L "base ($dest_rel)" -L "theirs ($src_rel)" "$(_bs_git_path "$tmp_ours")" "$(_bs_git_path "$base_f")" "$(_bs_git_path "$tmp_theirs")" >/dev/null 2>&1 || m_rc=$?
+          if [[ "$m_rc" -ge 128 ]]; then
+            rm -f "$tmp_ours" "$tmp_theirs"
+            echo "bootstrap: git merge-file failed (rc=$m_rc) for $dest_rel — kept original" >&2
+            skipped=$(( skipped + 1 )); up_kept=$(( up_kept + 1 )); return 0
+          fi
           if [[ "$dry_run" == true ]]; then
             rm -f "$tmp_ours" "$tmp_theirs"
             if [[ "$m_rc" -eq 0 ]]; then
@@ -1246,7 +1279,7 @@ install_file() {
           _snap_before_write "$dest_rel" "$dest" || { echo "bootstrap: snapshot failed" >&2; exit 2; }
           if [[ "$m_rc" -eq 0 ]]; then
             mv -f "$tmp_ours" "$dest" || { rm -f "$tmp_ours" "$tmp_theirs"; exit 2; }
-            [[ -n "$chmod_mode" ]] && chmod "$chmod_mode" "$dest" 2>/dev/null || true
+            chmod "${chmod_mode:-644}" "$dest" 2>/dev/null || true
             _save_manifest_base "$dest_rel" "$tmp_theirs"
             manifest_record "$dest_rel" "$tmp_theirs" || { rm -f "$tmp_theirs"; exit 2; }
             rm -f "$tmp_theirs"
@@ -1255,7 +1288,7 @@ install_file() {
             upgraded=$(( upgraded + 1 ))
           else
             mv -f "$tmp_ours" "$dest" || { rm -f "$tmp_ours" "$tmp_theirs"; exit 2; }
-            [[ -n "$chmod_mode" ]] && chmod "$chmod_mode" "$dest" 2>/dev/null || true
+            chmod "${chmod_mode:-644}" "$dest" 2>/dev/null || true
             rm -f "$tmp_theirs"
             echo "CONFLICT     $dest_rel (3-way conflict markers written; resolve or run --rollback)" >&2
             merge_conflicts=$(( merge_conflicts + 1 ))
@@ -1462,11 +1495,18 @@ _collect_active_packs() {
   [[ "$opt_profile" == "enterprise-audit" ]] && _add_pk "enterprise-masters"
   if [[ "$upgrade" == true ]]; then
     [[ -f "$target/$DOCS_DIR/templates/project/P00-project-charter.md" ]] && _add_pk "enterprise-masters"
+    if [[ -f "$target/.agent-governance.yml" ]] && grep -qE '^[[:space:]]*governance_profile:[[:space:]]*enterprise-audit([[:space:]]|$)' "$target/.agent-governance.yml" 2>/dev/null; then
+      _add_pk "enterprise-masters"
+    fi
     if [[ -f "$_list" ]]; then
       while IFS= read -r p; do
         p="${p%$'\r'}"
         [[ -n "$p" && -d "$SKILL_ROOT/packs/$p" ]] && _add_pk "$p"
       done < "$_list"
+    elif [[ -f "$(gov_manifest_path)" ]]; then
+      for p in $(sed -nE 's/.*"packs":\[([^]]*)\].*/\1/p' "$(gov_manifest_path)" 2>/dev/null | tr ',' '\n' | tr -d '"[:space:]'); do
+        [[ -n "$p" && -d "$SKILL_ROOT/packs/$p" ]] && _add_pk "$p"
+      done
     fi
     while IFS= read -r p; do
       [[ -n "$p" && "$p" != "enterprise-masters" && -d "$target/$DOCS_DIR/$p" ]] && _add_pk "$p"
@@ -1500,7 +1540,9 @@ install_lite_files() {
 if [[ "$manifest_mode" == true ]]; then
   DOCS_DIR="${opt_docs:-docs}"; SCRIPTS_DIR="${opt_scripts:-scripts}"
   TESTS_DIR="${opt_tests:-tests}"; GITHOOKS_DIR="${opt_githooks:-.githooks}"
-  [[ "$layers_explicit" == true ]] || layers="core claude ci guard pipeline"
+  if [[ "$layers_explicit" != true ]]; then
+    if [[ "${extras_requested:-false}" == true && "$upgrade" != true ]]; then layers="extras"; else layers="core claude ci guard pipeline"; [[ "${extras_requested:-false}" == true ]] && layers="$layers extras"; fi
+  fi
   install_file() { printf '%s\n' "$2"; }
   for _ml in $layers; do run_layer "$_ml"; done
   [[ "$opt_model_tier" == "low" ]] && install_lite_files
@@ -1544,6 +1586,7 @@ YML_PRE_STATE="absent"
 if [[ -f "$target/.agent-governance.yml" ]]; then
   YML_PRE_STATE="$(file_cksum "$target/.agent-governance.yml" 2>/dev/null || echo unhashed)"
 fi
+_PRE_INSTALL_NFILES=$(find "$target" -type f -not -path '*/.git/*' -not -path '*/.agent-state/*' 2>/dev/null | wc -l | tr -d ' ')
 for l in $layers; do
   run_layer "$l"
 done
@@ -1953,7 +1996,7 @@ write_profile_section() { # <yml> <target>
   # A user-declared `schema: 2` means "I manage this block myself" → untouched.
   if grep -qE '^profile:' "$y" 2>/dev/null; then
     grep -qE '^[[:space:]]+schema:[[:space:]]*2' "$y" 2>/dev/null && return 0
-    nfiles=$(find "$t" -type f -not -path '*/.git/*' -not -path '*/.agent-state/*' 2>/dev/null | wc -l | tr -d ' ')
+    nfiles="${_PRE_INSTALL_NFILES:-$(find "$t" -type f -not -path '*/.git/*' -not -path '*/.agent-state/*' 2>/dev/null | wc -l | tr -d ' ')}"
     case "$nfiles" in ''|*[!0-9]*) nfiles=0 ;; esac
     local _pf_add=0 _pf_addb=0 _pf_adds=0 _pf_tmp _pf_added=""
     grep -qE '^[[:space:]]+schema_version:' "$y" 2>/dev/null || { _pf_adds=1; _pf_added="schema_version"; }
@@ -1995,7 +2038,7 @@ write_profile_section() { # <yml> <target>
   elif find "$t" -maxdepth 3 -name '*.asp' -print -quit 2>/dev/null | grep -q .; then lang="asp"
   elif find "$t" -maxdepth 3 -name '*.aspx' -print -quit 2>/dev/null | grep -q .; then lang="aspnet"
   fi
-  nfiles=$(find "$t" -type f -not -path '*/.git/*' -not -path '*/.agent-state/*' 2>/dev/null | wc -l | tr -d ' ')
+  nfiles="${_PRE_INSTALL_NFILES:-$(find "$t" -type f -not -path '*/.git/*' -not -path '*/.agent-state/*' 2>/dev/null | wc -l | tr -d ' ')}"
   case "$nfiles" in ''|*[!0-9]*) nfiles=0 ;; esac
   if [[ "$nfiles" -lt 200 ]]; then size="small"; elif [[ "$nfiles" -lt 2000 ]]; then size="medium"; else size="large"; fi
   if [[ -n "${detected:-}" ]]; then tests="detected"; elif [[ -d "$t/tests" || -d "$t/test" ]]; then tests="present-no-command"; fi
@@ -2254,7 +2297,7 @@ auto_wire_guard() {
     while IFS= read -r _aw_dir; do
       _aw_base="${_aw_dir##*/}"
       case "$_aw_base" in
-        .|..|.git|.github|.githooks|.agent-state|.agents|.vscode|.idea|.husky|.circleci|.gitlab|.devcontainer|.venv|.tox|.pytest_cache|.mypy_cache|.next|.nuxt|.turbo|.cache|.cargo|.gradle|.mvn|.DS_Store) continue ;;
+        .|..|.git|.github|.githooks|.agent-state|.agents|.vscode|.idea|.husky|.circleci|.gitlab|.devcontainer|.venv|.tox|.pytest_cache|.mypy_cache|.next|.nuxt|.turbo|.cache|.cargo|.gradle|.mvn|.DS_Store|"$GITHOOKS_DIR") continue ;;
       esac
       _aw_name="${_aw_base#.}"
       [[ -n "$_aw_name" ]] || continue
@@ -2523,7 +2566,7 @@ bootstrap: done. Summary for $target$([[ "$dry_run" == true ]] && echo " [DRY-RU
   installed: $installed   overwritten: $overwritten   upgraded: $upgraded   merged: $merged_cnt   up-to-date: $skipped   conflicts: $merge_conflicts
   roots: docs=$DOCS_DIR scripts=$SCRIPTS_DIR tests=$TESTS_DIR githooks=$GITHOOKS_DIR
 Next (per SKILL.md):
-  - 变更起编时从模板生成 00-intent.md / 00-governance.json / 04.5-coding-record.md
+  - 变更起编时执行 $SCRIPTS_DIR/new-change <CHG> --risk Lx（默认 v5 五核：01-brief.md / 00-governance.json / 03-verify.md）
   - --guard 接线状态见上方 auto-wired / ACTION REQUIRED；配置后开新对话验证宿主事件
   - 在托管平台将 agent-governance 与项目测试设为 Required Check
 EOF

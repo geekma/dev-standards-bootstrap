@@ -180,9 +180,10 @@ print_global_contract() {
     "matcher_intent": "file write / edit tools across any workspace (discover exact tool names and global hook path from your client's own docs)",
     "router_script": [
       "target=\"${1:-${TOOL_FILE_PATH:-}}\"",
-      "[ -n \"$target\" ] || target=$(sed -nE 's/.*\"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)\"[[:space:]]*:[[:space:]]*\"([^\"\\\\]+)\".*/\\2/p' | head -1)",
+      "[ -n \"$target\" ] || target=$(sed -nE 's/.*\"(file_path|path|filePath|target_file|Path|TargetFile|AbsolutePath)\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)+)\".*/\\2/p' | head -1 | sed 's|\\\\\\\\|/|g')",
       "[ -n \"$target\" ] || exit 0",
-      "repo=$(cd \"$(dirname \"$target\")\" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || exit 0",
+      "anc=\"$(dirname \"$target\")\"; while [ ! -d \"$anc\" ] && [ \"$anc\" != \"/\" ] && [ \"$anc\" != \".\" ]; do case \"$anc\" in [A-Za-z]:|[A-Za-z]:/) exit 0 ;; esac; anc=\"$(dirname \"$anc\")\"; done",
+      "repo=$(cd \"$anc\" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || exit 0",
       "sdir=$(sed -nE '/^paths:[[:space:]]*$/,/^[^[:space:]#]/s/^[[:space:]]+scripts:[[:space:]]*([^#]*).*$/\\1/p' \"$repo/.agent-governance.yml\" 2>/dev/null | head -1 | tr -d \"[:space:]\\\"'\")",
       "sdir=\"${sdir:-scripts}\"",
       "if [ -x \"$repo/$sdir/agent-gate\" ]; then",
@@ -249,12 +250,15 @@ json_sanity_check() { # <file> — zero-dep fallback when python3/jq/node absent
 }
 
 verify_wiring() { # <config-path> [family]
-  local cfg="$1" sdir=""
+  local cfg="$1" sdir="" cfg_py="$1"
   [[ -n "$cfg" && -f "$cfg" ]] || die "ADAPTER-E14: --verify-wiring target not found: ${cfg:-<empty>}"
+  case "${AGENT_GUARD_FORCE_OS:-$(uname -s 2>/dev/null || echo unknown)}" in
+    MINGW*|MSYS*|CYGWIN*) command -v cygpath >/dev/null 2>&1 && cfg_py=$(cygpath -m "$cfg" 2>/dev/null || printf '%s' "$cfg") ;;
+  esac
   case "$cfg" in
     *.json)
       if has_real_python3; then
-        python3 -m json.tool "$cfg" >/dev/null 2>&1 || die "ADAPTER-E14: invalid JSON in $cfg"
+        python3 -m json.tool "$cfg_py" >/dev/null 2>&1 || die "ADAPTER-E14: invalid JSON in $cfg"
       elif command -v jq >/dev/null 2>&1; then
         jq empty "$cfg" >/dev/null 2>&1 || die "ADAPTER-E14: invalid JSON in $cfg"
       elif command -v node >/dev/null 2>&1; then
@@ -265,9 +269,13 @@ verify_wiring() { # <config-path> [family]
   esac
   has_real_python3 || die "ADAPTER-E14: structural hook verification requires Python 3; configuration remains unverified"
   sdir=$(adapter_scripts_dir)
-  local fp="$sdir/lib-fastpath.py"
+  local fp="$sdir/lib-fastpath.py" fp_py=""
   [[ -f "$fp" ]] || fp="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib-fastpath.py"
-  python3 "$fp" hook-verify "$cfg" "$sdir" "${2:-}" || die "ADAPTER-E14: $cfg lacks verified session, file-write or shell hook bindings"
+  fp_py="$fp"
+  case "${AGENT_GUARD_FORCE_OS:-$(uname -s 2>/dev/null || echo unknown)}" in
+    MINGW*|MSYS*|CYGWIN*) command -v cygpath >/dev/null 2>&1 && fp_py=$(cygpath -m "$fp" 2>/dev/null || printf '%s' "$fp") ;;
+  esac
+  python3 "$fp_py" hook-verify "$cfg_py" "$sdir" "${2:-}" || die "ADAPTER-E14: $cfg lacks verified session, file-write or shell hook bindings"
   sdir=$(adapter_scripts_dir)
   if grep -q 'session-gate' "$cfg" 2>/dev/null && [[ ! -f "$sdir/session-gate.sh" ]]; then
     die "ADAPTER-E14: $cfg references session-gate but $sdir/session-gate.sh is missing"

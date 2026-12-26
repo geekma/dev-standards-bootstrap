@@ -1,9 +1,14 @@
 # 04-review：__CHANGE_ID__（__RISK__）
-> 交付触发点：代码实现与实测后由独立评审生成 | 背景输入：git diff、02-design.md、03-verify.md
+> 交付触发点：代码实现与实测后由独立评审生成
+> 背景输入：git diff、02-design.md、03-verify.md
 
 ## 1. 独立性声明与切片分工
-- **生产主体**：`<platform> / <model> / <ses-…>` | **评审主体**：`<platform> / <model> / <task-… 或 ses-…>`（互异）
+- **生产主体**：`<platform> / <model> / <ses-…>`
+- **评审主体**：`<platform> / <model> / <task-… 或 ses-…>`（与生产主体互异；L3 须跨模型厂商）
 - 签名须为「平台 / 模型 / task-… 或 ses-…」形态；未填或格式不符 → GATE-E85 阻断（不得假绿）
+- dispatch_id: <DISP-…>
+- prompt_sha: <16位sha>
+- brief_sha: <64位sha>
 - **大变更切片分工**（>8 文件或 >800 行必填）：<切片列表或「未命中」>
 
 ## 2. 发现处置（仅记录真实工程缺陷：逻辑/崩溃/并发/缓存/安全/性能/契约；禁流程噪声）

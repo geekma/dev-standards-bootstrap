@@ -2,48 +2,15 @@
 # suite-02-install.sh — domain suite module (v4.13.0, CHG-158)
 section_T14() {
 # T14 路径根可配置（v3.15.0）
-new_repo
-mkdir -p doc && mv docs/project doc/project   # v3.35.0：paths.docs=doc → begin 按配置根找总册
-mkdir -p doc/changes/CFG-1
+new_repo; mkdir -p doc/changes/CFG-1 && mv docs/project doc/project
 printf 'paths:\n  docs: doc\nchange_root: doc/changes\n' > .agent-governance.yml
-cat > doc/changes/CFG-1/00-intent.md <<'EOF'
-## 预期结果
-e
-## 目录落位
-- **目录落位**：独立目录（t14 fixture）
-## 开放问题
-o
-EOF
-printf '{"change_id":"CFG-1","risk_level":"L0","spec_author":"author/a-1","implementation_owner":"a","test_owner":"t/x","review_owner":"r/x"}\n' > doc/changes/CFG-1/00-governance.json
-printf '# CFG-1 沟通稿\n## 用户整体确认记录\n- 确认状态：已整体确认\n' > doc/changes/CFG-1/00.5-communication.md
-echo "REQ-001 s" > doc/changes/CFG-1/01-spec.md
-printf '# impact\n## 业务影响\nb\n## 风险\nr\n## 回滚策略\nok\n延伸发现：未发现\n历史相似检索：未命中（x）\n' > doc/changes/CFG-1/02-code-impact-analysis.md
-printf 'DES-001 p\n## 技术选型\n备选方案对比: A vs B\n- **既有范式关系**：未命中（纯新增无同族实现）\n' > doc/changes/CFG-1/03-modification-plan.md
-printf '# tasks\n- T-001: x（依赖: 无；里程碑: M1）\n- 评审输入: 变更文件清单 + 产物路径 + 行号锚点\n' > doc/changes/CFG-1/03.5-tasks.md
-printf 'TC-001 t\n## 用例矩阵\n覆盖维度: 正常流\n## 业务场景清单\nSC-001 s（覆盖: TC-001）\n' > doc/changes/CFG-1/04-test-scripts.md
+_t14_seed() { printf '## 预期结果\ne\n## 目录落位\n- **目录落位**：独立目录（t14 fixture）\n## 开放问题\no\n' > "$1/00-intent.md"; printf '{"change_id":"%s","risk_level":"L0","spec_author":"author/a-1","implementation_owner":"a","test_owner":"t/x","review_owner":"r/x"}\n' "$2" > "$1/00-governance.json"; printf '# %s 沟通稿\n## 用户整体确认记录\n- 确认状态：已整体确认\n' "$2" > "$1/00.5-communication.md"; echo "REQ-001 s" > "$1/01-spec.md"; printf '# impact\n## 业务影响\nb\n## 风险\nr\n## 回滚策略\nok\n延伸发现：未发现\n历史相似检索：未命中（x）\n' > "$1/02-code-impact-analysis.md"; printf 'DES-001 p\n## 技术选型\n备选方案对比: A vs B\n- **既有范式关系**：未命中（纯新增无同族实现）\n' > "$1/03-modification-plan.md"; printf '# tasks\n- T-001: x（依赖: 无；里程碑: M1）\n- 评审输入: 变更文件清单 + 产物路径 + 行号锚点\n' > "$1/03.5-tasks.md"; printf 'TC-001 t\n## 用例矩阵\n覆盖维度: 正常流\n## 业务场景清单\nSC-001 s（覆盖: TC-001）\n' > "$1/04-test-scripts.md"; }
+_t14_seed doc/changes/CFG-1 CFG-1
 out=$(scripts/agent-gate begin CFG-1 2>&1); rc=$?
 report "T14 gate honors paths.docs from config" 0 "$rc"
 check_output "T14 gate resolved the configured change root" "active change is CFG-1" "$out"
-# 派生：只给 paths.docs，change_root 应由它派生（而非回落到 docs/changes）
-new_repo
-mkdir -p doc && mv docs/project doc/project   # v3.35.0：paths.docs=doc → begin 按配置根找总册
-mkdir -p doc/changes/CFG-2
-printf 'paths:\n  docs: doc\n' > .agent-governance.yml
-cat > doc/changes/CFG-2/00-intent.md <<'EOF'
-## 预期结果
-e
-## 目录落位
-- **目录落位**：独立目录（t14 fixture）
-## 开放问题
-o
-EOF
-printf '{"change_id":"CFG-2","risk_level":"L0","spec_author":"author/a-1","implementation_owner":"a","test_owner":"t/x","review_owner":"r/x"}\n' > doc/changes/CFG-2/00-governance.json
-printf '# CFG-2 沟通稿\n## 用户整体确认记录\n- 确认状态：已整体确认\n' > doc/changes/CFG-2/00.5-communication.md
-echo "REQ-001 s" > doc/changes/CFG-2/01-spec.md
-printf '# impact\n## 业务影响\nb\n## 风险\nr\n## 回滚策略\nok\n延伸发现：未发现\n历史相似检索：未命中（x）\n' > doc/changes/CFG-2/02-code-impact-analysis.md
-printf 'DES-001 p\n## 技术选型\n备选方案对比: A vs B\n- **既有范式关系**：未命中（纯新增无同族实现）\n' > doc/changes/CFG-2/03-modification-plan.md
-printf '# tasks\n- T-001: x（依赖: 无；里程碑: M1）\n- 评审输入: 变更文件清单 + 产物路径 + 行号锚点\n' > doc/changes/CFG-2/03.5-tasks.md
-printf 'TC-001 t\n## 用例矩阵\n覆盖维度: 正常流\n## 业务场景清单\nSC-001 s（覆盖: TC-001）\n' > doc/changes/CFG-2/04-test-scripts.md
+new_repo; mkdir -p doc/changes/CFG-2 && mv docs/project doc/project
+printf 'paths:\n  docs: doc\n' > .agent-governance.yml; _t14_seed doc/changes/CFG-2 CFG-2
 out=$(scripts/agent-gate begin CFG-2 2>&1); rc=$?
 report "T14 change_root derives from paths.docs" 0 "$rc"
 # 零回归：不配置任何路径 → 仍走 docs/changes（升级前行为）
@@ -301,8 +268,8 @@ if [[ -f "$BOOT_SRC" ]]; then
   # TC-10078 (CHG-156, REQ-1452): CAPABILITY-COMPARISON en/zh updated with 162 GATE-E & v4.5-v4.10 evolution note
   if [[ -f "$ROOT/CAPABILITY-COMPARISON.md" && -f "$ROOT/能力对比分析.md" ]]; then
     _cc_en=0; _cc_zh=0
-    grep -qF '162 `GATE-E`' "$ROOT/CAPABILITY-COMPARISON.md" && grep -qF 'Evolution Note (v4.5–v4.21)' "$ROOT/CAPABILITY-COMPARISON.md" && _cc_en=1
-    grep -qF '162 个 `GATE-E`' "$ROOT/能力对比分析.md" && grep -qF '演进说明（v4.5–v4.21）' "$ROOT/能力对比分析.md" && _cc_zh=1
+    grep -qF '162 `GATE-E`' "$ROOT/CAPABILITY-COMPARISON.md" && grep -qE 'Evolution Note \(v4\.5–v(4\.21|5\.[0-9]+)\)' "$ROOT/CAPABILITY-COMPARISON.md" && _cc_en=1
+    grep -qF '162 个 `GATE-E`' "$ROOT/能力对比分析.md" && grep -qE '演进说明（v4\.5–v(4\.21|5\.[0-9]+)）' "$ROOT/能力对比分析.md" && _cc_zh=1
     report "T14 TC-10078 CAPABILITY-COMPARISON.md carries v4.10 snapshot and evolution note" 1 "$_cc_en"
     report "T14 TC-10078 能力对比分析.md carries v4.10 snapshot and evolution note" 1 "$_cc_zh"
   fi
@@ -386,6 +353,13 @@ if [[ -f "$BOOT_SRC" ]]; then
   report "T14 P1-3 SKILL.md <= 4096 bytes" 1 "$([[ "$_sk_bytes" -le 4096 ]] && echo 1 || echo 0)"
   _mf_lines=$(bash "$BOOT_SRC" --manifest 2>/dev/null | wc -l | tr -d '[:space:]')
   report "T14 P1-3 bootstrap --manifest lists shipped files" 1 "$([[ "$_mf_lines" -gt 10 ]] && echo 1 || echo 0)"
+  _t94=$(mktemp -d); (cd "$_t94" && git init -q && git config user.email t@t && git config user.name t && echo x > a.ts && git add -A && git commit -qm init)
+  bash "$BOOT_SRC" --all "$_t94" >/dev/null 2>&1
+  _g94=0; for _tp in universal L0-bugfix L1-standards L2-architecture L3-critical; do (cd "$_t94" && bash scripts/generate-reading-pack.sh "$_tp" --verify >/dev/null 2>&1) && _g94=$((_g94+1)); done
+  cp "$_t94/.agent-review-models.example.json" "$_t94/.agent-review-models.json"; (cd "$_t94" && bash scripts/agent-gate review-models --verify >/dev/null 2>&1); _rm94=$?; (cd "$_t94" && bash scripts/install-ci-adapter --verify-wiring .github/workflows/agent-governance.yml >/dev/null 2>&1); _cw94=$?; (cd "$_t94" && bash scripts/agent-gate metrics --json >/dev/null 2>&1); _mj94=$?
+  printf '<!-- dev-standards:managed begin -->\nold\nprose mentioning <!-- dev-standards:managed end inline\nUSER_MUST_STAY\n' > "$_t94/AGENTS.md"; (cd "$_t94" && git add -A && git commit -qm m1 --no-verify)
+  bash "$BOOT_SRC" --core --upgrade "$_t94" >/dev/null 2>&1; _mk94=$(grep -c 'USER_MUST_STAY' "$_t94/AGENTS.md" 2>/dev/null || echo 0); printf '\n<!-- drift -->\n' >> "$_t94/docs/METHODOLOGY.md"; (cd "$_t94" && git add -A && git commit -qm m2 --no-verify); bash "$BOOT_SRC" --core --upgrade --force "$_t94" >/dev/null 2>&1; bash "$BOOT_SRC" --rollback --dry-run "$_t94" >/dev/null 2>&1; _rb94=$?; rm -rf "$_t94"
+  report "T14 TC-1942/1945/1948 target reading-pack (5), review-models, ci-verify, metrics --json, inline-marker & rollback dry-run" "5:0:0:0:1:0" "$_g94:$_rm94:$_cw94:$_mj94:$_mk94:$_rb94"
 else
   echo "SKIP T14b: bootstrap.sh 为 Skill 仓库安装器（不随 --guard 分发）——跳过安装器路径用例"
 fi

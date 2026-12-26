@@ -49,7 +49,9 @@ jobs:
             exit 2
           fi
       - name: Verify change-governance artifacts
-        run: scripts/agent-gate --stage ci --base "${{ steps.baseline.outputs.ref }}"
+        env:
+          BASE_REF: ${{ steps.baseline.outputs.ref }}
+        run: scripts/agent-gate --stage ci --base "$BASE_REF"
 
   verify:
     name: verify

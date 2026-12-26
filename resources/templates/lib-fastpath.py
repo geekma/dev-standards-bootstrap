@@ -539,7 +539,7 @@ def cmd_hook_verify(args):
         guarded = [m for m, c in pre if invokes(c, "agent-gate", ["--stage", "pre-write"])]
         write = any(matches(m, ("Write",) if family != "generic" else ("Write", "write_file")) for m in guarded)
         edit = any(matches(m, ("Edit",) if family != "generic" else ("Edit", "edit_file", "replace")) for m in guarded)
-        shell = any(matches(m, ("Bash",)) and invokes(c, "agent-gate", ["--stage", "pre-cmd"]) for m, c in pre)
+        shell = any(matches(m, ("Bash",) if family != "generic" else ("Bash", "Shell", "run_command")) and invokes(c, "agent-gate", ["--stage", "pre-cmd"]) for m, c in pre)
         stop = any(invokes(c, "agent-gate", ["--stage", "stop"]) for _, c in commands("Stop"))
         if family == "codex":
             write = write and any(matches(m, ("apply_patch",)) for m in guarded)
@@ -580,9 +580,10 @@ def cmd_runtime_inspect(args):
 
 
 def cmd_doctor_hooks(args):
-    if len(args) != 1:
-        sys.stderr.write("lib-fastpath: doctor-hooks expects <settings>\n")
+    if len(args) not in (1, 2):
+        sys.stderr.write("lib-fastpath: doctor-hooks expects <settings> [scripts_dir]\n")
         return 2
+    sdir = args[1] if len(args) == 2 and args[1] else "scripts"
     try:
         with open(args[0], "r", encoding="utf-8") as fh:
             d = json.load(fh)
@@ -601,12 +602,13 @@ def cmd_doctor_hooks(args):
         return re.sub(r"^\./", "", c)
 
     wirings = [
-        ("SessionStart", "", "scripts/session-gate.sh start"),
-        ("PreToolUse", "Edit|Write", "scripts/agent-gate --stage pre-write"),
-        ("Stop", "", "scripts/agent-gate --stage stop"),
-        ("UserPromptSubmit", "", "scripts/session-gate.sh count turn"),
-        ("PostToolUse", "Bash|Grep|Glob|Read|Task", "scripts/session-gate.sh count tool -"),
-        ("PreToolUse", "Bash|Edit|Write|Task|Grep|Glob|Read", "scripts/session-gate.sh check"),
+        ("SessionStart", "", f"{sdir}/session-gate.sh start"),
+        ("PreToolUse", "Edit|Write", f"{sdir}/agent-gate --stage pre-write"),
+        ("PreToolUse", "Bash", f"{sdir}/agent-gate --stage pre-cmd"),
+        ("Stop", "", f"{sdir}/agent-gate --stage stop"),
+        ("UserPromptSubmit", "", f"{sdir}/session-gate.sh count turn"),
+        ("PostToolUse", "Bash|Grep|Glob|Read|Task", f"{sdir}/session-gate.sh count tool -"),
+        ("PreToolUse", "Bash|Edit|Write|Task|Grep|Glob|Read", f"{sdir}/session-gate.sh check"),
     ]
     counts = {w: 0 for w in wirings}
     for st, lst in (hooks.items() if isinstance(hooks, dict) else []):
@@ -724,7 +726,7 @@ def cmd_export_evidence(args):
                 "source": ".agent-state/gate-friction.tsv",
                 "detail": f"events={cnt}",
             })
-    for rp in sorted(glob.glob(os.path.join(root, ".agent-state", "rcpt-*.json"))):
+    for rp in sorted(set(glob.glob(os.path.join(root, ".agent-state", "rcpt-*.json")) + glob.glob(os.path.join(root, ".agent-state", "evidence", "*-receipt.json")))):
         try:
             with open(rp, "r", encoding="utf-8", errors="replace") as fh:
                 rd = json.load(fh)

@@ -54,10 +54,13 @@ jobs:
              || ! git rev-parse --verify -q "${base}^{commit}" >/dev/null 2>&1; then
             base=$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)
           fi
-          git diff --name-only --diff-filter=A "${base}..HEAD" -- "${change_root}/*/01-spec.md" \
-            | sed 's|/01-spec\.md$||' | xargs -r -n1 basename > /tmp/new-specs.txt
-          git diff --name-only --diff-filter=A "${base}..HEAD" -- "${change_root}/*/09-changelog.md" \
-            | sed 's|/09-changelog\.md$||' | xargs -r -n1 basename > /tmp/new-changelogs.txt
+          if git check-ignore -q -- "${change_root}/00-governance.json" 2>/dev/null; then
+            echo "specs=0" >> "$GITHUB_OUTPUT"; echo "changelogs=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git diff --name-only --diff-filter=A "${base}..HEAD" -- "${change_root}/*/01-spec.md" "${change_root}/*/01-brief.md" \
+            | sed -E 's|/(01-spec|01-brief)\.md$||' | xargs -r -n1 basename | sort -u > /tmp/new-specs.txt
+          git diff --name-only --diff-filter=A "${base}..HEAD" -- "${change_root}/*/09-changelog.md" "${change_root}/*/05-delivery.md" \
+            | sed -E 's|/(09-changelog|05-delivery)\.md$||' | xargs -r -n1 basename | sort -u > /tmp/new-changelogs.txt
           echo "specs=$(wc -l < /tmp/new-specs.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
           echo "changelogs=$(wc -l < /tmp/new-changelogs.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
 
@@ -70,6 +73,8 @@ jobs:
           CHANGE_ROOT: ${{ steps.detect.outputs.change_root }}
         run: |
           set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           tpl_dir="${DOCS_DIR}/templates/entry"
           while read -r id; do
             [ -n "$id" ] || continue
@@ -80,10 +85,16 @@ jobs:
             fi
             git checkout -b "$branch"
             mkdir -p "${CHANGE_ROOT}/$id"
-            # Canonical target artifacts (default docs/changes/$id/02-code-impact-analysis.md,
+            # Canonical target artifacts (v5 layout when 01-brief.md is present; legacy:
+            # docs/changes/$id/02-code-impact-analysis.md,
             # docs/changes/$id/03-modification-plan.md, docs/changes/$id/03.5-tasks.md,
             # docs/changes/$id/04-test-scripts.md when change_root is docs/changes).
-            for f in 02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md 04-test-scripts.md; do
+            if [ -s "${CHANGE_ROOT}/$id/01-brief.md" ] && [ ! -f "${CHANGE_ROOT}/$id/01-spec.md" ]; then
+              targets="02-design.md 03-verify.md"
+            else
+              targets="02-code-impact-analysis.md 03-modification-plan.md 03.5-tasks.md 04-test-scripts.md"
+            fi
+            for f in $targets; do
               dst="${CHANGE_ROOT}/$id/$f"
               src="${tpl_dir}/$f"
               if [ ! -s "$dst" ]; then

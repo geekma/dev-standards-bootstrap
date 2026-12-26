@@ -1020,6 +1020,23 @@ git update-ref HEAD "$_merge"
 _merge_out=$(BASE="$_merge_base" bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_cold; validate_causal_dag ci "$BASE"' _ "$GATE_SRC" 2>&1 || true)
 report "T48 CHG-191 checks untracked and staged Unicode paths" "yes:1" "$_untracked:$(grep -c GATE-E68 <<< "$_msg" || true)"
 report "T48 CHG-191 rejects unattributed merge resolution" 1 "$(grep -c 'GATE-E163' <<< "$_merge_out" || true)"
+# CHG-194 (v5.2.12): P0 v5 templates, _tc_map_check target assertions, pre-cmd/pre-write/enforcement/E164 CI
+new_repo; mkdir -p src tests docs/changes/CHG-194T; printf 'test("ok", () => expect(1).toBe(1));\ndef test_login(): assert True\nfunc TestGo(t *T) {}\n#[test] fn rs_ok() {}\n' > tests/app.test.ts; printf 'export const x=1;\n' > src/a.ts
+printf '# 04-review\n> 交付触发点：x\n> 背景输入：y\n- **生产主体**：claude / opus-4 / ses-1\n- **评审主体**：codex / gpt-5 / task-2\n## 2. 发现处置\n| 编号 | 发现 | 严重度 | 处置 | 证据 | 来源 |\n|---|---|---|---|---|---|\n| F1 | 空集崩溃 | 中 | 已修复 | a.ts:1 | 本次引入 |\n' > docs/changes/CHG-194T/04-review.md
+printf '## TC 落点清单\n- TC-1: 由既有断言 tests/app.test.ts:1 承担（断言名：ok）\n- TC-2: 由既有断言 tests/app.test.ts:2 承担（断言名：test_login）\n- TC-3: 由既有断言 tests/app.test.ts:3 承担（断言名：TestGo）\n- TC-4: 由既有断言 tests/app.test.ts:4 承担（断言名：rs_ok）\n' > docs/changes/CHG-194T/03-verify.md
+_r94=$(bash -c 'gate_src=$1; set -- status; source "$gate_src" >/dev/null; load_gate_cold; assert_finding_disposition docs/changes/CHG-194T docs/changes/CHG-194T/04-review.md && echo ok; printf "%s|%s|%s\n" "$(_cold_model_of docs/changes/CHG-194T/04-review.md 生产主体)" "$(_cold_model_of docs/changes/CHG-194T/04-review.md 评审主体)" "$(_tc_map_check docs/changes/CHG-194T/03-verify.md)"' _ "$GATE_SRC")
+report "T48 TC-1941 v5 numbered 发现处置, separate L3 models, and non-bash _tc_map_check pass" "$(printf 'ok\nopus-4|gpt-5|')" "$_r94"
+_p94=""; for _c in "git commit -anm x" 'git commit -anm "x"' "sh -c 'git commit --no-verify -m x'" "git -c core.hookspath=/dev/null commit -m x" "(git commit --no-verify -m x)" "chmod -x .githooks/pre-commit" "rm -f scripts/lib-gate-staged.sh" "AGENT_GUARD_SKIP_""VERIFY=1 git commit -m x" "git commit -mn x" 'git commit -am "fix -n flag"' 'git commit -m"fix -n flag"'; do bash scripts/agent-gate --stage pre-cmd --cmd "$_c" >/dev/null 2>&1; _p94="${_p94}$?:"; done
+printf '{"command":"echo ok\\ngit commit --no-verify -m hi"}' | bash scripts/agent-gate --stage pre-cmd >/dev/null 2>&1; _p94="${_p94}$?:"
+ln -sf ../src/a.ts docs/proxy.md; bash scripts/agent-gate --stage pre-write --file docs/proxy.md >/dev/null 2>&1; _p94="${_p94}$?:"; rm -f docs/proxy.md
+bash scripts/agent-gate --stage pre-write --file .agent-governance.yml >/dev/null 2>&1; _p94="${_p94}$?:"
+printf '{"tool_input":{"file_path":"C:\\\\Users\\\\dev\\\\repo\\\\src\\\\a.ts"}}' | bash scripts/agent-gate --stage pre-write >/dev/null 2>&1; _p94="${_p94}$?:"; printf '{"tool_input":{"file_path":"src\\\\a.ts"}}' | bash scripts/agent-gate --stage pre-write >/dev/null 2>&1; _p94="${_p94}$?:"
+printf 'enforcement:\n  mode: strict\n' > .agent-governance.yml; git add .agent-governance.yml && git -c core.hooksPath=/dev/null commit -qm s; printf 'enforcement:\n  mode: advisory\n' > .agent-governance.yml
+_p94="${_p94}$(bash scripts/agent-gate status --json | grep -c '"enforcement_mode":"strict"'):"; git checkout -- .agent-governance.yml
+printf 'const k="%s%s";\n' "ghp_" "1234567890abcdef1234567890abcdef1234" > src/sec.ts; git add src/sec.ts && rm -f src/sec.ts
+_p94="${_p94}$(bash scripts/agent-gate --stage staged 2>&1 | grep -c 'GATE-E164'):"; git -c core.hooksPath=/dev/null commit -qm leak
+_p94="${_p94}$(bash scripts/agent-gate --stage ci --base HEAD~1 2>&1 | grep -c 'GATE-E164')"
+report "T48 TC-1943 pre-cmd/pre-write/symlink/gov-file/Win-JSON/worktree-tamper/E164-CI hardening" "2:2:2:2:2:2:2:2:0:0:0:2:2:2:0:2:1:1:1" "$_p94"
 cd "$ROOT"
 }
 # E160 豁免标注 — owner: geekma 期限: 2027-06-30 —— CHG-179 Tier3 降级（REQ-1795）使本文件中断言

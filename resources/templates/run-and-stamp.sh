@@ -11,7 +11,7 @@ esac
 _CALL_PWD="$(pwd -P)"
 _RS_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -n "$_RS_SELF_DIR" && "$(basename "$(dirname "$_RS_SELF_DIR")")/$(basename "$_RS_SELF_DIR")" == "resources/templates" ]]; then
-  ROOT=$(git -C "$_CALL_PWD" rev-parse --show-toplevel 2>/dev/null || (cd "$_RS_SELF_DIR/../.." 2>/dev/null && pwd) || echo "")
+  ROOT=$( (cd "$_CALL_PWD" && git rev-parse --show-toplevel 2>/dev/null) || (cd "$_RS_SELF_DIR/../.." 2>/dev/null && pwd) || echo "" )
 elif [[ -n "$_RS_SELF_DIR" ]]; then
   ROOT=$(cd "$_RS_SELF_DIR/.." 2>/dev/null && pwd || echo "")
 else
@@ -62,11 +62,12 @@ _sha256_str() {
 }
 
 _redact_stream() {
-  awk '
+  LC_ALL=C awk '
+    { gsub(/\033\[[0-9;?]*[A-Za-z]/, "") }
     /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/ { in_key=1; print "[REDACTED_PRIVATE_KEY]"; next }
     in_key { if (/-----END [A-Z0-9 ]*PRIVATE KEY-----/) in_key=0; next }
     { print }
-  ' | sed -E \
+  ' | LC_ALL=C tr -d '\000-\010\013\014\016-\037' | sed -E \
     -e 's/AKIA[0-9A-Z]{16}/[REDACTED]/g' \
     -e 's/(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{10,}/[REDACTED]/g' \
     -e 's/sk-[A-Za-z0-9_-]{12,}/[REDACTED]/g' \
@@ -122,8 +123,8 @@ _verify_receipt() {
   local rcpt="$1" expect_tree="$2" require_ci="$3"
   [[ -f "$rcpt" ]] || { echo "run-and-stamp: missing receipt: $rcpt" >&2; return 2; }
 
-  # Strip literal [REDACTED] placeholders before scanning for unredacted secret material
-  if sed 's/\[REDACTED\]//g' "$rcpt" | grep -qE 'AKIA[0-9A-Z]{16}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb]earer[[:space:]]+[A-Za-z0-9._~+/=-]{8,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----'; then
+  # Replace redacted Bearer/token placeholders cleanly before scanning for unredacted secret material
+  if sed -E 's/[Bb]earer[[:space:]]+\[REDACTED\]/Bearer OK/g; s/\[REDACTED\]/OK/g' "$rcpt" | grep -qE 'AKIA[0-9A-Z]{16}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb]earer[[:space:]]+[A-Za-z0-9._~+/=-]{8,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----'; then
     echo "run-and-stamp: FAIL unredacted secret detected in $rcpt" >&2
     return 1
   fi
@@ -212,7 +213,7 @@ fi
 [[ $# -gt 0 ]] || { echo "run-and-stamp: missing command after --" >&2; usage >&2; exit 2; }
 
 if [[ -z "$change_id" ]]; then
-  _af=$(git -C "$ROOT" rev-parse --git-path agent-governance/active-change 2>/dev/null || true)
+  _af=$( (cd "$ROOT" && git rev-parse --git-path agent-governance/active-change 2>/dev/null) || true )
   if [[ -n "$_af" ]]; then
     [[ "$_af" == /* ]] || _af="$ROOT/$_af"
     [[ -s "$_af" ]] && change_id=$(tr -d '[:space:]' < "$_af" 2>/dev/null || true)
@@ -238,12 +239,12 @@ _redact_stream < "$raw_log" > "$red_log"
 cat "$red_log"
 
 executed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
-head_sha=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)
+head_sha=$( (cd "$ROOT" && git rev-parse HEAD 2>/dev/null) || echo unknown )
 tree_sha=""
 if command -v suite_tree_fingerprint >/dev/null 2>&1; then
   tree_sha=$(suite_tree_fingerprint "$ROOT" 2>/dev/null || true)
 fi
-[[ -n "$tree_sha" ]] || tree_sha=$(git -C "$ROOT" write-tree 2>/dev/null || echo unknown)
+[[ -n "$tree_sha" ]] || tree_sha=$( (cd "$ROOT" && git write-tree 2>/dev/null) || echo unknown )
 [[ -n "$tree_sha" ]] || tree_sha="unknown"
 [[ -n "$ci_run_id" ]] || ci_run_id="none"
 [[ -n "$ci_commit_sha" ]] || ci_commit_sha="$head_sha"
