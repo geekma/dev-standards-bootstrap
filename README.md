@@ -34,9 +34,14 @@ Production measurements ([arXiv:2608.22752](https://arxiv.org/abs/2608.22752)) s
 
 <p align="center">
   <img src="screenshots/token-counter-93m-per-day.png" alt="Token counter: 93.9M tokens in one day, 192.6M over seven days" width="360">
-  <img src="screenshots/standards-bloated-879-lines.png" alt="Agent starting a task by running wc -l docs/DEVELOPMENT_STANDARDS.md and listing docs/" width="480">
   <br>
-  <sub>Field notes: at ~100M tokens/day, code generation is no longer the bottleneck — process integrity is; standards must live on disk, not in context.</sub>
+  <sub><b>Field note 1 — code is not the bottleneck.</b> Real token-counter capture: 93.9M tokens in a single day for $2.36, 192.6M across seven days. Output is now measured in hundreds of millions; what breaks is the process wrapped around it.</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/standards-bloated-879-lines.png" alt="Agent starting a task by running wc -l docs/DEVELOPMENT_STANDARDS.md and listing docs/" width="760">
+  <br>
+  <sub><b>Field note 2 — the standard lives on disk, not in context.</b> The agent's first move on a task is <code>wc -l docs/DEVELOPMENT_STANDARDS.md</code> and <code>ls docs/</code>: it locates the standard as a file it must read, rather than a rule it happens to remember from a conversation that may already be compacted.</sub>
 </p>
 
 ---
@@ -86,6 +91,12 @@ bash ~/.dev-standards-bootstrap/dev-standards-bootstrap/scripts/install.sh --fro
 | `enterprise-audit` | `strict` | **Large / regulated repos** (≥150 files, `CODEOWNERS`, or ≥3 CI workflows): full 5 gates, independent review, L3 human sign-off |
 
 > See [`LITE_START.md`](LITE_START.md) (5-minute Day-1 guide) and [`QUICK-REFERENCE.md`](QUICK-REFERENCE.md) (top-15 gate fixes & core env vars).
+
+<p align="center">
+  <img src="screenshots/agent-writing-change-artifacts.png" alt="Agent writing the CHG-044 artifact set plus BUG-016 and BUG-017 document groups" width="620">
+  <br>
+  <sub>Filing a change is the agent's job, not yours: the agent writes CHG-044's full artifact set (intent → governance → spec → impact analysis → plan → tasks → test scripts) plus the defect document groups for BUG-016/BUG-017 — every file before the first line of source code.</sub>
+</p>
 
 ### Upgrade
 
@@ -182,6 +193,19 @@ Gates run on these events when the corresponding hooks and CI are active. Verify
 
 </details>
 
+<p align="center">
+  <img src="screenshots/change-artifacts-required-set.png" alt="00-governance.json, 01-spec.md, 03-modification-plan.md and 04-test-scripts.md staged as new files" width="620">
+  <br>
+  <sub>The minimum artifact set of a new change staged as new files — <code>begin</code> refuses to activate the gate without them.</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/agent-gate-blocked-in-trae.png" alt="agent-gate rejecting a source commit with no change artifacts inside the IDE" width="420">
+  <img src="screenshots/agent-gate-blocks-defect-doc-set.png" alt="agent-gate rejecting a defect commit that is missing docs/changes/BUG-021/00-intent.md" width="420">
+  <br>
+  <sub>Gates in action with zero manual steps: <code>agent-gate</code> rejecting a non-compliant source commit inside the IDE (left) and blocking a defect commit missing <code>00-intent.md</code> before it reaches the branch (right).</sub>
+</p>
+
 ### Five Quality Gates & Risk Matrix
 
 ```
@@ -196,10 +220,55 @@ Gates run on these events when the corresponding hooks and CI are active. Verify
 | **L3** High | PII, auth, prod DB, AI/Prompt, breaking APIs, hotfix | Mandatory cross-platform/model | **Mandatory** (≥2 vendors) | **Mandatory** |
 
 <p align="center">
-  <img src="screenshots/change-artifacts-required-set.png" alt="Minimum change artifact set staged as new files" width="460">
-  <img src="screenshots/defect-fix-loop-cross-vendor-review.png" alt="Cross-vendor independent review loop after defect fix" width="460">
+  <img src="screenshots/change-artifacts-full-lifecycle.png" alt="One change's artifact chain: 01-spec.md through 09-changelog.md" width="520">
   <br>
-  <sub>Gates in action: edits blocked without entry artifacts (left); post-fix rework verified by a different entity and model vendor (right).</sub>
+  <sub>One change's full artifact chain, <code>01-spec.md</code> → <code>09-changelog.md</code>. Every stage ends by writing a version-controlled artifact; the next stage begins by reading it — keeping the full audit trail on disk.</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/ai-client-todo-with-traceability.png" alt="AI client todo list ordered docs first, then failing test, then code, each tagged with REQ/DES/TC ids" width="720">
+  <br>
+  <sub>The same chain seen from inside the AI client: a todo list whose order is pinned by the standard — docs first, then the failing test (red), then code — and every item carries its REQ/DES/TASK/TC/CHG traceability id.</sub>
+</p>
+
+### Evidence & Traceability in Practice
+
+<p align="center">
+  <img src="screenshots/rtvm-matrix-full-chain.png" alt="RTVM matrix with REQ, DES, TASK, TC and verification columns" width="620">
+  <br>
+  <sub>Gate 4's RTVM matrix: every REQ row must resolve to DES / TASK / TC and to verification evidence — an unclosed row blocks the merge.</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/dod-item-by-item-checklist.png" alt="DoD checklist ticked item by item with per-gate evidence citations" width="360">
+  <br>
+  <sub>Gate 3 / §2.16.3 in practice: the DoD is closed item by item with each gate's evidence cited inline. A single line saying "completed per the standard" is rejected — the checklist is the deliverable.</sub>
+</p>
+
+### Gate 5 in Practice: Independence Is Dispatched, Not Declared
+
+<p align="center">
+  <img src="screenshots/gate5-green-evidence-and-review-dispatch.png" alt="Green recheck PASS 24 / FAIL 0, EXIT=0, then two read-only subtasks dispatched" width="760">
+  <br>
+  <sub>Gate 5 starts from real evidence, not a claim: green recheck (PASS 24 / FAIL 0, EXIT=0) plus a frozen baseline hash, then two <b>read-only</b> sub-tasks are dispatched — one for test recheck, one for code review.</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/independent-review-rejection.png" alt="Independent test recheck and code review dispatched as separate sub-tasks, review returned as a blocker" width="480">
+  <br>
+  <sub>Independence is dispatched, not declared: separate sub-tasks for independent test recheck and independent code review — and the review comes back <b>rejected</b> with a blocking finding, which is the system working.</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/gate5-independent-recheck.png" alt="A new independent reviewer verifying the rework after the fix" width="760">
+  <br>
+  <sub>The rework is then verified by a <b>new</b> independent reviewer: the author cannot self-certify, so "fixed" requires evidence produced after the fix.</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/defect-fix-loop-cross-vendor-review.png" alt="After the test subject caught a real defect and dispatched the fix back to the implementation subject, the 5-stage independent review batch went to Claude Code cross-vendor" width="760">
+  <br>
+  <sub>The full loop in practice: the test subject caught a real defect (DEF-063-1) and dispatched it back to the implementation subject for the fix (770 all green); after the green recheck, the reviewer's CLI is probed first, then the 5-stage independent review batch is dispatched to <b>Claude Code</b> (cross-vendor) — fixer and reviewer differ in both entity and model vendor.</sub>
 </p>
 
 ---
