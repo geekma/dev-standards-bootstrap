@@ -34,9 +34,14 @@
 
 <p align="center">
   <img src="screenshots/token-counter-93m-per-day.png" alt="Token 计数器：单日 93.9M tokens，七天 192.6M" width="360">
-  <img src="screenshots/standards-bloated-879-lines.png" alt="Agent 接到任务后先 wc -l docs/DEVELOPMENT_STANDARDS.md 并 ls docs/" width="480">
   <br>
-  <sub>实战记录：单日近亿 Token 产出下，代码生成已不是瓶颈，流程失控才是；规范必须活在磁盘上而不是对话上下文里。</sub>
+  <sub><b>实战记录 1 —— 代码不再是瓶颈。</b>真实 token 计数器截图：单日 93.9M tokens（$2.36），七天 192.6M。产出以亿计，崩的是裹在产出外面的流程。</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/standards-bloated-879-lines.png" alt="Agent 接到任务后先 wc -l docs/DEVELOPMENT_STANDARDS.md 并 ls docs/" width="760">
+  <br>
+  <sub><b>实战记录 2 —— 标准活在磁盘上，不在上下文里。</b>Agent 接到任务的第一个动作是 <code>wc -l docs/DEVELOPMENT_STANDARDS.md</code> 与 <code>ls docs/</code>：它把规范当作“必须去读的文件”，而不是“恰好记得的规则”——对话可能早已被压缩。</sub>
 </p>
 
 ---
@@ -86,6 +91,12 @@ bash ~/.dev-standards-bootstrap/dev-standards-bootstrap/scripts/install.sh --fro
 | `enterprise-audit` | `strict` | **大型 / 高合规仓库**（≥150 文件、含 `CODEOWNERS` 或 ≥3 个 CI）：全量 5 道门禁 + 独立复核 + L3 人类授权 |
 
 > 更多上手细节见 [`LITE_START.md`](LITE_START.md)（5 分钟速通）与 [`QUICK-REFERENCE.md`](QUICK-REFERENCE.md)（Top-15 门禁修复与核心环境变量）。
+
+<p align="center">
+  <img src="screenshots/agent-writing-change-artifacts.png" alt="Agent 在写 CHG-044 全套产物与 BUG-016/BUG-017 缺陷文档组" width="620">
+  <br>
+  <sub>提报变更是 Agent 的工作，不是你的：Agent 写出 CHG-044 的全套产物（意图 → 治理声明 → 规格 → 影响分析 → 方案 → 任务 → 测试脚本）以及 BUG-016/BUG-017 的缺陷文档组——全部落在第一行源码之前。</sub>
+</p>
 
 ### 升级
 
@@ -182,6 +193,19 @@ scripts/uninstall-standards             # 正式卸载
 
 </details>
 
+<p align="center">
+  <img src="screenshots/change-artifacts-required-set.png" alt="00-governance.json、01-spec.md、03-modification-plan.md 与 04-test-scripts.md 作为新文件暂存" width="620">
+  <br>
+  <sub>新变更的最低产物集作为新文件暂存——没有它们，<code>begin</code> 拒绝激活门禁。</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/agent-gate-blocked-in-trae.png" alt="agent-gate 在 IDE 内拒绝无变更产物的源码提交" width="420">
+  <img src="screenshots/agent-gate-blocks-defect-doc-set.png" alt="agent-gate 拒绝缺少 docs/changes/BUG-021/00-intent.md 的缺陷提交" width="420">
+  <br>
+  <sub>门禁在零手动步骤下自动拦截：IDE 内拦截无变更产物的源码提交（左）；缺陷路径上缺少 <code>00-intent.md</code> 的提交在到达分支前即被拒绝（右）。</sub>
+</p>
+
 ### 五道质量门禁与风险分级
 
 ```
@@ -196,10 +220,55 @@ scripts/uninstall-standards             # 正式卸载
 | **L3** 高 | PII/鉴权/生产 DB/模型 Prompt/破坏性接口/热修复 | 强制跨平台/跨模型 | **强制**（≥2 厂商） | **强制** |
 
 <p align="center">
-  <img src="screenshots/change-artifacts-required-set.png" alt="00-governance.json、01-spec.md、03-modification-plan.md 与 04-test-scripts.md 作为新文件暂存" width="460">
-  <img src="screenshots/defect-fix-loop-cross-vendor-review.png" alt="跨厂商独立评审闭环实战" width="460">
+  <img src="screenshots/change-artifacts-full-lifecycle.png" alt="一次变更的产物链：01-spec.md 到 09-changelog.md" width="520">
   <br>
-  <sub>门禁实战：无入口文档集拒绝激活（左）；缺陷修复后由不同主体与模型厂商执行独立复核（右）。</sub>
+  <sub>一次变更的完整产物链，<code>01-spec.md</code> → <code>09-changelog.md</code>。每阶段以落盘受版本控制的产物收尾，下一阶段以读它开始，完整审计链始终留存在磁盘上。</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/ai-client-todo-with-traceability.png" alt="AI 客户端待办列表：先文档、后失败测试、再代码，每项带 REQ/DES/TC 编号" width="720">
+  <br>
+  <sub>同一链条在 AI 客户端内的样子：一张顺序被规范钉死的待办列表——先文档、再失败测试（红）、再代码——每一项都带 REQ/DES/TASK/TC/CHG 追踪编号。</sub>
+</p>
+
+### 证据与追踪实战
+
+<p align="center">
+  <img src="screenshots/rtvm-matrix-full-chain.png" alt="RTVM 矩阵：REQ、DES、TASK、TC 与验证列" width="620">
+  <br>
+  <sub>门禁 4 的 RTVM 矩阵：每个 REQ 行都必须落到 DES / TASK / TC 与验证证据——未闭环的行阻断合入。</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/dod-item-by-item-checklist.png" alt="DoD 清单逐项勾选并内联引用各门禁证据" width="360">
+  <br>
+  <sub>门禁 3 / §2.16.3 实战：DoD 逐项闭环并内联引用各门禁证据。一句“已按规范完成”会被拒——清单才是交付物。</sub>
+</p>
+
+### 门禁 5 实战：独立性是派生出来的，不是声明出来的
+
+<p align="center">
+  <img src="screenshots/gate5-green-evidence-and-review-dispatch.png" alt="复跑全绿 PASS 24 / FAIL 0，EXIT=0，随后派发两个只读子任务" width="760">
+  <br>
+  <sub>门禁 5 从真实证据出发而非声明：复跑全绿（PASS 24 / FAIL 0，EXIT=0）加冻结基线哈希，然后派发两个<b>只读</b>子任务——一个测试复核、一个代码评审。</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/independent-review-rejection.png" alt="独立测试复核与代码评审作为独立子任务派发，评审返回阻断项" width="480">
+  <br>
+  <sub>独立性是派生出来的，不是声明出来的：测试复核与代码评审各自独立子任务——且评审<b>退回</b>并带阻断发现，这正是系统在正常工作。</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/gate5-independent-recheck.png" alt="新的独立评审者复核修复后的返工" width="760">
+  <br>
+  <sub>返工由<b>新的</b>独立评审者验证：作者不能自证，所以“修好了”必须由修复之后产生的证据支撑。</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/defect-fix-loop-cross-vendor-review.png" alt="测试主体抓到真缺陷派回实现主体修复后，向 Claude Code 跨厂商派发 5 阶段独立评审批" width="760">
+  <br>
+  <sub>完整闭环实战：测试主体抓到真缺陷（DEF-063-1）按流程派回实现主体修复（770 全绿），复跑确认后先探测评审厂商 CLI 在位，再把 5 阶段独立评审批派给 <b>Claude Code</b>（跨厂商）——修复者与评审者不同主体、不同模型厂商。</sub>
 </p>
 
 ---
